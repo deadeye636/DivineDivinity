@@ -1,6 +1,6 @@
 # Spec 02: HD textures
 
-Status: implemented, parts of the interface open. Formats are described in [original-engine.md](../docs/original-engine.md#graphics-data).
+Status: implemented, picture of the map open. Formats are described in [original-engine.md](../docs/original-engine.md#graphics-data).
 
 ## Goal
 

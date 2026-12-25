@@ -22,6 +22,7 @@ constexpr int kLargest = 4096;
 constexpr int kIdle = 1200;     // pictures
 constexpr int kPlainIdle = 120;  // the same for texts and images without an HD version
 constexpr int kTextAtOnce = 10000;   // pixels of all texts of a picture that are enlarged before it is shown
+constexpr int kLargestCut = 10000;   // pixels of an image cut for a button; they are kept in memory
 constexpr int kLargestText = 250000; // enlarging takes about 250 bytes per pixel for a moment, in the addresses of the game
 constexpr uint64_t kReserve = 500ull << 20, kSmallLimit = 512ull << 20;
 
@@ -322,7 +323,11 @@ std::unordered_map<uint32_t, Figure> g_stacked;     // by address of the stacked
 
 std::unordered_map<uint32_t, uint32_t> g_changed;   // copies with an effect, and the image each was made from
 
-std::unordered_map<uint64_t, std::shared_ptr<HdImage>> g_texts;    // by content
+std::unordered_map<uint64_t, std::shared_ptr<HdImage>> g_texts;    // by content, also images the game shows only a part of
+
+struct Part { std::vector<uint32_t> pixels; int width = 0, height = 0; };
+struct Cut { uint64_t mark = 0; Part image; RECT rest{}; };
+std::unordered_map<uint32_t, Cut> g_cuts;   // by address of the result
 
 struct Job {
     std::weak_ptr<HdImage> image;
@@ -617,13 +622,31 @@ std::shared_ptr<HdImage> spriteImage(ID3D11Device *device, uint32_t address) {
                     layered ? figure->second.layers : std::vector<Layer>());
 }
 
-std::shared_ptr<HdImage> textImage(ID3D11Device *device, uint32_t address) {
-    int width, height;
+// The layer as the packs know it. False if the memory holds something else.
+static bool readLayer(uint32_t address, Layer *layer) {
+    __try {
+        layer->width = shortAt(reinterpret_cast<const uint8_t *>(address) + 8);
+        layer->height = shortAt(reinterpret_cast<const uint8_t *>(address) + 10);
+        return layer->width > 0 && layer->height > 0 && layer->width <= 1024 && layer->height <= 1024;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+}
+
+// Reads a sprite. False if the memory holds something else.
+static bool readPart(uint32_t address, bool distances, Part *part) {
     uint64_t mark;
-    if (address < 0x10000 || !examineSprite(address, &width, &height, &mark)) return nullptr;
-    std::vector<uint32_t> pixels(size_t(width) * height);
-    if (!decodeSprite(address, pixels.data(), width, width, height)) return nullptr;
-    uint64_t key = 0xcbf29ce484222325 ^ (uint64_t(width) << 32 | uint32_t(height));
+    Layer size;
+    if (address < 0x10000) return false;
+    if (distances ? !readLayer(address, &size) : !examineSprite(address, &size.width, &size.height, &mark)) return false;
+    part->width = size.width;
+    part->height = size.height;
+    part->pixels.assign(size_t(size.width) * size.height, 0);
+    return decodeSprite(address, part->pixels.data(), size.width, size.width, size.height, distances);
+}
+
+static std::shared_ptr<HdImage> imageByContent(ID3D11Device *device, std::vector<uint32_t> pixels, int width, int height, bool text) {
+    uint64_t key = 0xcbf29ce484222325 ^ (uint64_t(width) << 32 | uint32_t(height) << 1 | uint32_t(text));
     for (const uint32_t p : pixels) key = (key ^ p) * 0x100000001b3;
     if (const auto found = g_texts.find(key); found != g_texts.end() && found->second->width == width && found->second->height == height) {
         found->second->lastUsed = g_picture;
@@ -632,12 +655,12 @@ std::shared_ptr<HdImage> textImage(ID3D11Device *device, uint32_t address) {
     const auto image = originalImage(device, width, height, pixels);
     if (!image) return nullptr;
     g_texts[key] = image;
-    if (width * height > kLargestText) return image;
+    if (text && width * height > kLargestText) return image;
     // Lines at once, otherwise a changing number would flicker. Whole pages take too long for that.
     static int picture = 0, left = 0;
     if (picture != g_picture) left = kTextAtOnce;
     picture = g_picture;
-    if (width * height <= left) {
+    if (text && width * height <= left) {
         left -= width * height;
         try {
             loadText(device, pixels, *image);
@@ -648,10 +671,60 @@ std::shared_ptr<HdImage> textImage(ID3D11Device *device, uint32_t address) {
     }
     {
         std::lock_guard<std::mutex> lock(g_lock);
-        g_jobs.push_back({image, std::move(pixels), false, device, {}, true});
+        g_jobs.push_back({image, std::move(pixels), false, device, {}, text});
     }
     g_wake.notify_one();
     return image;
+}
+
+std::shared_ptr<HdImage> textImage(ID3D11Device *device, uint32_t address) {
+    Part part;
+    if (!readPart(address, false, &part)) return nullptr;
+    // Pictures between the texts have no holes.
+    if (std::all_of(part.pixels.begin(), part.pixels.end(), [](uint32_t p) { return p >> 24; })) return nullptr;
+    return imageByContent(device, std::move(part.pixels), part.width, part.height, true);
+}
+
+void __cdecl cutImage(uint32_t image, uint32_t shape, uint32_t *result, int *size, int dx, int dy, uint32_t flags, uint32_t mode) {
+    using CutFn = void(__cdecl *)(uint32_t, uint32_t, uint32_t *, int *, int, int, uint32_t, uint32_t);
+    Cut cut;
+    bool known = false;
+    try {
+        known = packsAvailable() && readPart(image, false, &cut.image);     // before the call, the result may take its place
+    } catch (const std::bad_alloc &) { // the original stays
+    }
+    if (result) g_cuts.erase(*result);
+    reinterpret_cast<CutFn>(0x559340)(image, shape, result, size, dx, dy, flags, mode);
+    int width, height;
+    if (!known || !result || !examineSprite(*result, &width, &height, &cut.mark)) return;
+    if (width * height > kLargestCut) return;
+    try {
+        Part left;
+        if (!readPart(*result, false, &left) || left.width != cut.image.width || left.height != cut.image.height) return;
+        // Only what is the same image within a rectangle. The function can do more, but nothing else was seen.
+        RECT &rest = cut.rest;
+        rest = {width, height, 0, 0};
+        for (int y = 0; y < height; ++y)
+            for (int x = 0; x < width; ++x)
+                if (left.pixels[size_t(y) * width + x] >> 24)
+                    rest = {std::min<LONG>(rest.left, x), std::min<LONG>(rest.top, y), std::max<LONG>(rest.right, x + 1), std::max<LONG>(rest.bottom, y + 1)};
+        for (LONG y = rest.top; y < rest.bottom; ++y)
+            for (LONG x = rest.left; x < rest.right; ++x)
+                if (left.pixels[size_t(y) * width + x] != cut.image.pixels[size_t(y) * width + x]) return;
+        if (g_cuts.size() > 500) g_cuts.clear();   // most belong to images freed long ago; the others stay without HD
+        g_cuts[*result] = std::move(cut);
+    } catch (const std::bad_alloc &) {
+    }
+}
+
+std::shared_ptr<HdImage> uncutImage(ID3D11Device *device, uint32_t address, RECT *rest) {
+    const auto found = g_cuts.find(address);
+    int width, height;
+    uint64_t mark;
+    if (found == g_cuts.end() || !examineSprite(address, &width, &height, &mark) || mark != found->second.mark) return nullptr;
+    *rest = found->second.rest;
+    const Part &image = found->second.image;
+    return imageByContent(device, image.pixels, image.width, image.height, false);
 }
 
 uint32_t __fastcall applyEffects(void *self, void *, uint32_t image, uint32_t a, uint32_t b, uint32_t c, uint32_t d) {
@@ -677,17 +750,6 @@ void finishFigure(HdImage &image, ID3D11ShaderResourceView *stacked) {
     image.figure = true;
     static_cast<OwnImage &>(image).count(uint32_t(image.width) * image.height * (16 + 4 + 1) * 4);
     image.ready.store(true, std::memory_order_release);
-}
-
-// The layer as the packs know it. False if the memory holds something else.
-static bool readLayer(uint32_t address, Layer *layer) {
-    __try {
-        layer->width = shortAt(reinterpret_cast<const uint8_t *>(address) + 8);
-        layer->height = shortAt(reinterpret_cast<const uint8_t *>(address) + 10);
-        return layer->width > 0 && layer->height > 0 && layer->width <= 1024 && layer->height <= 1024;
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-        return false;
-    }
 }
 
 static void noteFigure(uint32_t address, const uint32_t *layers, const int *x, const int *y, int count, int left, int top) {
@@ -745,8 +807,11 @@ void trimImages(bool enabled) {
         for (auto i = g_images.begin(); i != g_images.end();)
             i = g_picture - i->second.image->lastUsed > kIdle ? g_images.erase(i) : std::next(i);
     }
-    for (auto i = g_texts.begin(); i != g_texts.end();)
-        i = g_picture - i->second->lastUsed > kPlainIdle ? g_texts.erase(i) : std::next(i);
+    for (auto i = g_texts.begin(); i != g_texts.end();) {
+        const HdImage &image = *i->second;
+        const bool fromPack = image.ready.load(std::memory_order_acquire) && !image.figure;
+        i = g_picture - image.lastUsed > (fromPack ? kIdle : kPlainIdle) ? g_texts.erase(i) : std::next(i);
+    }
     // The game builds some images of the interface anew all the time. They must not push out what has an HD version.
     for (auto i = g_images.begin(); i != g_images.end();) {
         const HdImage &image = *i->second.image;

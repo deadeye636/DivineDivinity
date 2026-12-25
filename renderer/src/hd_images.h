@@ -38,8 +38,12 @@ bool packsAvailable();
 
 // Look up images at the addresses the game draws them from. Null if the memory holds no valid image. Game thread only.
 std::shared_ptr<HdImage> spriteImage(ID3D11Device *device, uint32_t address);
-// A text of the interface. The game builds these images anew all the time, so they are found by their content.
+// A text of the interface, null for pictures without holes. The game builds these images anew all the time, so they are found by their content.
 std::shared_ptr<HdImage> textImage(ID3D11Device *device, uint32_t address);
+// Takes the place of the function at 0x559340, which cuts an image to the shape of a second one. Calls it and notes the image.
+void __cdecl cutImage(uint32_t image, uint32_t shape, uint32_t *result, int *size, int dx, int dy, uint32_t flags, uint32_t mode);
+// The image a result was cut from and the part of it that is left. Null for all others.
+std::shared_ptr<HdImage> uncutImage(ID3D11Device *device, uint32_t address, RECT *rest);
 std::shared_ptr<HdImage> floorImage(ID3D11Device *device, uint32_t base, uint32_t overlay);
 void finishFigure(HdImage &image, ID3D11ShaderResourceView *stacked);
 // Takes the place of the function at 0x557dd0, with which the game stacks the layers of a figure into one image. Calls it and

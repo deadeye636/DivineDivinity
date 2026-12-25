@@ -21,7 +21,7 @@ struct Settings {
     int windowHeight = 0;
     bool integratedGpu = false; // draw on the power-saving GPU, for example while the other one is busy
     int syncInterval = 1;       // 1 waits for the monitor, 0 does not
-    int hdView = 0;             // shows a step of the HD drawing: 1 without light, 2 light, 3 additions
+    int hdView = 0;             // shows a step of the HD drawing: 1 without light, 2 light, 3 additions, 4 interface parts without HD
     bool highMemory = false;    // blocks the free addresses below 2 GB, to test that the game copes with those above
     int captureInterval = 0;    // frames between two captures of the output, 0 = off
     bool testInput = false;     // accept cursor positions from a test script and keep running without focus

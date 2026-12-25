@@ -23,6 +23,22 @@ bool redirectCall(uintptr_t site, uintptr_t expected, void *target) {
     return true;
 }
 
+bool replaceStart(uintptr_t function, const uint8_t *expected, int size, void *target) {
+    auto *code = reinterpret_cast<uint8_t *>(function);
+    DWORD old;
+    if (size < 5 || !VirtualProtect(code, size, PAGE_EXECUTE_READWRITE, &old)) return false;
+    const bool matches = !memcmp(code, expected, size);
+    if (matches) {
+        const auto distance = static_cast<int32_t>(reinterpret_cast<uintptr_t>(target) - function - 5);
+        memset(code, 0x90, size);
+        code[0] = 0xE9;
+        memcpy(code + 1, &distance, 4);
+    }
+    VirtualProtect(code, size, old, &old);
+    FlushInstructionCache(GetCurrentProcess(), code, size);
+    return matches;
+}
+
 bool replaceSlot(uintptr_t slot, void *target) {
     DWORD old;
     if (!VirtualProtect(reinterpret_cast<void *>(slot), 4, PAGE_READWRITE, &old)) return false;

@@ -518,8 +518,22 @@ The images found come from banks 8 and 12. The addresses are return addresses of
 - `0x55ea3c` (function `0x55e9d0`, 13 callers) draws a finished image that holds a whole line of text, aligned left, centred or right.
 - `0x51aa80` (function `0x51aa40`) belongs to windows with a pixel buffer of their own. The game lets the content draw into this buffer and
   then passes the buffer as one image. The buffer (`+0x4c`), its image (`+0x50`, made by `0x5588d0`) and the target (`+0x54`) are created
-  just before that function. The parts of the frame therefore never reach the renderer.
-- `0x45b50f` (function from `0x45b470`) draws a button in one of several states. Where its image is composed is open; `0x559340` is likely.
+  just before that function. The content is drawn anew for every frame with `0x556a80`.
+- `0x556a80` draws a sprite into memory: cdecl (first pixel, sprite, width and height of the area, x, y, pixels between two rows). It has 80
+  callers. Return addresses for texts: `0x494609` letter, `0x55eacd` line, `0x46362a` input field.
+- `0x45b50f` (function from `0x45b470`) draws a button in one of several states. The images of the action buttons are made at `0x45ac99`,
+  `0x45ad51`, `0x45ae09` and `0x45aec1` with `0x559340`: cdecl (image, shape, result, size, dx, dy, flags, mode). With mode 2 the result
+  is the image, limited to the pixels the shape covers at (dx, dy). All 25 recorded calls match this.
+- `0x4797cb` and `0x479882` draw lines of the journal that are cut off at the top or bottom edge of the page (`0x559200` cuts them).
+
+### Map in the journal (read in the code, sizes from the files)
+
+- The pictures are finished files `dat\automap_<map>_<width>.lzb` with an index `.lzi`, for five maps in the widths 1024, 2048 and 4096. The height is
+  twice the width, so the finest one shows the world at 1/8.
+- `.lzb`: 16 bytes (width and height, twice), then tiles of 64×64 pixels in RGB565, packed with LZO. `.lzi`: the offsets of the
+  tiles, 4 bytes each, row by row, and the end.
+- The zoom level is at `+0xd8` of the map object, from 2 (width 1024) to 4 (width 4096). `0x44bc2b` and `0x44bc5b` change it, `0x44b620` loads the
+  level and `0x44f900` opens the file; it knows only these three widths. Closer zoom needs a finer file.
 
 ## Light
 

@@ -14,6 +14,7 @@ therefore writes to normal memory. Direct3D 11 scales the result up to the monit
 | `src/ddraw_shim.cpp` | the part of DirectDraw that `slash4.dll` uses |
 | `src/layers.cpp` | zoom: draw world and interface separately |
 | `src/text_images.cpp` | enlarge texts smoothly |
+| `src/window_parts.cpp` | notes what the game draws into the buffers of windows |
 | `src/hd_images.cpp` | read HD packs, recognize images and figure layers of the game, load HD on demand |
 | `src/hd_world.cpp` | draw the world with HD textures |
 | `src/panel_window.cpp` | base of our own windows: frame, drawing, mouse and keyboard |
@@ -149,7 +150,13 @@ letters lumpy. It works for every font and language:
 A line takes 3 to 6 ms, a page of 400×200 pixels 130 ms (2026-12-25). Up to 10,000 pixels per frame are done at once, so that a changing number does
 not flicker; the rest follows a moment later from the loading thread. The results are found again by their content.
 
-Tinted buttons and parts of some windows keep the resolution of the original. The game builds texts and some other images
+**Windows with a buffer of their own**, such as inventory, save dialogue and the bar of the map, reach the renderer as one finished picture.
+`window_parts.cpp` hooks into the function that draws images into such buffers (`0x556a80`) and notes what goes where. The renderer then draws
+these images in HD over the picture of the window. The three action buttons show an image cut to the shape of their frame (`0x559340`); the
+renderer notes the whole image and the rectangle that is left.
+
+What still keeps the resolution of the original: the picture of the map in the journal, tinted images and simple bars. `hd_view=4` marks such
+places: green for images that are in no pack, magenta where the picture differs from the known images. The game builds texts and some other images
 anew all the time, so texts and images without an HD version are released 120 frames after their last use. In a test with open windows on 2026-12-25 this
 kept 81 MB in memory. Frame rate at 1920×1200: 60 with and without open windows, limited by VSync. 3840×2400 has not been measured yet.
 
@@ -232,7 +239,7 @@ The addresses are in [original-engine.md](../docs/original-engine.md#values-of-t
 | `integrated_gpu` | 1 draws on the power-saving GPU, for example while the other one is computing textures |
 | `vsync` | 1 waits for the monitor (default) |
 | `capture_interval` | saves every nth frame as `dd_capture_<n>.bmp` |
-| `hd_view` | shows an intermediate step instead of the world: 1 HD without light, 2 factor, 3 addition |
+| `hd_view` | shows an intermediate step instead of the world: 1 HD without light, 2 factor, 3 addition. 4 marks the parts of the interface without HD |
 | `high_memory` | blocks the free addresses below 2 GB and so tests the game with high addresses (`build.ps1 -HighMemory`) |
 | `test_input` | accepts pointer positions from `drive_game.py` and keeps running without focus |
 

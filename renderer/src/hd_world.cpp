@@ -2,10 +2,12 @@
 #include "flames.h"
 #include "hd_images.h"
 #include "settings.h"
+#include "window_parts.h"
 
 #include <d3dcompiler.h>
 #include <algorithm>
 #include <cmath>
+#include <deque>
 #include <map>
 #include <string>
 #include <utility>
@@ -18,15 +20,20 @@ namespace {
 constexpr int kTile = 64;
 
 enum Kind { kPlain, kLamp, kUnknown };    // what may glow: nothing, everything bright, or bright and colorful things
-struct Item { std::shared_ptr<HdImage> image; int x, y; bool mirrored, flipped; float opacity; Kind kind = kPlain; };
+struct Item { std::shared_ptr<HdImage> image; int x, y; bool mirrored, flipped; float opacity; Kind kind = kPlain; const RECT *clip = nullptr; };
 struct Scene { std::vector<Item> floor, sprites; POINT camera; };
 Scene g_scene;
 bool g_recorded = false;
 // Return addresses in div.exe 1.0.0.62 of the calls that draw a single letter and a finished line of text.
 constexpr uint32_t kDrawsLetter = 0x49456d, kDrawsLine = 0x55ea3c;
+// Lines at the edge of a scrolled page in the journal, cut off at the top and at the bottom.
+constexpr uint32_t kDrawsCutTop = 0x4797cb, kDrawsCutBottom = 0x479882;
+// The same into the buffer of a window, also from an input field, and the call that shows such a buffer.
+constexpr uint32_t kLetterIntoWindow = 0x494609, kLineIntoWindow = 0x55eacd, kInputIntoWindow = 0x46362a, kShowsWindow = 0x51aa80;
 std::vector<Item> g_interfaceItems;
 SIZE g_interfaceSize{};         // of the picture they belong to
-struct Noted { uint32_t address; int x, y, depth; uint32_t flags; bool text; };
+std::deque<RECT> g_clips;          // areas the items are cut off at
+struct Noted { uint32_t address; int x, y, depth; uint32_t flags, caller; };
 std::vector<Noted> g_noted;     // since the start of the picture
 
 // --- reading what the original has drawn -------------------------------------------------------------------------------
@@ -300,7 +307,9 @@ float4 interfaceSharp(Varying v) : SV_Target {
     float2 pixel = v.at * v.size;
     float2 base = floor(pixel - 0.5) + 0.5;
     float2 blend = saturate((pixel - base - 0.5) * max(factor, 1) + 0.5);
-    return image.SampleLevel(smooth, (base + blend) / v.size, 0) * v.opacity;
+    float4 colour = image.SampleLevel(smooth, (base + blend) / v.size, 0) * v.opacity;
+    if (view == 4) colour.rgb = lerp(colour.rgb, float3(0, 1, 0) * colour.a, 0.6);
+    return colour;
 }
 float4 interfaceHd(Varying v) : SV_Target {
     float4 colour = image.Sample(smooth, v.at);
@@ -323,6 +332,7 @@ float4 interfacePixel(float4 position : SV_Position) : SV_Target {
             int3 from = int3(clamp(base + int2(x, y), 0, int2(worldSize) - 1), 0);
             float4 shown = image.Load(from);
             bool same = all(abs(shown - drawn.Load(from)) < 2.5 / 255);
+            if (view == 4 && !same) shown.rgb = lerp(shown.rgb, float3(1, 0, 1) * max(shown.a, 0.3), 0.6);
             sum += (same ? hd : shown) * (x ? part.x : 1 - part.x) * (y ? part.y : 1 - part.y);
         }
     return sum;
@@ -488,6 +498,22 @@ bool ensureGlow(SIZE world) {
     for (Target &t : g.calm)
         if (!ensureTarget(t, g.glow[0].size, DXGI_FORMAT_R16G16B16A16_FLOAT)) return false;
     return true;
+}
+
+// Cuts off what lies outside of the area of an item.
+void cut(Instance &i, const RECT *clip) {
+    if (!clip) return;
+    const float edges[] = {float(clip->left), float(clip->top), float(clip->right), float(clip->bottom)};
+    for (int axis = 0; axis < 2; ++axis) {
+        float &from = i.place[axis], &to = i.place[axis + 2], &first = i.area[axis], &last = i.area[axis + 2];
+        const float length = to - from, start = first, span = last - first;
+        const float a = std::clamp(edges[axis], from, to), b = std::clamp(edges[axis + 2], a, to);
+        if (length <= 0) continue;
+        first = start + span * (a - from) / length;
+        last = start + span * (b - from) / length;
+        from = a;
+        to = b;
+    }
 }
 
 Instance originalInstance(const Item &item, int id) {
@@ -755,6 +781,7 @@ void dropScene() {
 
 void dropInterface() {
     g_interfaceItems.clear();
+    g_clips.clear();
     g_noted.clear();
 }
 
@@ -801,24 +828,55 @@ void recordScene(const uint8_t *container, POINT camera) {
 }
 
 void noteInterface(const uint32_t *arguments, uint32_t caller) {
-    const bool text = caller == kDrawsLetter || caller == kDrawsLine;
     if (!hdEnabled()) return;
     try {
-        g_noted.push_back({arguments[0], int(arguments[1]), int(arguments[2]), int(arguments[3]), arguments[4], text});
+        g_noted.push_back({arguments[0], int(arguments[1]), int(arguments[2]), int(arguments[3]), arguments[4], caller});
     } catch (const std::bad_alloc &) { // this one stays as the original drew it
     }
+}
+
+static void addInterfaceItem(uint32_t address, int x, int y, uint32_t flags, uint32_t caller, const RECT *clip) {
+    const bool mirrored = (flags & kMirrored) != 0, flipped = (flags & kFlipped) != 0;
+    ID3D11Device *device = g.device.Get();
+    if (caller == kDrawsLetter || caller == kDrawsLine || caller == kDrawsCutTop || caller == kDrawsCutBottom ||
+        caller == kLetterIntoWindow || caller == kLineIntoWindow || caller == kInputIntoWindow) {
+        if (auto image = textImage(device, address)) {
+            g_interfaceItems.push_back({image, x, y, mirrored, flipped, 1, kPlain, clip});
+            return;
+        }
+    }
+    RECT rest;
+    if (auto image = mirrored || flipped ? nullptr : uncutImage(device, address, &rest)) {
+        OffsetRect(&rest, x, y);
+        if (clip)
+            rest = {std::max(rest.left, clip->left), std::max(rest.top, clip->top), std::min(rest.right, clip->right), std::min(rest.bottom, clip->bottom)};
+        g_clips.push_back(rest);
+        g_interfaceItems.push_back({image, x, y, false, false, 1, kPlain, &g_clips.back()});
+        return;
+    }
+    if (auto image = spriteImage(device, address)) g_interfaceItems.push_back({image, x, y, mirrored, flipped, 1, kPlain, clip});
 }
 
 void recordInterface(SIZE picture) {
     if (!hdEnabled()) return;
     g_interfaceSize = picture;
     g_interfaceItems.clear();
+    g_clips.clear();
+    static std::vector<WindowPart> parts;
     // The original sorts by depth as well, the smallest one is on top.
     std::stable_sort(g_noted.begin(), g_noted.end(), [](const Noted &a, const Noted &b) { return a.depth > b.depth; });
     try {
-        for (const Noted &n : g_noted)
-            if (auto image = n.text ? textImage(g.device.Get(), n.address) : spriteImage(g.device.Get(), n.address))
-                g_interfaceItems.push_back({image, n.x, n.y, (n.flags & kMirrored) != 0, (n.flags & kFlipped) != 0, 1});
+        for (const Noted &n : g_noted) {
+            addInterfaceItem(n.address, n.x, n.y, n.flags, n.caller, nullptr);
+            if (n.caller != kShowsWindow) continue;
+            // The picture of the window stays below its parts, for what is not known.
+            parts.clear();
+            windowParts(n.address, &parts);
+            for (const WindowPart &p : parts) {
+                g_clips.push_back({n.x + p.clip.left, n.y + p.clip.top, n.x + p.clip.right, n.y + p.clip.bottom});
+                addInterfaceItem(p.image, n.x + p.x, n.y + p.y, 0, p.caller, &g_clips.back());
+            }
+        }
     } catch (const std::bad_alloc &) {
         dropInterface();
     }
@@ -839,6 +897,7 @@ ID3D11ShaderResourceView *drawHdInterface(ID3D11DeviceContext *context, ID3D11Sh
     shaders.clear();
     for (const Item &i : g_interfaceItems) {
         instances.push_back(originalInstance(i, 0));
+        cut(instances.back(), i.clip);
         views.push_back(i.image->original.Get());
         shaders.push_back(g.originalPixel.Get());
     }
@@ -847,6 +906,7 @@ ID3D11ShaderResourceView *drawHdInterface(ID3D11DeviceContext *context, ID3D11Sh
         const bool ready = i.image->ready.load(std::memory_order_acquire);
         any |= ready;
         instances.push_back(ready ? hdInstance(i, 0) : originalInstance(i, 0));
+        cut(instances.back(), i.clip);
         views.push_back(ready ? i.image->hd.Get() : i.image->original.Get());
         shaders.push_back(!ready ? g.interfaceSharp.Get() : i.image->figure ? g.interfaceFigure.Get() : g.interfaceHd.Get());
     }

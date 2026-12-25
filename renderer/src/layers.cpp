@@ -7,6 +7,7 @@
 #include "patch.h"
 #include "presenter.h"
 #include "settings.h"
+#include "window_parts.h"
 
 #include <algorithm>
 #include <cmath>
@@ -479,6 +480,11 @@ const Redirect kRedirects[] = {
     // Applies effects to an image of the world. Two more calls are for the interface.
     {0x44a614, 0x4903a0, reinterpret_cast<void(__cdecl *)()>(&applyEffects)},
     {0x59e730, 0x4903a0, reinterpret_cast<void(__cdecl *)()>(&applyEffects)},
+    // Cuts an image to the shape of another one, for buttons of the interface.
+    {0x45ac99, 0x559340, reinterpret_cast<void(__cdecl *)()>(&cutImage)},
+    {0x45ad51, 0x559340, reinterpret_cast<void(__cdecl *)()>(&cutImage)},
+    {0x45ae09, 0x559340, reinterpret_cast<void(__cdecl *)()>(&cutImage)},
+    {0x45aec1, 0x559340, reinterpret_cast<void(__cdecl *)()>(&cutImage)},
     // The interface is drawn in the middle of the world.
     {0x4a40d5, 0x526f10, &interfaceCall526f10},
     // Further parts of the world, drawn after it with the camera position.
@@ -573,6 +579,7 @@ bool startLayers(HMODULE original, LoadInstance load) {
     startCheats();
     startFlames();
     startGameWindows();
+    startWindowParts();
     logLine("zoom available, now %.2f", g_zoom);
     return true;
 }
@@ -585,6 +592,7 @@ void *wrapContainer(void *container) {
 void beginLayers(int argument) {
     if (!g_supported) return;
     dropInterface();
+    forgetWindowParts();
     for (Instance i : {kWhite, kWorld})
         if (!g_copies[i].module) continue;
         else if (const auto f = reinterpret_cast<StartFrameFn>(GetProcAddress(g_copies[i].module, "DllSlashedStartFrame")))
