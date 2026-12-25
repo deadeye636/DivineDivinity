@@ -1,0 +1,844 @@
+#include "hd_world.h"
+#include "hd_images.h"
+#include "settings.h"
+
+#include <d3dcompiler.h>
+#include <algorithm>
+#include <cmath>
+#include <map>
+#include <string>
+#include <utility>
+#include <vector>
+
+using Microsoft::WRL::ComPtr;
+
+namespace {
+
+constexpr int kTile = 64;
+
+struct Item { std::shared_ptr<HdImage> image; int x, y; bool mirrored, flipped; float opacity; };
+struct Scene { std::vector<Item> floor, sprites; POINT camera; };
+Scene g_scene;
+bool g_recorded = false;
+
+// --- reading what the original has drawn -------------------------------------------------------------------------------
+
+template <class T> T field(const void *object, int offset) {
+    T value;
+    memcpy(&value, static_cast<const uint8_t *>(object) + offset, sizeof value);
+    return value;
+}
+
+struct Drawn { uint32_t address; int x, y; uint32_t flags; int depth, alpha; };
+
+constexpr uint32_t kMirrored = 0x20, kFlipped = 0x40, kFloorPart = 0x2000, kShadow = 8;
+
+Drawn drawnFrom(const uint8_t *parameters) {
+    return {field<uint32_t>(parameters, 0), field<int>(parameters, 4), field<int>(parameters, 8),
+            field<uint32_t>(parameters, 0x10), field<int>(parameters, 0x24), field<int>(parameters, 0x28)};
+}
+
+// The original knows four steps. Below the last one it draws nothing.
+float opacityOf(int alpha) { return alpha >= 0xe0 ? 1.0f : alpha >= 0xa0 ? 0.75f : alpha >= 0x60 ? 0.5f : alpha >= 0x20 ? 0.25f : 0; }
+
+// Pictures drawn with their own colours. Everything else (silhouettes, glow, reflections) comes with the light. A sprite with the
+// shadow flag throws one, but is drawn like any other.
+bool plain(uint32_t flags) {
+    return !(flags & 0xa9c000) && (!(flags & kFloorPart) || (flags & 2));
+}
+
+struct Tile { uint32_t base, overlay; int x, y; };
+
+// The lists of the original renderer, in the order it draws them. Offsets in slash4.dll of release 1.0.0.62.
+void readLists(const uint8_t *container, std::vector<Tile> *floor, std::vector<Drawn> *sprites) {
+    const auto *ground = field<const uint8_t *>(container, 0x10);
+    int x = field<int>(ground, 0x34) - field<int>(ground, 0x2c), y = field<int>(ground, 0x38) - field<int>(ground, 0x30);
+    const int left = x, width = field<int>(ground, 0x14), height = field<int>(ground, 0x18);
+    const auto *cell = field<const uint8_t *const *>(ground, 0x3c);
+    const bool spare = field<int>(ground, 0x58) != 0;   // the row has a cell more than the picture needs
+    std::map<std::pair<int, int>, size_t> places;
+    for (; y < height; y += kTile) {
+        for (x = left; x < width; x += kTile, ++cell) {
+            if (field<int>(*cell, 0x6c)) continue;  // nothing there
+            places[{x, y}] = floor->size();
+            floor->push_back({field<uint32_t>(*cell, 0x58), field<uint32_t>(*cell, 0x5c), x, y});
+        }
+        cell += spare;
+    }
+
+    const auto *list = field<const uint8_t *>(container, 0x18);
+    const auto *const *records = field<const uint8_t *const *>(list, 0x40);
+    const auto *const *extra = field<const uint8_t *const *>(list, 0xb0);
+    const int count = field<int>(list, 0x7c), extraCount = field<int>(list, 0xac);
+    for (int i = 0, k = 0; i < count || k < extraCount;) {
+        if (i < count && field<int>(records[i], 8)) { // kept from an earlier picture
+            ++i;
+            continue;
+        }
+        Drawn d;
+        if (k < extraCount && (i >= count || field<int>(records[i], 0x30) <= field<int>(extra[k], 0x24)))
+            d = drawnFrom(extra[k++]);
+        else
+            d = drawnFrom(records[i++] + 0xc);
+        if ((d.flags & kFloorPart) && !(d.flags & (kShadow | 2))) {
+            // An overlay the original submits as sprite of its own. The packs know the floor with its overlay.
+            const auto place = places.find({d.x, d.y});
+            if (place != places.end() && d.alpha == 0xff) (*floor)[place->second].overlay = d.address;
+        } else if (plain(d.flags) && opacityOf(d.alpha) > 0) {
+            sprites->push_back(d);
+        }
+    }
+}
+
+bool readListsSafely(const uint8_t *container, std::vector<Tile> *floor, std::vector<Drawn> *sprites) {
+    __try {
+        readLists(container, floor, sprites);
+        return true;
+    } __except (GetExceptionCode() == EXCEPTION_ACCESS_VIOLATION ? EXCEPTION_EXECUTE_HANDLER : EXCEPTION_CONTINUE_SEARCH) {
+        return false;
+    }
+}
+
+// --- Direct3D ----------------------------------------------------------------------------------------------------
+
+const char kShader[] = R"(
+cbuffer Constants : register(b0) {
+    float2 scale, offset;       // world pixels to clip space
+    float2 worldSize;
+    float factor, detail;       // output pixels per world pixel, strength of the detail
+    float2 outputOffset;
+    float view, glow;           // view: hd_view of the settings, glow: strength
+};
+cbuffer Figure : register(b1) {
+    int4 layerPlace[5];         // left, top in world pixels, width, height of the layer in texels of the step; none if 0
+    int perPixel, figureStep;   // texels per world pixel in this step, number of the step
+};
+Texture2D image : register(t0);
+Texture2D drawn : register(t1);
+Texture2D<float> drawnIds : register(t2);
+Texture2D layers[5] : register(t3);
+Texture2D lightLit : register(t8);      // results of lightPixel
+Texture2D lightPlain : register(t9);
+Texture2D lightAdded : register(t10);
+SamplerState nearest : register(s0);
+SamplerState smooth : register(s1);
+
+struct Instance {
+    float4 place : PLACE;       // left, top, right, bottom in world pixels
+    float4 area : AREA;         // the same corners in the texture
+    float2 size : SIZE;         // of the texture
+    float opacity : OPACITY;
+    float id : ID;
+};
+struct Varying {
+    float4 position : SV_Position;
+    float2 at : TEXCOORD;
+    float2 inside : INSIDE;     // world pixels from the left and top edge
+    nointerpolation float2 extent : EXTENT;
+    nointerpolation float2 size : SIZE;
+    nointerpolation float opacity : OPACITY;
+    nointerpolation float id : ID;
+};
+Varying itemVertex(Instance i, uint corner : SV_VertexID) {
+    float2 part = float2(corner & 1, corner >> 1);
+    Varying v;
+    v.position = float4(lerp(i.place.xy, i.place.zw, part) * scale + offset, 0, 1);
+    v.at = lerp(i.area.xy, i.area.zw, part);
+    v.extent = i.place.zw - i.place.xy;
+    v.inside = part * v.extent;
+    v.size = i.size;
+    v.opacity = i.opacity;
+    v.id = i.id;
+    return v;
+}
+// Colours are multiplied by their opacity. The id only counts where the item covers at least half of the pixel.
+struct Output { float4 colour : SV_Target0; float4 id : SV_Target1; };
+Output finish(float4 colour, Varying v) {
+    Output o;
+    o.colour = colour * v.opacity;
+    o.id = float4(v.id, 0, 0, colour.a >= 0.5);
+    return o;
+}
+float4 spline(float t) {    // weights of four pixels, smooth and never negative
+    float s = 1 - t;
+    return float4(s * s * s, 3 * t * t * t - 6 * t * t + 4, 3 * s * s * s - 6 * s * s + 4, t * t * t) / 6;
+}
+// A colour with the light of the original. Light is taken from pixels showing the same thing, otherwise the shadow behind a figure
+// would lie on its outline. The factor comes from sums, because a single dark pixel says little about the light.
+float3 lighted(float3 colour, float id, float2 position) {
+    float2 at = (position - outputOffset) / factor - 0.5;
+    int2 base = floor(at);
+    float2 part = at - base;
+    float4 wx = spline(part.x), wy = spline(part.y);
+    float2 near = saturate((part - 0.5) * max(factor, 1) + 0.5);
+    float3 lit = 0, plain = 0, anyLit = 0, anyPlain = 0, added = 0, anyAdded = 0;
+    float addedWeight = 0;
+    for (int y = 0; y < 4; ++y)
+        for (int x = 0; x < 4; ++x) {
+            int3 from = int3(clamp(base + int2(x - 1, y - 1), 0, int2(worldSize) - 1), 0);
+            float4 a = lightAdded.Load(from);
+            float3 l = lightLit.Load(from).rgb, p = lightPlain.Load(from).rgb;
+            bool same = abs(a.a - id) < 0.5, inner = x > 0 && x < 3 && y > 0 && y < 3;
+            float w = wx[x] * wy[y];
+            float n = inner ? (x == 1 ? 1 - near.x : near.x) * (y == 1 ? 1 - near.y : near.y) : 0;
+            anyLit += l * w;
+            anyPlain += p * w;
+            anyAdded += a.rgb * n;
+            if (!same) continue;
+            lit += l * w;
+            plain += p * w;
+            added += a.rgb * n;
+            addedWeight += n;
+        }
+    // Hardly any pixel of the same thing nearby, or all of them black: the surroundings have to do.
+    static const float enough = 0.5 / 255;
+    float3 light = plain > enough ? lit / max(plain, enough) : anyPlain > enough ? anyLit / max(anyPlain, enough) : 1;
+    added = addedWeight > 0.02 ? added / addedWeight : anyAdded;
+    if (view == 1) return colour;
+    if (view == 2) return light;
+    if (view == 3) return added;
+    return saturate(colour * light + added);
+}
+// Every item gets its light before it is blended: soft outlines show what is behind them, and that may lie in a shadow.
+float4 lightedItem(float4 colour, Varying v) {
+    [branch] if (colour.a < 1.0 / 512) return 0;
+    return float4(lighted(saturate(colour.rgb / colour.a), v.id, v.position.xy), 1) * colour.a * v.opacity;
+}
+Output originalPixel(Varying v) { return finish(image.Sample(nearest, v.at), v); }
+
+// Pixels keep a flat centre and blend only over the width of one output pixel, as in the presenter.
+float4 sharpPixel(Varying v) : SV_Target {
+    float2 pixel = v.at * v.size;
+    float2 base = floor(pixel - 0.5) + 0.5;
+    float2 blend = saturate((pixel - base - 0.5) * max(factor, 1) + 0.5);
+    return lightedItem(image.SampleLevel(smooth, (base + blend) / v.size, 0), v);
+}
+float4 hdPixel(Varying v) : SV_Target {
+    float4 colour = image.Sample(smooth, v.at);
+    colour.rgb = lerp(image.SampleLevel(smooth, v.at, 2).rgb, colour.rgb, detail) * colour.a;
+    return lightedItem(colour, v);
+}
+// The same for figures, whose colours are multiplied by their opacity already.
+float4 figurePixel(Varying v) : SV_Target {
+    float4 colour = image.Sample(smooth, v.at), soft = image.SampleLevel(smooth, v.at, 2);
+    colour.rgb = lerp(soft.rgb * (colour.a / max(soft.a, 1.0 / 255)), colour.rgb, detail);
+    return lightedItem(min(colour, colour.a), v);
+}
+// Stacks the layers of a figure, the first one at the bottom. t0 is the figure of the original.
+float4 stackPixel(float4 position : SV_Position) : SV_Target {
+    int2 at = int2(position.xy);
+    float4 sum = 0;
+    [unroll] for (int i = 0; i < 5; ++i) {
+        int2 inside = at - layerPlace[i].xy * perPixel;
+        if (all(inside >= 0) && all(inside < layerPlace[i].zw)) {
+            float4 c = layers[i].Load(int3(inside, figureStep));
+            sum = float4(c.rgb * c.a, c.a) + sum * (1 - c.a);
+        }
+    }
+    // Where two layers meet, both outlines are soft and the background would show through. The original knows what is solid.
+    float solid = 1;
+    for (int y = -1; y <= 1; ++y)
+        for (int x = -1; x <= 1; ++x) solid = min(solid, image.Load(int3(at / perPixel + int2(x, y), 0)).a);
+    return solid == 1 && sum.a > 0 ? sum / sum.a : sum;
+}
+// What the model added to the floor. A piece reaches two world pixels beyond its tile, so neighbours overlap by four there and are
+// faded into each other.
+float4 floorDetail(Varying v) : SV_Target {
+    float2 ramp = saturate(min(v.inside, v.extent - v.inside) / 4);
+    return float4((image.Sample(smooth, v.at).rgb * 255 - 128) / 255 * ramp.x * ramp.y * detail, 0);
+}
+
+float4 wholeVertex(uint id : SV_VertexID) : SV_Position {
+    return float4(float2((id << 1) & 2, id & 2) * float2(2, -2) + float2(-1, 1), 0, 1);
+}
+float4 cubic(float t) {     // weights of four pixels, the same curve as in tools/textures (a = -0.5)
+    float t2 = t * t, t3 = t2 * t;
+    return float4(-0.5 * t3 + t2 - 0.5 * t, 1.5 * t3 - 2.5 * t2 + 1, -1.5 * t3 + 2 * t2 + 0.5 * t, 0.5 * t3 - 0.5 * t2);
+}
+// The floor of the original, enlarged smoothly.
+float4 floorPixel(float4 position : SV_Position) : SV_Target {
+    float2 at = (position.xy - outputOffset) / factor - 0.5;
+    int2 base = floor(at);
+    float4 wx = cubic(at.x - base.x), wy = cubic(at.y - base.y);
+    float3 sum = 0;
+    for (int y = 0; y < 4; ++y)
+        for (int x = 0; x < 4; ++x)
+            sum += image.Load(int3(clamp(base + int2(x - 1, y - 1), 0, int2(worldSize) - 1), 0)).rgb * wx[x] * wy[y];
+    return float4(saturate(sum), 1);
+}
+// The floor with its additions (t0), with light.
+float4 groundPixel(float4 position : SV_Position) : SV_Target {
+    return float4(lighted(saturate(image.Load(int3(position.xy, 0)).rgb), 0, position.xy), 1);
+}
+// Compares the original renderer (t0) with its images drawn without light (t1). Darker is light or shadow; `lighted` turns it
+// into a factor. Brighter is something glowing or unknown on top, a difference.
+struct Light { float4 lit : SV_Target0; float4 added : SV_Target1; };
+Light lightPixel(float4 position : SV_Position) {
+    int3 at = int3(position.xy, 0);
+    float3 lit = image.Load(at).rgb, plain = drawn.Load(at).rgb;
+    static const float close = 1.0 / 255;   // the 16-bit colours are expanded in two slightly different ways
+    Light o;
+    o.lit = float4(lit >= plain - close ? plain : lit, 1);
+    o.added = float4(lit > plain + close ? lit - plain : 0, drawnIds.Load(at));
+    return o;
+}
+
+// --- glow: fire and magic light up what is around them. Everything happens in world pixels, so the zoom does not change it.
+
+// Fire and magic are bright and colourful. Texts are white, and what lies under the mouse is pure red: neither must glow.
+float3 glowing(float3 c) {
+    float high = max(c.r, max(c.g, c.b)), low = min(c.r, min(c.g, c.b));
+    float colourful = smoothstep(0.35, 0.65, (high - low) / max(high, 0.01));
+    float notRed = smoothstep(0.2, 0.45, max(c.g, c.b) / max(c.r, 0.01));
+    return c * smoothstep(0.6, 0.95, high) * colourful * notRed;
+}
+float4 glowSource(float4 position : SV_Position) : SV_Target {  // t0: world of the original, half as large here
+    int2 at = int2(position.xy) * 2, last = int2(worldSize) - 1;
+    float3 sum = 0, around = 0;
+    for (int y = -3; y < 5; ++y)
+        for (int x = -3; x < 5; ++x) {
+            float3 c = glowing(image.Load(int3(clamp(at + int2(x, y), 0, last), 0)).rgb);
+            around += c;
+            if (x >= 0 && x < 2 && y >= 0 && y < 2) sum += c;
+        }
+    // Single bright pixels are leaves in the sun, a flame is a closed area.
+    around /= 64;
+    return float4(sum / 4 * smoothstep(0.08, 0.25, max(around.r, max(around.g, around.b))), 1);
+}
+// Flames change their picture many times a second, and their light would flash with them. So it follows slowly where light was
+// before, and at once where there was none, as with a spell that flies. t0: light now, t1: kept from the last picture, t3: its
+// wide glow. scale: how far the picture has moved since, offset.x: part of the way to go.
+float4 glowCalm(float4 position : SV_Position) : SV_Target {
+    float2 at = position.xy / worldSize, before = at + scale;
+    float4 now = image.Load(int3(position.xy, 0));
+    if (any(before < 0) || any(before > 1)) return now;
+    float3 far = layers[0].SampleLevel(smooth, before, 0).rgb;
+    float known = smoothstep(0.01, 0.05, max(far.r, max(far.g, far.b)));
+    return lerp(now, drawn.SampleLevel(smooth, before, 0), known * (1 - offset.x));
+}
+float4 tent(float2 at, float2 texel) {      // of t0
+    float4 sum = 4 * image.SampleLevel(smooth, at, 0);
+    for (int y = -1; y <= 1; ++y)
+        for (int x = -1; x <= 1; ++x)
+            if (x || y) sum += (x && y ? 1 : 2) * image.SampleLevel(smooth, at + float2(x, y) * texel, 0);
+    return sum / 16;
+}
+float4 glowStep(float4 position : SV_Position) : SV_Target {    // to the next smaller or larger picture
+    float2 size, from;
+    image.GetDimensions(from.x, from.y);
+    size = worldSize;   // of the target here
+    return tent(position.xy / size, 1 / from);
+}
+// Near the source some of its own light is added, further away it mostly brightens what is there. Darkness stays dark that way, and what is
+// bright already, such as the flame itself, keeps its drawing. t3: world of the original.
+struct Glow { float4 light : SV_Target0; float4 gain : SV_Target1; };
+Glow glowPixel(float4 position : SV_Position) {
+    float2 at = (position.xy - outputOffset) / factor / worldSize;
+    float3 near = image.SampleLevel(smooth, at, 0).rgb, far = drawn.SampleLevel(smooth, at, 0).rgb;
+    float3 here = layers[0].SampleLevel(smooth, at, 0).rgb;
+    float high = max(here.r, max(here.g, here.b));
+    float room = 1 - 0.75 * smoothstep(0.45, 1, high), seen = smoothstep(0, 0.06, high);     // black is unexplored
+    Glow o;
+    o.light = float4(near * 0.4 * glow * room * seen, 0);
+    o.gain = float4(1 + 1.7 * far * 30 / (1 + far * 30) * glow * room, 1);
+    return o;
+}
+)";
+
+struct Constants { float scale[2], offset[2], worldSize[2], factor, detail, outputOffset[2], view, glow; };
+struct FigureConstants { int place[kFigureLayers][4], perPixel, step, unused[2]; };
+static_assert(sizeof(FigureConstants) == 96);
+struct Instance { float place[4], area[4], size[2], opacity, id; };
+
+constexpr float kCalmTime = 350;     // ms in which the light around a flame follows it most of the way
+constexpr int kGlowSteps = 6, kFarGlow = 2;   // the light far away starts at this step
+
+struct Target {
+    ComPtr<ID3D11Texture2D> texture;
+    ComPtr<ID3D11RenderTargetView> target;
+    ComPtr<ID3D11ShaderResourceView> view;
+    SIZE size{};
+};
+
+struct Graphics {
+    ComPtr<ID3D11Device> device;
+    ComPtr<ID3D11VertexShader> itemVertex, wholeVertex;
+    ComPtr<ID3D11PixelShader> originalPixel, sharpPixel, hdPixel, figurePixel, stackPixel, floorDetail, floorPixel, groundPixel, lightPixel, glowSource, glowCalm,
+        glowStep, glowPixel;
+    ComPtr<ID3D11InputLayout> layout;
+    ComPtr<ID3D11Buffer> constants, figureConstants, instances;
+    UINT capacity = 0;
+    ComPtr<ID3D11SamplerState> nearest, smooth;
+    ComPtr<ID3D11BlendState> over, add, shine;
+    ComPtr<ID3D11RasterizerState> bothSides;
+    Target plain, plainIds, floor, ground, picture, light, added;
+    Target glow[kGlowSteps];    // each half as large as the one before, the first half as large as the world
+    Target calm[2];             // light around fire of this picture and the last one, in turn
+} g;
+bool g_started = false;
+
+ComPtr<ID3DBlob> compile(const char *entry, const char *profile) {
+    ComPtr<ID3DBlob> code, errors;
+    if (FAILED(D3DCompile(kShader, sizeof kShader - 1, nullptr, nullptr, nullptr, entry, profile, D3DCOMPILE_OPTIMIZATION_LEVEL3,
+                          0, &code, &errors)))
+        logLine("shader %s: %s", entry, errors ? static_cast<char *>(errors->GetBufferPointer()) : "failed");
+    return code;
+}
+
+bool pixelShader(const char *entry, ComPtr<ID3D11PixelShader> *shader) {
+    const auto code = compile(entry, "ps_5_0");
+    return code && SUCCEEDED(g.device->CreatePixelShader(code->GetBufferPointer(), code->GetBufferSize(), nullptr, &*shader));
+}
+
+bool ensureTarget(Target &t, SIZE size, DXGI_FORMAT format) {
+    if (t.texture && t.size.cx == size.cx && t.size.cy == size.cy) return true;
+    t = {};
+    D3D11_TEXTURE2D_DESC d{};
+    d.Width = size.cx;
+    d.Height = size.cy;
+    d.MipLevels = d.ArraySize = 1;
+    d.Format = format;
+    d.SampleDesc.Count = 1;
+    d.BindFlags = D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE;
+    HRESULT hr = g.device->CreateTexture2D(&d, nullptr, &t.texture);
+    if (SUCCEEDED(hr)) hr = g.device->CreateRenderTargetView(t.texture.Get(), nullptr, &t.target);
+    if (SUCCEEDED(hr)) hr = g.device->CreateShaderResourceView(t.texture.Get(), nullptr, &t.view);
+    if (FAILED(hr)) {
+        logLine("HD target %ldx%ld failed: %08lx", size.cx, size.cy, hr);
+        t = {};
+        return false;
+    }
+    t.size = size;
+    return true;
+}
+
+bool ensureTargets(SIZE world, SIZE output) {
+    return ensureTarget(g.plain, world, DXGI_FORMAT_R8G8B8A8_UNORM) && ensureTarget(g.plainIds, world, DXGI_FORMAT_R16_FLOAT) &&
+           ensureTarget(g.floor, world, DXGI_FORMAT_R8G8B8A8_UNORM) &&
+           ensureTarget(g.light, world, DXGI_FORMAT_R8G8B8A8_UNORM) &&
+           ensureTarget(g.added, world, DXGI_FORMAT_R16G16B16A16_FLOAT) &&
+           // The additions to the floor are signed, so this one needs a format for negative numbers.
+           ensureTarget(g.ground, output, DXGI_FORMAT_R16G16B16A16_FLOAT) &&
+           ensureTarget(g.picture, output, DXGI_FORMAT_R16G16B16A16_FLOAT);
+}
+
+bool ensureGlow(SIZE world) {
+    for (Target &t : g.glow) {
+        world = {std::max<LONG>((world.cx + 1) / 2, 1), std::max<LONG>((world.cy + 1) / 2, 1)};
+        if (!ensureTarget(t, world, DXGI_FORMAT_R16G16B16A16_FLOAT)) return false;
+    }
+    for (Target &t : g.calm)
+        if (!ensureTarget(t, g.glow[0].size, DXGI_FORMAT_R16G16B16A16_FLOAT)) return false;
+    return true;
+}
+
+Instance originalInstance(const Item &item, int id) {
+    const float w = float(item.image->width), h = float(item.image->height);
+    return {{float(item.x), float(item.y), item.x + w, item.y + h},
+            {item.mirrored ? 1.f : 0.f, item.flipped ? 1.f : 0.f, item.mirrored ? 0.f : 1.f, item.flipped ? 0.f : 1.f},
+            {w, h}, item.opacity, float(id)};
+}
+
+Instance hdInstance(const Item &item, int id) {
+    const HdImage &image = *item.image;
+    Instance i = originalInstance(item, id);
+    const float w = image.hdWidth / 4.f, h = image.hdHeight / 4.f;
+    const float x = item.x + (item.mirrored ? image.width - image.left - w : image.left);
+    const float y = item.y + (item.flipped ? image.height - image.top - h : image.top);
+    const float place[] = {x, y, x + w, y + h};
+    std::copy(place, place + 4, i.place);
+    i.size[0] = float(image.hdWidth);
+    i.size[1] = float(image.hdHeight);
+    return i;
+}
+
+// Stacks the layers of a figure, once per image. Changes render targets, shaders and blending.
+void stackFigure(ID3D11DeviceContext *context, HdImage &image) {
+    D3D11_TEXTURE2D_DESC d{};
+    d.Width = image.width * 4;
+    d.Height = image.height * 4;
+    d.MipLevels = 3;
+    d.ArraySize = 1;
+    d.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+    d.SampleDesc.Count = 1;
+    d.BindFlags = D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE;
+    ComPtr<ID3D11Texture2D> texture;
+    ComPtr<ID3D11ShaderResourceView> view;
+    HRESULT hr = g.device->CreateTexture2D(&d, nullptr, &texture);
+    if (SUCCEEDED(hr)) hr = g.device->CreateShaderResourceView(texture.Get(), nullptr, &view);
+    ID3D11ShaderResourceView *sources[3 + kFigureLayers]{image.original.Get()};
+    int sizes[kFigureLayers][2]{};
+    for (size_t i = 0; i < image.layers.size(); ++i) {
+        sources[3 + i] = image.layers[i].texture.Get();
+        ComPtr<ID3D11Resource> resource;
+        ComPtr<ID3D11Texture2D> layer;
+        sources[3 + i]->GetResource(&resource);
+        resource.As(&layer);
+        D3D11_TEXTURE2D_DESC l;
+        layer->GetDesc(&l);
+        sizes[i][0] = l.Width;
+        sizes[i][1] = l.Height;
+    }
+    context->IASetInputLayout(nullptr);
+    context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+    context->VSSetShader(g.wholeVertex.Get(), nullptr, 0);
+    context->PSSetShader(g.stackPixel.Get(), nullptr, 0);
+    context->OMSetBlendState(nullptr, nullptr, 0xffffffff);
+    context->RSSetState(g.bothSides.Get());
+    context->PSSetConstantBuffers(1, 1, g.figureConstants.GetAddressOf());
+    for (int step = 0; step < 3 && SUCCEEDED(hr); ++step) {
+        const D3D11_RENDER_TARGET_VIEW_DESC part{d.Format, D3D11_RTV_DIMENSION_TEXTURE2D, {UINT(step)}};
+        ComPtr<ID3D11RenderTargetView> target;
+        hr = g.device->CreateRenderTargetView(texture.Get(), &part, &target);
+        if (FAILED(hr)) break;
+        FigureConstants c{};
+        for (size_t i = 0; i < image.layers.size(); ++i) {
+            const int place[] = {image.layers[i].left, image.layers[i].top, sizes[i][0] >> step, sizes[i][1] >> step};
+            std::copy(place, place + 4, c.place[i]);
+        }
+        c.perPixel = 4 >> step;
+        c.step = step;
+        context->UpdateSubresource(g.figureConstants.Get(), 0, nullptr, &c, 0, 0);
+        context->OMSetRenderTargets(1, target.GetAddressOf(), nullptr);
+        const D3D11_VIEWPORT viewport{0, 0, float(d.Width >> step), float(d.Height >> step), 0, 1};
+        context->RSSetViewports(1, &viewport);
+        context->PSSetShaderResources(0, 3 + kFigureLayers, sources);
+        context->Draw(3, 0);
+    }
+    ID3D11ShaderResourceView *const none[3 + kFigureLayers]{};
+    context->PSSetShaderResources(0, 3 + kFigureLayers, none);
+    context->OMSetRenderTargets(0, nullptr, nullptr);
+    if (FAILED(hr)) logLine("stacking a figure of %dx%d failed: %08lx", image.width, image.height, hr);
+    finishFigure(image, SUCCEEDED(hr) ? view.Get() : nullptr);
+}
+
+} // namespace
+
+bool hdAvailable() { return g_started && packsAvailable(); }
+bool hdEnabled() { return g_settings.hd && hdAvailable(); }
+
+void setHdEnabled(bool enabled) {
+    if (enabled == g_settings.hd) return;
+    if (!enabled) dropScene();
+    g_settings.hd = enabled;
+    saveSetting("hd", enabled);
+}
+
+bool effectsEnabled() { return g_settings.effects; }
+
+void setEffectsEnabled(bool enabled) {
+    if (enabled == g_settings.effects) return;
+    g_settings.effects = enabled;
+    saveSetting("effects", enabled);
+}
+
+double glowStrength() { return g_settings.glow; }
+
+void setGlowStrength(double strength) {
+    strength = std::clamp(std::round(strength * 20) / 20, 0.0, 1.0);
+    if (strength == g_settings.glow) return;
+    g_settings.glow = strength;
+    saveSetting("glow", static_cast<int>(std::lround(strength * 100)));
+}
+
+double hdDetail() { return g_settings.hdDetail; }
+
+void setHdDetail(double detail) {
+    detail = std::clamp(std::round(detail * 20) / 20, 0.0, 1.0);
+    if (detail == g_settings.hdDetail) return;
+    g_settings.hdDetail = detail;
+    saveSetting("hd_detail", static_cast<int>(std::lround(detail * 100)));
+}
+
+bool startHdWorld(ID3D11Device *device) {
+    stopHdWorld();
+    if (!openPacks()) return false;
+    g.device = device;
+    const auto items = compile("itemVertex", "vs_5_0"), whole = compile("wholeVertex", "vs_5_0");
+    if (!items || !whole) return false;
+    device->CreateVertexShader(items->GetBufferPointer(), items->GetBufferSize(), nullptr, &g.itemVertex);
+    device->CreateVertexShader(whole->GetBufferPointer(), whole->GetBufferSize(), nullptr, &g.wholeVertex);
+    const D3D11_INPUT_CLASSIFICATION each = D3D11_INPUT_PER_INSTANCE_DATA;
+    const D3D11_INPUT_ELEMENT_DESC layout[] = {{"PLACE", 0, DXGI_FORMAT_R32G32B32A32_FLOAT, 0, 0, each, 1},
+                                               {"AREA", 0, DXGI_FORMAT_R32G32B32A32_FLOAT, 0, 16, each, 1},
+                                               {"SIZE", 0, DXGI_FORMAT_R32G32_FLOAT, 0, 32, each, 1},
+                                               {"OPACITY", 0, DXGI_FORMAT_R32_FLOAT, 0, 40, each, 1},
+                                               {"ID", 0, DXGI_FORMAT_R32_FLOAT, 0, 44, each, 1}};
+    device->CreateInputLayout(layout, 5, items->GetBufferPointer(), items->GetBufferSize(), &g.layout);
+    if (!pixelShader("originalPixel", &g.originalPixel) || !pixelShader("sharpPixel", &g.sharpPixel) ||
+        !pixelShader("hdPixel", &g.hdPixel) || !pixelShader("floorDetail", &g.floorDetail) ||
+        !pixelShader("figurePixel", &g.figurePixel) || !pixelShader("stackPixel", &g.stackPixel) ||
+        !pixelShader("floorPixel", &g.floorPixel) || !pixelShader("groundPixel", &g.groundPixel) || !pixelShader("lightPixel", &g.lightPixel) ||
+        !pixelShader("glowSource", &g.glowSource) || !pixelShader("glowCalm", &g.glowCalm) || !pixelShader("glowStep", &g.glowStep) || !pixelShader("glowPixel", &g.glowPixel))
+        return false;
+    const D3D11_BUFFER_DESC b{sizeof(Constants), D3D11_USAGE_DEFAULT, D3D11_BIND_CONSTANT_BUFFER};
+    device->CreateBuffer(&b, nullptr, &g.constants);
+    const D3D11_BUFFER_DESC f{sizeof(FigureConstants), D3D11_USAGE_DEFAULT, D3D11_BIND_CONSTANT_BUFFER};
+    device->CreateBuffer(&f, nullptr, &g.figureConstants);
+    D3D11_SAMPLER_DESC s{};
+    s.AddressU = s.AddressV = s.AddressW = D3D11_TEXTURE_ADDRESS_CLAMP;
+    s.MaxLOD = D3D11_FLOAT32_MAX;
+    s.Filter = D3D11_FILTER_MIN_MAG_MIP_POINT;
+    device->CreateSamplerState(&s, &g.nearest);
+    s.Filter = D3D11_FILTER_MIN_MAG_MIP_LINEAR;
+    s.MipLODBias = -0.5f;   // the output usually lies between two steps, prefer the sharper one
+    device->CreateSamplerState(&s, &g.smooth);
+    D3D11_BLEND_DESC blend{};
+    blend.IndependentBlendEnable = TRUE;
+    blend.RenderTarget[0] = {TRUE, D3D11_BLEND_ONE, D3D11_BLEND_INV_SRC_ALPHA, D3D11_BLEND_OP_ADD, D3D11_BLEND_ONE,
+                             D3D11_BLEND_INV_SRC_ALPHA, D3D11_BLEND_OP_ADD, D3D11_COLOR_WRITE_ENABLE_ALL};
+    blend.RenderTarget[1] = {TRUE, D3D11_BLEND_SRC_ALPHA, D3D11_BLEND_INV_SRC_ALPHA, D3D11_BLEND_OP_ADD, D3D11_BLEND_ONE,
+                             D3D11_BLEND_ZERO, D3D11_BLEND_OP_ADD, D3D11_COLOR_WRITE_ENABLE_ALL};
+    device->CreateBlendState(&blend, &g.over);
+    blend.RenderTarget[0].DestBlend = blend.RenderTarget[0].DestBlendAlpha = D3D11_BLEND_ONE;
+    blend.RenderTarget[1].RenderTargetWriteMask = 0;
+    device->CreateBlendState(&blend, &g.add);
+    D3D11_BLEND_DESC shine{};
+    shine.RenderTarget[0] = {TRUE, D3D11_BLEND_ONE, D3D11_BLEND_SRC1_COLOR, D3D11_BLEND_OP_ADD, D3D11_BLEND_ZERO,
+                             D3D11_BLEND_ONE, D3D11_BLEND_OP_ADD, D3D11_COLOR_WRITE_ENABLE_ALL};
+    device->CreateBlendState(&shine, &g.shine);
+    D3D11_RASTERIZER_DESC r{};
+    r.FillMode = D3D11_FILL_SOLID;
+    r.CullMode = D3D11_CULL_NONE;
+    device->CreateRasterizerState(&r, &g.bothSides);
+    g_started = g.itemVertex && g.wholeVertex && g.layout && g.constants && g.figureConstants && g.nearest && g.smooth && g.over && g.add &&
+                g.shine && g.bothSides;
+    return g_started;
+}
+
+void stopHdWorld() {
+    g_started = false;
+    dropScene();
+    forgetImages();
+    g = {};
+}
+
+void dropScene() {
+    g_scene.floor.clear();
+    g_scene.sprites.clear();
+    g_recorded = false;
+}
+
+void tidyHdWorld() {
+    static int off = 0;
+    trimImages(hdEnabled());
+    off = hdEnabled() ? 0 : off + 1;
+    if (off == 1200) g.plain = g.plainIds = g.floor = g.ground = g.picture = g.light = g.added = {};
+    if (off == 1200) {
+        std::fill(std::begin(g.glow), std::end(g.glow), Target{});
+        std::fill(std::begin(g.calm), std::end(g.calm), Target{});
+    }
+}
+
+void recordScene(const uint8_t *container, POINT camera) {
+    if (!hdEnabled()) return;
+    dropScene();
+    g_scene.camera = camera;
+    static std::vector<Tile> floor;
+    static std::vector<Drawn> sprites;
+    floor.clear();
+    sprites.clear();
+    if (!readListsSafely(container, &floor, &sprites)) {
+        logLine("no HD from now on: the lists of the original renderer look different than expected");
+        g_started = false;
+        return;
+    }
+    try {
+        for (const Tile &t : floor)
+            if (auto image = floorImage(g.device.Get(), t.base, t.overlay)) g_scene.floor.push_back({image, t.x, t.y, false, false, 1});
+        for (const Drawn &d : sprites)
+            if (auto image = spriteImage(g.device.Get(), d.address))
+                g_scene.sprites.push_back({image, d.x, d.y, (d.flags & kMirrored) != 0, (d.flags & kFlipped) != 0, opacityOf(d.alpha)});
+        g_recorded = true;
+    } catch (const std::bad_alloc &) { // this picture shows the original
+        dropScene();
+    }
+}
+
+ID3D11ShaderResourceView *drawHdWorld(ID3D11DeviceContext *context, ID3D11ShaderResourceView *original, SIZE world, SIZE output,
+                                      const WorldPlacement &placement) {
+    if (!g_recorded || !hdEnabled()) return nullptr;
+    if (!ensureTargets(world, output)) {
+        logLine("no HD from now on");
+        g_started = false;
+        return nullptr;
+    }
+
+    for (const Item &i : g_scene.sprites)
+        if (i.image->layersReady.load(std::memory_order_acquire)) stackFigure(context, *i.image);
+
+    // First the originals, then the additions to the floor, then the sprites in HD where available.
+    static std::vector<Instance> instances;
+    static std::vector<ID3D11ShaderResourceView *> views;
+    static std::vector<ID3D11PixelShader *> hd;
+    instances.clear();
+    views.clear();
+    hd.clear();
+    for (const Item &i : g_scene.floor) {
+        instances.push_back(originalInstance(i, 0));
+        views.push_back(i.image->original.Get());
+    }
+    int id = 0;
+    for (const Item &i : g_scene.sprites) {
+        instances.push_back(originalInstance(i, ++id));
+        views.push_back(i.image->original.Get());
+    }
+    const size_t additions = instances.size();
+    for (const Item &i : g_scene.floor) {
+        if (!i.image->ready.load(std::memory_order_acquire)) continue;
+        instances.push_back(hdInstance(i, 0));
+        views.push_back(i.image->hd.Get());
+    }
+    const size_t enlarged = instances.size();
+    id = 0;
+    for (const Item &i : g_scene.sprites) {
+        const bool ready = i.image->ready.load(std::memory_order_acquire);
+        instances.push_back(ready ? hdInstance(i, ++id) : originalInstance(i, ++id));
+        views.push_back(ready ? i.image->hd.Get() : i.image->original.Get());
+        hd.push_back(!ready ? g.sharpPixel.Get() : i.image->figure ? g.figurePixel.Get() : g.hdPixel.Get());
+    }
+    if (instances.empty()) return nullptr;
+    if (instances.size() > g.capacity) {
+        g.capacity = static_cast<UINT>(instances.size() * 2);
+        const D3D11_BUFFER_DESC b{UINT(g.capacity * sizeof(Instance)), D3D11_USAGE_DYNAMIC, D3D11_BIND_VERTEX_BUFFER,
+                                  D3D11_CPU_ACCESS_WRITE};
+        g.instances.Reset();
+        if (FAILED(g.device->CreateBuffer(&b, nullptr, &g.instances))) {
+            g.capacity = 0;
+            return nullptr;
+        }
+    }
+    D3D11_MAPPED_SUBRESOURCE m;
+    if (FAILED(context->Map(g.instances.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &m))) return nullptr;
+    memcpy(m.pData, instances.data(), instances.size() * sizeof(Instance));
+    context->Unmap(g.instances.Get(), 0);
+
+    ID3D11ShaderResourceView *const none[11]{};
+    auto begin = [&](const Target &first, const Target *second, float scale, float left, float top) {
+        context->PSSetShaderResources(0, 11, none);  // may be the targets
+        ID3D11RenderTargetView *targets[] = {first.target.Get(), second ? second->target.Get() : nullptr};
+        context->OMSetRenderTargets(2, targets, nullptr);
+        const float w = float(first.size.cx), h = float(first.size.cy);
+        const D3D11_VIEWPORT viewport{0, 0, w, h, 0, 1};
+        context->RSSetViewports(1, &viewport);
+        const Constants c{{2 * scale / w, -2 * scale / h}, {2 * left / w - 1, 1 - 2 * top / h},
+                          {float(world.cx), float(world.cy)}, scale, float(hdDetail()), {left, top}, float(g_settings.hdView), float(glowStrength())};
+        context->UpdateSubresource(g.constants.Get(), 0, nullptr, &c, 0, 0);
+    };
+    auto items = [&] {
+        const UINT stride = sizeof(Instance), offset = 0;
+        context->IASetInputLayout(g.layout.Get());
+        context->IASetVertexBuffers(0, 1, g.instances.GetAddressOf(), &stride, &offset);
+        context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP);
+        context->VSSetShader(g.itemVertex.Get(), nullptr, 0);
+    };
+    auto whole = [&](ID3D11PixelShader *shader, ID3D11BlendState *blend = nullptr) {
+        context->IASetInputLayout(nullptr);
+        context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+        context->VSSetShader(g.wholeVertex.Get(), nullptr, 0);
+        context->PSSetShader(shader, nullptr, 0);
+        context->OMSetBlendState(blend, nullptr, 0xffffffff);
+        context->Draw(3, 0);
+    };
+    auto draw = [&](size_t i) {
+        context->PSSetShaderResources(0, 1, &views[i]);
+        context->DrawInstanced(4, 1, 0, static_cast<UINT>(i));
+    };
+    context->VSSetConstantBuffers(0, 1, g.constants.GetAddressOf());
+    context->PSSetConstantBuffers(0, 1, g.constants.GetAddressOf());
+    ID3D11SamplerState *samplers[] = {g.nearest.Get(), g.smooth.Get()};
+    context->PSSetSamplers(0, 2, samplers);
+    context->RSSetState(g.bothSides.Get());
+
+    // 1. The pictures of the original at its size, without light.
+    const float black[4]{};
+    begin(g.plain, &g.plainIds, 1, 0, 0);
+    context->ClearRenderTargetView(g.plain.target.Get(), black);
+    context->ClearRenderTargetView(g.plainIds.target.Get(), black);
+    items();
+    context->OMSetBlendState(g.over.Get(), nullptr, 0xffffffff);
+    context->PSSetShader(g.originalPixel.Get(), nullptr, 0);
+    for (size_t i = 0; i < g_scene.floor.size(); ++i) draw(i);
+    context->CopyResource(g.floor.texture.Get(), g.plain.texture.Get());
+    for (size_t i = g_scene.floor.size(); i < additions; ++i) draw(i);
+
+    // 2. What light, shadows and effects make of it.
+    begin(g.light, &g.added, 1, 0, 0);
+    ID3D11ShaderResourceView *compared[] = {original, g.plain.view.Get(), g.plainIds.view.Get()};
+    context->PSSetShaderResources(0, 3, compared);
+    whole(g.lightPixel.Get());
+
+    // 3. The floor in HD, then with its light.
+    begin(g.ground, nullptr, placement.scale, placement.left, placement.top);
+    context->PSSetShaderResources(0, 1, g.floor.view.GetAddressOf());
+    whole(g.floorPixel.Get());
+    items();
+    context->OMSetBlendState(g.add.Get(), nullptr, 0xffffffff);
+    context->PSSetShader(g.floorDetail.Get(), nullptr, 0);
+    for (size_t i = additions; i < enlarged; ++i) draw(i);
+    begin(g.picture, nullptr, placement.scale, placement.left, placement.top);
+    ID3D11ShaderResourceView *light[] = {g.light.view.Get(), g.plain.view.Get(), g.added.view.Get()};
+    context->PSSetShaderResources(8, 3, light);
+    context->PSSetShaderResources(0, 1, g.ground.view.GetAddressOf());
+    whole(g.groundPixel.Get());
+
+    // 4. The sprites on top, each with its own light.
+    items();
+    context->OMSetBlendState(g.over.Get(), nullptr, 0xffffffff);
+    for (size_t i = enlarged; i < instances.size(); ++i) {
+        context->PSSetShader(hd[i - enlarged], nullptr, 0);
+        draw(i);
+    }
+
+    // 5. Light around fire and magic.
+    static bool failed = false;     // no memory for it: the picture stays without, and the log short
+    const bool wanted = effectsEnabled() && glowStrength() > 0 && !g_settings.hdView && !failed;
+    if (wanted) failed = !ensureGlow(world);
+    if (wanted && !failed) {
+        auto step = [&](const Target &to, const Target &from, bool onTop) {
+            begin(to, nullptr, 1, 0, 0);
+            const Constants c{{}, {}, {float(to.size.cx), float(to.size.cy)}};
+            context->UpdateSubresource(g.constants.Get(), 0, nullptr, &c, 0, 0);
+            context->PSSetShaderResources(0, 1, from.view.GetAddressOf());
+            whole(g.glowStep.Get(), onTop ? g.add.Get() : nullptr);
+        };
+        begin(g.glow[0], nullptr, 1, 0, 0);
+        context->PSSetShaderResources(0, 1, &original);
+        whole(g.glowSource.Get());
+        static POINT camera{};
+        static ULONGLONG last = 0;
+        const ULONGLONG now = GetTickCount64();
+        const float moved[] = {float(g_scene.camera.x - camera.x) / world.cx, float(g_scene.camera.y - camera.y) / world.cy};
+        if (now - last < 500) {     // otherwise there is nothing to follow
+            begin(g.calm[0], nullptr, 1, 0, 0);
+            const Constants c{{moved[0], moved[1]}, {1 - std::exp(-float(now - last) / kCalmTime)},
+                              {float(g.calm[0].size.cx), float(g.calm[0].size.cy)}};
+            context->UpdateSubresource(g.constants.Get(), 0, nullptr, &c, 0, 0);
+            ID3D11ShaderResourceView *kept[] = {g.glow[0].view.Get(), g.calm[1].view.Get(), nullptr, g.glow[kFarGlow].view.Get()};
+            context->PSSetShaderResources(0, 4, kept);
+            whole(g.glowCalm.Get());
+            context->OMSetRenderTargets(0, nullptr, nullptr);
+            context->CopyResource(g.glow[0].texture.Get(), g.calm[0].texture.Get());
+        } else {
+            context->OMSetRenderTargets(0, nullptr, nullptr);
+            context->CopyResource(g.calm[0].texture.Get(), g.glow[0].texture.Get());
+        }
+        std::swap(g.calm[0], g.calm[1]);
+        camera = g_scene.camera;
+        last = now;
+        for (int i = 1; i < kGlowSteps; ++i) step(g.glow[i], g.glow[i - 1], false);
+        for (int i = kGlowSteps - 1; i > 0; --i) step(g.glow[i - 1], g.glow[i], true);
+        begin(g.picture, nullptr, placement.scale, placement.left, placement.top);
+        ID3D11ShaderResourceView *glow[] = {g.glow[0].view.Get(), g.glow[kFarGlow].view.Get(), nullptr, original};
+        context->PSSetShaderResources(0, 4, glow);
+        whole(g.glowPixel.Get(), g.shine.Get());
+    }
+
+    // Back to what the presenter expects.
+    context->OMSetRenderTargets(0, nullptr, nullptr);
+    context->PSSetShaderResources(0, 11, none);
+    context->OMSetBlendState(nullptr, nullptr, 0xffffffff);
+    context->IASetInputLayout(nullptr);
+    context->RSSetState(nullptr);
+    return g.picture.view.Get();
+}

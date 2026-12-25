@@ -1,0 +1,86 @@
+# Specifications
+
+| Spec | Topic | Status |
+|---|---|---|
+| [01](01-display-and-zoom.md) | Resolution, view, zoom | built, acceptance open |
+| [02](02-hd-textures.md) | Unpacking, upscaling, HD pack | built, interface and fonts open |
+| [03](03-effects.md) | Light and effects | started, F1 and F8 built |
+| [04](04-cheats.md) | Cheat window | built |
+
+## Roadmap
+
+Every milestone starts only after a go.
+
+- [x] **M0** Groundwork: rules, documentation, specs, agents, skills
+- [x] **M1** Feasibility: record the game version, check the formats, trace the renderer calls. Result:
+  the way works, [ADR 0001](../docs/adr/0001-technical-approach.md) is accepted.
+  - [x] Game version recorded, image banks measured (2026-12-22)
+  - [x] Sprite, tile and roof formats checked by unpacking; `flags = 9` in bank 7 explained on 2026-12-24 (glow masks)
+  - [x] Code analysis: floor and sprites reach the renderer one by one, but only as pointers
+  - [x] Trace of the running game at 1600×1200: 100 % of the floor and 82 % of the world sprites identified, the rest almost only roofs.
+    Higher resolutions were not tested
+- [x] **M2** Texture sample: up to 20 images each from banks 0, 1 and 2 upscaled, models
+  [compared](02-hd-textures.md#texture-probe-of-2026-12-22). Model chosen (E8), cellar
+  tested. Fibres and lines in the floor fixed, wall seams and slanted walls much better.
+  Animation runs smoothly. Full run started on 2026-12-22. [Packs](02-hd-textures.md#packs) for all banks except the
+  animations built on 2026-12-23, animations and figures on 2026-12-24
+- [ ] **M3** Display: original graphics in 4K with a fixed view and zoom, and a simple menu for the zoom
+  - [x] Our own output with Direct3D 11, fixed view, mouse converted ([renderer](../renderer/README.md), 2026-12-23).
+    Tested in a window of 1280×800, not yet in full screen at 3840×2400
+  - [x] World drawn apart from the interface; zoom from 0.5 to 2.0 with Ctrl and the mouse wheel, the interface keeps its size (2026-12-23)
+  - [x] Menu for the zoom: a window of its own in the game with Ctrl+Z (E10, 2026-12-23)
+  - [ ] Test in full screen with a real mouse: combat, spells, dropping items, scrolling at the edge, Alt+Tab
+- [ ] **M4** HD textures in the game, loading on demand, switch and detail slider
+  - [x] Floor, objects and roofs in HD, light taken from the original picture, loading, switch and slider in the window with Ctrl+Z
+    ([renderer](../renderer/README.md#hd-textures), 2026-12-24)
+  - [x] Pack for the animations (bank 1) and the 199 missing roof tiles built and checked (2026-12-24)
+  - [x] Figures from `static\heroes` in HD (A7)
+    - [x] Layers read, pack format, sample with two walking animations (2026-12-24)
+    - [x] All six figures calculated and built as packs, 0 gaps (2026-12-24)
+    - [x] Layers put together in the renderer, viewed with the warrior standing, walking and fighting (2026-12-24)
+    - [x] All six figures viewed with changing equipment, every layer comes from the HD pack (2026-12-25)
+  - [x] Melee viewed in HD, 60 frames per second at 1920×1200 (2026-12-24)
+  - [x] Spells, caves, catacombs and castle viewed in HD and compared with the original (2026-12-25)
+  - [ ] Speed up the light at 3840×2400, postponed until it has been tested on a faster graphics card. An RTX 3050 Ti
+    reaches 30 to 39 frames per second there, a full 60 at 1920×1200, and 53 to 56 in the village ([measurement](../renderer/README.md#hd-textures))
+- [ ] **M5** Effects ([Spec 03](03-effects.md))
+  - [x] F1 Glow of fire and magic, can be switched off and adjusted in the window with Ctrl+Z (2026-12-25)
+  - [x] F8 Speed of flames adjustable, 50 % by default (2026-12-25)
+- [x] **Cheats** for playing and testing, off by default (E11, [Spec 04](04-cheats.md))
+  - [x] Freeze health, mana and stamina, change attributes, level +1 ([renderer](../renderer/README.md#cheats), 2026-12-24)
+  - [x] Turn off wear, teleport to named places (2026-12-25)
+  - [x] Items and gold (2026-12-25)
+- [ ] **M6** Interface, fonts, complete settings menu, installation
+  - [ ] Our own windows in the look of the game, together with the HD interface (E13)
+  - [ ] ESC closes the topmost open window with each press; if none is open, the menu appears as before. Conversations and trade
+    stay unchanged
+  - [ ] An adjustable key takes everything out of the topmost open container. The default is the space bar, which otherwise still
+    pauses. Books are taken instead of opened. Full carrying capacity and rejected items need tests of their own
+
+  Both are built by us, the model is the [quality-of-life mod](../docs/sources.md#checked-mods).
+
+M2 and M3 do not depend on each other.
+
+## Decisions
+
+E1 to E7 were decided on 2026-12-19, E2 and E7 extended on 2026-12-22. New points get the next free ID.
+
+- [x] **E1** Technical way: keep the original engine, our own renderer as a plugin. Confirmed by M1 on 2026-12-22.
+- [x] **E2** Game version: GOG in `game/original/`, English only. The CD version in `game/original_cd/` was added later
+  (all three CDs since 2026-12-23). Git ignores both.
+  German has been running since 2026-12-25 as the GOG version with the texts of the CD ([setup](../renderer/README.md#german-version)).
+- [x] **E3** No GPL code, so that the project can be published. MIT license since 2026-12-25.
+- [x] **E4** Reference size of the view: 768 world pixels high.
+- [x] **E5** Widescreen: fixed height, width follows the monitor, so more world at the sides than with 4:3.
+- [x] **E6** Zoom closer up to 2.0 and also further away. The lower limit is set to 0.5; proven so far are
+  0.64 at 4:3, 0.77 at 16:10 and 0.85 at 16:9 (trace at 1600×1200).
+- [x] **E7** Git repository, with a remote on GitHub since 2026-12-22.
+- [x] **E8** Upscaling model: average of Remacri and NMKD Superscale for everything, blurred before by 0.5 original pixels
+  (2026-12-22).
+- [x] **E9** Adjustable in the menu: original or HD and the detail; the model only when a pack is built
+  (2026-12-22).
+- [x] **E10** Zoom menu: a window of the renderer instead of an entry in the options menu of the game. HD switch and
+  detail can go in there later (2026-12-23).
+- [x] **E11** Cheats: a window of its own with Ctrl+H, only with `cheats=1` in `dd_renderer.ini` (2026-12-24).
+- [x] **E12** The repository is in English. Our windows speak English and German (2026-12-25).
+- [x] **E13** Our windows get the look of the game together with the HD interface, not before. Otherwise their graphics would have to be done twice (2026-12-25).

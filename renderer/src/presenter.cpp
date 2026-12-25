@@ -1,0 +1,445 @@
+#include "hd_world.h"
+#include "presenter.h"
+#include "panel.h"
+#include "settings.h"
+
+#include <d3d11.h>
+#include <d3dcompiler.h>
+#include <dxgi1_6.h>
+#include <wrl/client.h>
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <cstring>
+#include <vector>
+
+using Microsoft::WRL::ComPtr;
+
+namespace {
+
+HWND g_window;
+ComPtr<ID3D11Device> g_device;
+ComPtr<ID3D11DeviceContext> g_context;
+ComPtr<IDXGISwapChain1> g_chain;
+HANDLE g_ready;                 // signalled when the swap chain accepts another picture
+ComPtr<ID3D11RenderTargetView> g_target;
+ComPtr<ID3D11VertexShader> g_vertexShader;
+ComPtr<ID3D11PixelShader> g_pixelShader;
+ComPtr<ID3D11SamplerState> g_sampler;
+ComPtr<ID3D11Buffer> g_constants;
+struct Texture {
+    ComPtr<ID3D11Texture2D> texture;
+    ComPtr<ID3D11ShaderResourceView> view;
+    SIZE size{};
+    bool raw = false;   // RGB565 as the game draws it, converted by the GPU
+};
+Texture g_picture, g_world, g_panel, g_brightness;
+WorldLayer g_layer;
+int g_frames = 0, g_captures = 0, g_skipped = 0;
+HRESULT g_lastPresent = S_OK;
+bool g_captureRequested = false;
+uint32_t g_colors[65536];       // RGB565 to output colour, including the brightness
+WORD g_ramp[3][256];
+bool g_colorsValid = false, g_rampSet = false;
+bool g_brightnessUploaded = false;
+bool g_brightnessChanged = false; // the ramp differs from the neutral one
+
+struct Constants {
+    float origin[2], extent[2]; // visible part of the picture, in its pixels
+    float size[2], scale, hasWorld;
+    float worldSize[2], worldOrigin[2]; // origin: place of the centre of the picture in the world picture
+    float zoom, hasHd, unused, rawWorld; // raw: the brightness is not in the world picture yet
+};
+
+// Each picture pixel keeps a flat centre and blends only over the width of one output pixel at its border. That looks
+// sharp at uneven factors such as 3.125 without pixels of visibly different size.
+const char kShader[] = R"(
+cbuffer Constants : register(b0) {
+    float2 origin, extent, size; float scale, hasWorld;
+    float2 worldSize, worldOrigin; float zoom, hasHd, unused, rawWorld;
+};
+Texture2D picture : register(t0);
+Texture2D world : register(t1);
+Texture2D hdPicture : register(t2);
+Texture2D brightness : register(t3);
+SamplerState smooth : register(s0);
+struct Varying { float4 position : SV_Position; float2 pixel : TEXCOORD; };
+Varying vertexMain(uint id : SV_VertexID) {
+    float2 corner = float2((id << 1) & 2, id & 2);
+    Varying v;
+    v.position = float4(corner * float2(2, -2) + float2(-1, 1), 0, 1);
+    v.pixel = origin + corner * extent;
+    return v;
+}
+float4 sharp(Texture2D image, float2 pixel, float2 imageSize, float factor) {
+    if (any(pixel < 0) || any(pixel >= imageSize)) return float4(0, 0, 0, 1);
+    float2 base = floor(pixel - 0.5) + 0.5;
+    float2 blend = saturate((pixel - base - 0.5) * max(factor, 1) + 0.5);
+    return image.Sample(smooth, (base + blend) / imageSize);
+}
+// The brightness set in the game; the other pictures already have it.
+float3 brightened(float3 c) {
+    int3 at = saturate(c) * 255 + 0.5;
+    return float3(brightness.Load(int3(at.r, 0, 0)).r, brightness.Load(int3(at.g, 0, 0)).g, brightness.Load(int3(at.b, 0, 0)).b);
+}
+float4 pixelMain(Varying v) : SV_Target {
+    float4 top = sharp(picture, v.pixel, size, scale);
+    if (hasWorld == 0) return float4(top.rgb, 1);
+    float2 place = (v.pixel - size / 2) / zoom + worldOrigin;
+    float3 below = 0;
+    if (hasHd == 0) below = sharp(world, place, worldSize, scale * zoom).rgb;
+    else if (all(place >= 0) && all(place < worldSize)) below = hdPicture.Load(int3(v.position.xy, 0)).rgb;
+    if (rawWorld != 0) below = brightened(below);   // with HD always, except for hd_view
+    return float4(top.rgb + below * (1 - top.a), 1);
+}
+)";
+
+ComPtr<ID3DBlob> compile(const char *entry, const char *profile) {
+    ComPtr<ID3DBlob> code, errors;
+    if (FAILED(D3DCompile(kShader, sizeof kShader - 1, nullptr, nullptr, nullptr, entry, profile,
+                          D3DCOMPILE_OPTIMIZATION_LEVEL3, 0, &code, &errors)))
+        logLine("shader %s: %s", entry, errors ? static_cast<char *>(errors->GetBufferPointer()) : "failed");
+    return code;
+}
+
+SIZE clientSize() {
+    RECT r{};
+    GetClientRect(g_window, &r);
+    return {std::max<LONG>(r.right, 1), std::max<LONG>(r.bottom, 1)};
+}
+
+// The picture keeps square pixels. Our own size covers the output, its few surplus columns are cropped evenly. Any other
+// size, such as 640x480 for videos, is shown completely with black borders.
+struct Mapping { double scale, left, top; };
+
+Mapping mapping() {
+    const SIZE out = clientSize();
+    const SIZE in = g_picture.size.cx ? g_picture.size : viewSize();
+    const SIZE view = viewSize();
+    const double x = double(out.cx) / in.cx, y = double(out.cy) / in.cy;
+    const double scale = in.cx == view.cx && in.cy == view.cy ? std::max(x, y) : std::min(x, y);
+    return {scale, (in.cx - out.cx / scale) / 2, (in.cy - out.cy / scale) / 2};
+}
+
+bool ensureTexture(Texture &t, const char *name, int width, int height, bool raw = false) {
+    if (t.texture && t.raw == raw && t.size.cx == width && t.size.cy == height) return true;
+    t = {};
+    D3D11_TEXTURE2D_DESC d{};
+    d.Width = width;
+    d.Height = height;
+    d.MipLevels = d.ArraySize = 1;
+    d.Format = raw ? DXGI_FORMAT_B5G6R5_UNORM : DXGI_FORMAT_B8G8R8A8_UNORM;
+    d.SampleDesc.Count = 1;
+    d.Usage = D3D11_USAGE_DYNAMIC;
+    d.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+    d.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
+    HRESULT hr = g_device->CreateTexture2D(&d, nullptr, &t.texture);
+    if (SUCCEEDED(hr)) hr = g_device->CreateShaderResourceView(t.texture.Get(), nullptr, &t.view);
+    if (FAILED(hr)) {
+        logLine("%s texture %dx%d failed: %08lx", name, width, height, hr);
+        t = {};
+        return false;
+    }
+    t.size = {width, height};
+    t.raw = raw;
+    logLine("%s %dx%d", name, width, height);
+    return true;
+}
+
+void buildColors() {
+    for (uint32_t c = 0; c < 65536; ++c) {
+        const uint32_t r = c >> 11, g = (c >> 5) & 63, b = c & 31;
+        uint32_t rgb[3] = {r << 3 | r >> 2, g << 2 | g >> 4, b << 3 | b >> 2};
+        if (g_rampSet)
+            for (int i = 0; i < 3; ++i) rgb[i] = g_ramp[i][rgb[i]] >> 8;
+        g_colors[c] = 0xff000000u | rgb[0] << 16 | rgb[1] << 8 | rgb[2];
+    }
+    g_colorsValid = true;
+}
+
+// With white, the same picture drawn on white, the colours get the opacity as alpha.
+void upload(Texture &t, const void *pixels, int pitch, const WORD *white) {
+    if (!g_colorsValid) buildColors();
+    D3D11_MAPPED_SUBRESOURCE m;
+    if (FAILED(g_context->Map(t.texture.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &m))) return;
+    const int width = t.size.cx, height = t.size.cy;
+    for (int y = 0; y < height; ++y) {
+        auto *in = reinterpret_cast<const uint16_t *>(static_cast<const uint8_t *>(pixels) + y * pitch);
+        if (t.raw) {
+            memcpy(static_cast<uint8_t *>(m.pData) + y * m.RowPitch, in, size_t(width) * 2);
+            continue;
+        }
+        auto *out = reinterpret_cast<uint32_t *>(static_cast<uint8_t *>(m.pData) + y * m.RowPitch);
+        // Never read from `out`: with a graphics card of its own that memory is not cached, and reading it back took 100 ms.
+        if (!white) {
+            for (int x = 0; x < width; ++x) out[x] = g_colors[in[x]];
+            continue;
+        }
+        const WORD *onWhite = white + size_t(y) * width;
+        for (int x = 0; x < width; ++x) {
+            // Green has the finest steps. Fully open is 63 on white and 0 on black.
+            const int open = ((onWhite[x] >> 5) & 63) - ((in[x] >> 5) & 63);
+            const uint32_t alpha = 255 - std::clamp(open, 0, 63) * 255 / 63;
+            out[x] = (g_colors[in[x]] & 0x00ffffff) | alpha << 24;
+        }
+    }
+    g_context->Unmap(t.texture.Get(), 0);
+}
+
+void capture() {
+    ComPtr<ID3D11Texture2D> back, copy;
+    if (FAILED(g_chain->GetBuffer(0, IID_PPV_ARGS(&back)))) return;
+    D3D11_TEXTURE2D_DESC d;
+    back->GetDesc(&d);
+    d.Usage = D3D11_USAGE_STAGING;
+    d.BindFlags = 0;
+    d.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+    d.MiscFlags = 0;
+    if (FAILED(g_device->CreateTexture2D(&d, nullptr, &copy))) return;
+    g_context->CopyResource(copy.Get(), back.Get());
+    D3D11_MAPPED_SUBRESOURCE m;
+    if (FAILED(g_context->Map(copy.Get(), 0, D3D11_MAP_READ, 0, &m))) return;
+    char name[64];
+    snprintf(name, sizeof name, "dd_capture_%02d.bmp", g_captures++ % 20);
+    if (FILE *f = fopen(besideDll(name).c_str(), "wb")) {
+        BITMAPFILEHEADER file{0x4d42, DWORD(54 + d.Width * d.Height * 4), 0, 0, 54};
+        BITMAPINFOHEADER info{sizeof info, LONG(d.Width), -LONG(d.Height), 1, 32, BI_RGB};
+        fwrite(&file, sizeof file, 1, f);
+        fwrite(&info, sizeof info, 1, f);
+        for (UINT y = 0; y < d.Height; ++y)
+            fwrite(static_cast<uint8_t *>(m.pData) + y * m.RowPitch, 4, d.Width, f);
+        fclose(f);
+        logLine("frame %d saved as %s", g_frames, name);
+    }
+    g_context->Unmap(copy.Get(), 0);
+}
+
+// The brightness ramp as a row of 256 pixels, one table per channel.
+bool updateBrightness() {
+    if (g_brightness.texture && g_brightnessUploaded) return true;
+    if (!ensureTexture(g_brightness, "brightness", 256, 1)) return false;
+    D3D11_MAPPED_SUBRESOURCE m;
+    if (FAILED(g_context->Map(g_brightness.texture.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &m))) return false;
+    for (uint32_t i = 0; i < 256; ++i) {
+        uint32_t rgb[3] = {i, i, i};
+        if (g_rampSet)
+            for (int c = 0; c < 3; ++c) rgb[c] = g_ramp[c][i] >> 8;
+        static_cast<uint32_t *>(m.pData)[i] = 0xff000000u | rgb[0] << 16 | rgb[1] << 8 | rgb[2];
+    }
+    g_context->Unmap(g_brightness.texture.Get(), 0);
+    return g_brightnessUploaded = true;
+}
+
+// The panel uses the same shader with one texture pixel per output pixel.
+void drawPanel(SIZE out) {
+    const PanelImage image = panelImage(out);
+    if (!image.pixels) return;
+    const int width = image.place.right - image.place.left, height = image.place.bottom - image.place.top;
+    const bool fresh = !g_panel.texture;
+    if (!ensureTexture(g_panel, "panel", width, height)) return;
+    if (fresh || image.changed) {
+        D3D11_MAPPED_SUBRESOURCE m;
+        if (FAILED(g_context->Map(g_panel.texture.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &m))) return;
+        for (int y = 0; y < height; ++y)
+            memcpy(static_cast<uint8_t *>(m.pData) + y * m.RowPitch, image.pixels + size_t(y) * width, size_t(width) * 4);
+        g_context->Unmap(g_panel.texture.Get(), 0);
+    }
+    ID3D11ShaderResourceView *const none[7]{};
+    g_context->PSSetShaderResources(1, 7, none);
+    const Constants c{{0, 0}, {float(width), float(height)}, {float(width), float(height)}, 1, 0, {}, {}, 1, 0, 0, 0};
+    g_context->UpdateSubresource(g_constants.Get(), 0, nullptr, &c, 0, 0);
+    const D3D11_VIEWPORT viewport{float(image.place.left), float(image.place.top), float(width), float(height), 0, 1};
+    g_context->RSSetViewports(1, &viewport);
+    g_context->PSSetShaderResources(0, 1, g_panel.view.GetAddressOf());
+    g_context->Draw(3, 0);
+}
+
+} // namespace
+
+bool startPresenter(HWND window) {
+    if (g_device && window == g_window) return true;
+    stopPresenter();
+    g_window = window;
+    const D3D_FEATURE_LEVEL level = D3D_FEATURE_LEVEL_11_0;
+    ComPtr<IDXGIFactory6> choice;
+    ComPtr<IDXGIAdapter1> preferred;
+    if (SUCCEEDED(CreateDXGIFactory1(IID_PPV_ARGS(&choice))))
+        choice->EnumAdapterByGpuPreference(0, g_settings.integratedGpu ? DXGI_GPU_PREFERENCE_MINIMUM_POWER
+                                                                      : DXGI_GPU_PREFERENCE_HIGH_PERFORMANCE,
+                                           IID_PPV_ARGS(&preferred));
+    HRESULT hr = D3D11CreateDevice(preferred.Get(), preferred ? D3D_DRIVER_TYPE_UNKNOWN : D3D_DRIVER_TYPE_HARDWARE, nullptr, D3D11_CREATE_DEVICE_BGRA_SUPPORT, &level, 1,
+                                   D3D11_SDK_VERSION, &g_device, nullptr, &g_context);
+    if (FAILED(hr)) {
+        logLine("no Direct3D 11 device: %08lx", hr);
+        return false;
+    }
+    ComPtr<IDXGIDevice1> device;
+    ComPtr<IDXGIAdapter> adapter;
+    ComPtr<IDXGIFactory2> factory;
+    g_device.As(&device);
+    device->GetAdapter(&adapter);
+    adapter->GetParent(IID_PPV_ARGS(&factory));
+    DXGI_ADAPTER_DESC about{};
+    adapter->GetDesc(&about);
+
+    const SIZE out = clientSize();
+    DXGI_SWAP_CHAIN_DESC1 d{};
+    d.Width = out.cx;
+    d.Height = out.cy;
+    d.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
+    d.SampleDesc.Count = 1;
+    d.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
+    d.BufferCount = 3;
+    d.SwapEffect = DXGI_SWAP_EFFECT_FLIP_DISCARD;
+    d.Flags = DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT;
+    hr = factory->CreateSwapChainForHwnd(g_device.Get(), window, &d, nullptr, nullptr, &g_chain);
+    if (FAILED(hr)) {
+        logLine("no swap chain: %08lx", hr);
+        stopPresenter();
+        return false;
+    }
+    ComPtr<IDXGISwapChain2> waitable;
+    if (SUCCEEDED(g_chain.As(&waitable))) {
+        // With 1, processor and graphics card take turns and miss every other refresh when zoomed out.
+        waitable->SetMaximumFrameLatency(2);
+        g_ready = waitable->GetFrameLatencyWaitableObject();
+    }
+    factory->MakeWindowAssociation(window, DXGI_MWA_NO_ALT_ENTER | DXGI_MWA_NO_WINDOW_CHANGES);
+
+    ComPtr<ID3D11Texture2D> back;
+    g_chain->GetBuffer(0, IID_PPV_ARGS(&back));
+    g_device->CreateRenderTargetView(back.Get(), nullptr, &g_target);
+    auto vertex = compile("vertexMain", "vs_5_0"), pixel = compile("pixelMain", "ps_5_0");
+    if (!g_target || !vertex || !pixel) {
+        stopPresenter();
+        return false;
+    }
+    g_device->CreateVertexShader(vertex->GetBufferPointer(), vertex->GetBufferSize(), nullptr, &g_vertexShader);
+    g_device->CreatePixelShader(pixel->GetBufferPointer(), pixel->GetBufferSize(), nullptr, &g_pixelShader);
+    D3D11_SAMPLER_DESC s{};
+    s.Filter = D3D11_FILTER_MIN_MAG_MIP_LINEAR;
+    s.AddressU = s.AddressV = s.AddressW = D3D11_TEXTURE_ADDRESS_CLAMP;
+    s.MaxLOD = D3D11_FLOAT32_MAX;
+    g_device->CreateSamplerState(&s, &g_sampler);
+    D3D11_BUFFER_DESC b{sizeof(Constants), D3D11_USAGE_DEFAULT, D3D11_BIND_CONSTANT_BUFFER};
+    g_device->CreateBuffer(&b, nullptr, &g_constants);
+    logLine("output %ldx%ld on %ls", out.cx, out.cy, about.Description);
+    if (!startHdWorld(g_device.Get())) logLine("no HD textures");
+    return g_vertexShader && g_pixelShader && g_sampler && g_constants;
+}
+
+void stopPresenter() {
+    if (g_context) g_context->ClearState();
+    stopHdWorld();
+    g_brightness = {};
+    g_picture = {};
+    g_world = {};
+    g_panel = {};
+    g_constants.Reset();
+    g_sampler.Reset();
+    g_pixelShader.Reset();
+    g_vertexShader.Reset();
+    g_target.Reset();
+    g_chain.Reset();
+    if (g_ready) CloseHandle(g_ready);
+    g_ready = nullptr;
+    if (g_context) g_context->Flush();
+    g_context.Reset();
+    g_device.Reset();
+    g_window = nullptr;
+}
+
+void presentPicture(const void *pixels, int width, int height, int pitch) {
+    if (!g_device || !ensureTexture(g_picture, "picture", width, height)) return;
+    // The game must never wait for the graphics: its clock is tied to its pictures, and with a busy GPU Present was seen to
+    // block for 46 seconds. A picture that cannot be shown in time is left out.
+    if (g_ready && WaitForSingleObject(g_ready, 20) != WAIT_OBJECT_0) {
+        if (++g_skipped % 50 == 1) logLine("%d pictures left out so far", g_skipped);
+        return;
+    }
+    // HD compares the picture with the images of the game, so it needs the colours as they were drawn.
+    const bool wantHd = g_layer.pixels && hdEnabled() && updateBrightness();
+    const bool zoomed = g_layer.pixels && ensureTexture(g_world, "world", g_layer.width, g_layer.height, wantHd || !g_brightnessChanged);
+    upload(g_picture, pixels, pitch, zoomed ? g_layer.white : nullptr);
+    if (zoomed) upload(g_world, g_layer.pixels, g_layer.width * 2, nullptr);
+    const SIZE out = clientSize();
+    const Mapping m = mapping();
+    DXGI_SWAP_CHAIN_DESC1 d{};
+    g_chain->GetDesc1(&d);
+    ID3D11ShaderResourceView *hdPicture = nullptr;
+    if (zoomed && wantHd) {
+        const float zoom = float(g_layer.zoom), whole = float(m.scale) * zoom;
+        // The inverse of the calculation in pixelMain.
+        const WorldPlacement placement{whole,
+            float((width / 2.0 - m.left - (width / 2.0 - g_layer.left) * zoom) * m.scale),
+            float((height / 2.0 - m.top - (height / 2.0 - g_layer.top) * zoom) * m.scale)};
+        hdPicture = drawHdWorld(g_context.Get(), g_world.view.Get(), {g_layer.width, g_layer.height}, {LONG(d.Width), LONG(d.Height)},
+                                placement);
+    }
+    const Constants c{{float(m.left), float(m.top)}, {float(out.cx / m.scale), float(out.cy / m.scale)},
+                      {float(width), float(height)}, float(m.scale), zoomed ? 1.0f : 0.0f,
+                      {float(g_layer.width), float(g_layer.height)},
+                      {width / 2.0f - g_layer.left, height / 2.0f - g_layer.top}, float(g_layer.zoom),
+                      hdPicture ? 1.0f : 0.0f, 0,
+                      wantHd && !(hdPicture && g_settings.hdView) ? 1.0f : 0.0f};
+    g_context->UpdateSubresource(g_constants.Get(), 0, nullptr, &c, 0, 0);
+    const D3D11_VIEWPORT viewport{0, 0, float(d.Width), float(d.Height), 0, 1};
+    g_context->RSSetViewports(1, &viewport);
+    g_context->OMSetRenderTargets(1, g_target.GetAddressOf(), nullptr);
+    g_context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+    g_context->VSSetShader(g_vertexShader.Get(), nullptr, 0);
+    g_context->VSSetConstantBuffers(0, 1, g_constants.GetAddressOf());
+    g_context->PSSetShader(g_pixelShader.Get(), nullptr, 0);
+    g_context->PSSetConstantBuffers(0, 1, g_constants.GetAddressOf());
+    ID3D11ShaderResourceView *views[] = {g_picture.view.Get(), zoomed ? g_world.view.Get() : nullptr, hdPicture,
+                                         wantHd ? g_brightness.view.Get() : nullptr};
+    g_context->PSSetShaderResources(0, 4, views);
+    g_context->PSSetSamplers(0, 1, g_sampler.GetAddressOf());
+    g_context->Draw(3, 0);
+    drawPanel(out);
+    if (++g_frames % 1000 == 0) logLine("%d frames", g_frames);
+    if (g_captureRequested || (g_settings.captureInterval > 0 && g_frames % g_settings.captureInterval == 0)) capture();
+    g_captureRequested = false;
+    const DWORD before = GetTickCount();
+    const HRESULT hr = g_chain->Present(g_settings.syncInterval, 0);
+    const DWORD waited = GetTickCount() - before;
+    if (waited > 200 || (hr != S_OK && hr != g_lastPresent)) logLine("frame %d: present took %lu ms, %08lx", g_frames, waited, hr);
+    g_lastPresent = hr;
+    if (hr == DXGI_ERROR_DEVICE_REMOVED || hr == DXGI_ERROR_DEVICE_RESET) {
+        logLine("device lost (%08lx), starting again", hr);
+        const HWND window = g_window;
+        stopPresenter();
+        startPresenter(window);
+    }
+}
+
+void setWorldLayer(const WorldLayer &layer) { g_layer = layer; }
+
+void setGammaRamp(const WORD *red, const WORD *green, const WORD *blue) {
+    memcpy(g_ramp[0], red, sizeof g_ramp[0]);
+    memcpy(g_ramp[1], green, sizeof g_ramp[1]);
+    memcpy(g_ramp[2], blue, sizeof g_ramp[2]);
+    g_rampSet = true;
+    g_brightnessChanged = false;
+    for (int i = 0; i < 256; ++i)
+        for (const auto &channel : g_ramp) g_brightnessChanged |= std::abs((channel[i] >> 8) - i) > 1;
+    g_colorsValid = g_brightnessUploaded = false;
+    logLine("brightness: middle grey becomes %d", green[128] >> 8);
+}
+
+void requestCapture() { g_captureRequested = true; }
+
+int presentedFrames() { return g_frames; }
+
+POINT outputToPicture(POINT p) {
+    const Mapping m = mapping();
+    const SIZE in = g_picture.size.cx ? g_picture.size : viewSize();
+    const SIZE out = clientSize();
+    // The edge of the output is the edge of the picture, also where columns are cropped: the game scrolls there.
+    auto convert = [&](LONG position, LONG outSize, LONG inSize, double start) {
+        if (position <= 0) return 0L;
+        if (position >= outSize - 1) return inSize - 1;
+        return std::clamp<LONG>(LONG(std::floor(start + (position + 0.5) / m.scale)), 0, inSize - 1);
+    };
+    return {convert(p.x, out.cx, in.cx, m.left), convert(p.y, out.cy, in.cy, m.top)};
+}

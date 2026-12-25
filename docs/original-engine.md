@@ -1,0 +1,467 @@
+# Technology of the original
+
+Statements marked **verified** or **measured** were established by us on 2026-12-22 on the GOG version, by
+reading the code and the files or with a trace in the running game. Everything else comes from OpenDivine
+`re_docs` at commit `1ddac13`.
+
+## Examined version (verified)
+
+GOG, file version 1.0.0.62, only English under `localizations`.
+
+| File | SHA-256 |
+|---|---|
+| `div.exe` | `404c957666db7d63c8b9181f8b62b445478c607777641cc225d23474d8e9cbf5` |
+| `slash1.dll` | `b2590bfe86956f142560558691bebc489c4f3c0d761c3cefcd8f75debd2ef3a5` |
+| `slash4.dll` | `88bc3af009f37f3f0ac9994da18cf1d92a4244560928cd7bf10626d45ff2f51a` |
+
+OpenDivine worked with the Steam version (`div.exe` `cd9f7a07…`). The hash is different, but the function addresses
+we looked up match.
+
+### German CD version (verified on 2026-12-23)
+
+Three CDs, `div.exe` file version 0.9.9.989 of 2002-07-05. The unmodified copies are in
+`game/original_cd/disc1/` to `disc3/`, the checksums next to them in `disc1.sha256` to `disc3.sha256`.
+`game/original_cd/installed/` holds all 17 unpacked RAR archives together with the loose folders `static` and
+`localizations` from disc 3. This folder was assembled by hand, the installer was not run.
+
+| File | SHA-256 |
+|---|---|
+| `div.exe` | `ea65cfd3727b8b38e6d5f9d6db75d0f23fa9bc1d7f004f7954a19e86d456a136` |
+| `slash1.dll` | `59ec7c1435fe1d00de62450438e7973f4d5a16411b396f805d5fd1cca5f97556` |
+| `slash4.dll` | `d5458a57b6304df85e9f103982f3d37d80aa17c3200b7ef86d5766732ac4dead` |
+
+- **Copy protection:** `div.exe` carries the SafeDisc markers `BoG_ *90.0&!!`, `stxt774` and `stxt371`. The code is
+  probably encrypted on disk. The addresses in this document do not apply to this file.
+- **Comparison with GOG:** Of 338 files, 166 are identical, 156 differ and 16 exist only on the CD. Among those that
+  differ are `div.exe`, `slash1.dll` to `slash4.dll`, all fonts and almost all start data in `main/startup`.
+- **Only on the CD:** German texts and speech (`localizations/german`), `dat/German/itemgen.cmp`,
+  `dat/props.dat`, `dat/skillcosts.txt`, `dat/skillprops.dat`, `static/cdv.bik` and `Osiris.dll`.
+- **Graphics banks** (`static/imagelists`, from disc 1): 50 of 55 files are identical to GOG, including all
+  `CPacked` banks except bank 1. `CPackedb.1c`, `CPackedi.1c`, `APackedb.0`, `Collide.1` and
+  `roofs.000` differ. Which images differ has not been examined.
+- **Hero graphics** (`static/heroes/*.bic`): The 25 files from disc 2 (`surf`, `surm`, `warf`, `warm`, `wizm`, A to
+  E each) are identical to GOG. For `wizf` from disc 3, several files differ.
+- **Patches** (`DivPatch_English.exe` and `DivPatch_French.exe`, unpacked on 2026-12-25, not started): There is no German one. Both contain
+  the same `div.exe` 1.0.0.34 of 2003-05-02 (`e5664343da564bf015cd0136e50fd1a79fc1af1b84eafe4d9a8760c17e427639`) without copy protection, plus dialogues and
+  start data in their language. Our addresses do not apply to this file either.
+- **German with the GOG version:** It understands `language 2` in `config.lcl` and accepts `localizations/german` and `dat/German` from the CD. If `dat/German` is missing, it exits
+  at startup with `0xC0000417`. All 490 speakers and 1,453 of 1,455 dialogue switches match, including their numbers; the CD lacks `player_in_prison` and
+  `mpenzak_wants_to_trade`. The start data is language-neutral in both versions; the CD also has English books there.
+- **The two missing switches** (numbers 4224 and 4225, compared on 2026-12-25): In the English dialogues, `player_in_prison` is checked by two answers of the
+  cattle thief in prison. The German dialogues have the same sentences without this condition, so they can also appear when the character is only visiting.
+  `mpenzak_wants_to_trade` does not occur as a condition in any dialogue.
+- **Books:** `dat/global.cmp` contains the 250 texts several times, for GOG in English, French and German, on the CD without French. The GOG file is sufficient for the German copy.
+- **Dialogue files:** `dialogtxt.dat` starts with two numbers (1 each) and the count. Then follow position and length for each text, then the texts in UTF-16, each character increased by 1.
+  `dialogids.dat` contains length, name and number for each switch, `dialogs.div` the branches.
+- **Only in GOG:** the folder `dynamic`, the English texts and some configuration and additional files. Under
+  `static` the CD version lacks nothing.
+
+## Renderer as a replaceable DLL
+
+At startup, `div.exe` loads one of four DLLs with `LoadLibraryA` and gets 15 functions via
+`GetProcAddress`. The game therefore already has a separation point for a new renderer.
+
+| DLL | Identification | Technology | Configuration |
+|---|---|---|---|
+| `slash1.dll` | Direct3D 6 R | Direct3D 6 | `slashed-d3d6.cfg` |
+| `slash2.dll` | Glide 3.x R | 3dfx Glide | `slashed-glide.cfg` |
+| `slash3.dll` | DirectX R | newer DirectX | `slashed-directx.cfg` |
+| `slash4.dll` | Software R | DirectDraw | `slashed-software.cfg` |
+
+The exports are `Init`, `Shutdown`, `InternalApplyConfiguration`, `GetIdentification`, `GetInfo`,
+`GetDate`, `GetMajorVersion`, `GetMinorVersion`, `GetResolutions`, `StartFrame`, `EndFrame`,
+`GlowDrawLine`, `GlowDrawRect`, `GlowDrawSquare` and `GlowDrawQuad`, all with the prefix `DllSlashed`.
+
+The exports alone are not enough. `DllSlashedGetInfo(type)` returns C++ objects that the game calls through their
+vtables. A custom renderer must reproduce them. `div.exe` gets them at `0x557b40` (verified; class names from
+div_slashopt `ref.txt`):
+
+| Type | Stored in `div.exe` at | Class |
+|---:|---|---|
+| 0 | `0x746a58` | `CSpriteContainer`, draws floor and sprites |
+| 1 | `0x746a50` | `CTextureCacheWrapper` |
+| 2 | `0x746a54` | initialisation status |
+| 3 | `0x746a5c` | `CVideoMem` |
+| 4 | `0x746a60` | unresolved |
+| 5 | not stored | configuration; width and height at `+0xc` and `+0x10`. The game also writes to it (`+0x2c`). |
+
+`lighting.md` calls `0x746a58` type 5. That is wrong, it is type 0.
+
+### Images arrive individually in the renderer (verified)
+
+This was the open core question for [ADR 0001](adr/0001-technical-approach.md). The path of an image:
+
+1. `0x4e9850(index, bank)` on the image manager `0x658bd8` returns the loaded entry. The pointer to the pixel data is
+   at `+8`. If the entry has the flag `0x10`, the function first composes it from several images on the first request
+   (`0x4e97e0`, `0x50ac10`, `0x557dd0`), replaces the pointer and clears the flag.
+2. The floor (`0x59d9d0`) gets each tile from bank 2 and passes this pointer to `CSpriteContainer`, vtable `+0x1c`.
+   An overlay is passed as a second image in the same call.
+3. Sorted sprites of the world draw themselves through their own method `0x5468a0`. It passes the pixel pointer with
+   position and depth to vtable `+0x20`. If the field `+0x24` is set on the object, this pointer goes to the renderer
+   instead of the bank image. Who sets the field is open.
+
+So the renderer sees the pointer, not bank and index. A pure plugin DLL is not readily sufficient for the mapping.
+Possible ways:
+
+- Observe `0x4e9850` in `div.exe`. For composed images, `0x4e97e0` and the individual images must be observed as
+  well. Some drawing sites get their pointers from their own tables, for example `0x4c505c` and `0x538315`.
+- Recognise the image content by hash. **This is what `renderer/` does**, with the unpacked pixels. A hash over the whole block fails: on loading, `0x558290` inserts absolute
+  addresses, and depending on the setting, `0x5592f0` converts the pixels from RGB565 to RGB555. Only the pixel block
+  may be compared, taking the color format into account.
+
+The [trace](#trace-in-the-running-game-measured) uses a third, simpler way: searching for the pointer in the tables.
+
+Not every image comes unchanged from a bank:
+
+- The game composes figures from up to five layers (`static\heroes`, 872 MB) in RAM and draws the result.
+  How is described under [Figure layers](#figure-layers-staticheroes-verified).
+- `0x559340` builds a new image from two images at six sites.
+- **Effects on individual images** (verified on 2026-12-24): `0x4903a0` (`thiscall`, five arguments, four call sites, of which `0x44a614` and `0x59e730` for the world) sends an image through a
+  chain of effects and returns a modified copy, or 0 without an effect. One of them is `0x490c90`: it copies the image into its own
+  buffer and tints it pulsating red when the mouse points at it. The buffer keeps its address and is refilled continuously. The outline
+  stays the same.
+- `0x556a80` copies an image by CPU into a 16-bit buffer in RAM (more than 70 call sites). It does not occur in the two
+  drawing paths for floor and sprites named above; what the buffers are used for in detail is open.
+- At least one effect (poison, `screen-effects.md`) locks the frame buffer and writes back recolored pixels. A
+  custom renderer probably needs a readable and writable buffer for this.
+
+### vtable of `CSpriteContainer`
+
+Offsets and the number of call sites found are verified (`scripts/analysis/count_renderer_calls.py`, the script could
+not assign 97 of 317 sites). The purposes are interpreted.
+
+| Offset | Sites | Purpose |
+|---|---:|---|
+| `+0x18` | 10 | scroll offset |
+| `+0x1c` | 9 | floor tile, 8 arguments |
+| `+0x20` | 16 | sprite with position, depth and flags |
+| `+0x28` | 43 | image at screen position, 8 arguments, presumably user interface |
+| `+0x44` | 11 | one floating-point number, set before each floor tile |
+| `+0x7c`, `+0x94` | 3, 4 respectively | ambient light (according to `lighting.md`) |
+
+Other offsets in use: `0x2c` to `0x40`, `0x48` to `0x64`, `0x6c`, `0xac`, `0xc4` to `0xe8`, `0x114`.
+
+### Trace in the running game (measured)
+
+Measured on 2026-12-22 with `tools/renderer-trace`: main menu and a few minutes of the game world, 11,200 frames,
+software renderer, 1600×1200. All calls went unchanged to the original, the game ran normally.
+
+| Call | Images | Bank and index found | Rest |
+|---|---:|---:|---|
+| Floor `+0x1c` | 4.94 million | 100 %, all bank 2 | none |
+| World sprites `+0x20` | 1.55 million | 82.3 % (banks 0, 1 and 14) | 17.7 %, almost only roof tiles |
+| User interface `+0x28` | 0.37 million | 22.5 % (banks 3, 8 and 12) | 27.0 % composed by `0x559340`, 50.5 % unknown |
+
+- The DLL finds bank and index by searching for the image pointer in the tables of the image manager `0x658bd8`. This
+  needs no change to `div.exe`. Only to recognise composed images does it redirect two functions in memory
+  (`0x4e97e0`, `0x559340`); the file stays unchanged.
+- 854 recognised sprites have the same dimensions in the game as in the index, none deviates.
+- **Roofs** come through the field `+0x24` and are therefore missing from the tables. In the 18 individually recorded frames,
+  512 of 517 unknown world sprites were tiles of up to 64×64 in a fixed grid. By position and size, 378 of them match
+  exactly one roof in `roofs.000` (no. 0, 1 and 8), the others match several. Roofs can therefore be recognised by their tile
+  pattern, or more simply by content ([lists](#floor-and-sprite-lists-verified)). Where the remaining five individual images come from is open.
+- **Bank 14** is only created in the game. All 674 images seen are built from layers, mostly around 36×97 pixels. Each
+  individually recorded world frame contains exactly one of them, in the centre of the frame: the player character. Other figures
+  presumably come from bank 1.
+- Floor and sprites fill the full 1600×1200. The game almost always omits what lies completely outside. A larger
+  view therefore needs a larger internal resolution.
+- The measurement used an earlier state of the DLL that wrongly marked individual images of banks 0, 1, 2 and 12 as
+  composed. This does not affect the mapping of bank and index.
+- The sorter takes at most 1,023 sprites per frame (`0x54704a`). The trace had up to 338.
+- The unknown images of the user interface come from ten sites, three quarters of them from `0x49456d`.
+
+### Startup under Windows 11 (verified)
+
+- `slash1.dll` (Direct3D 6) crashes on the Intel Iris Xe in the driver `igc32.dll`, even without our DLL.
+- In windowed mode, `slash4.dll` shows an image squeezed to half width in wrong colors, because it writes 16-bit pixels
+  to a 32-bit desktop. In full screen this was no longer noticed.
+- `slash4.dll` (software) exits right after startup if the compatibility mode `DWM8And16BitMitigation`
+  is missing. With it, the game runs in a window. Windows records the mode per file path; after moving the file it is missing.
+- In the files `slashed-*.cfg`, width is at `0x0c`, height at `0x10`, full screen at `0x14`. `slashed.cfg` selects the
+  DLL, counted from 0.
+
+### Output of `slash4.dll` (verified)
+
+Read in the code on 2026-12-23 and confirmed in the game with `renderer/`.
+
+- From DirectDraw the DLL needs only `DirectDrawCreate` and `DirectDrawEnumerateA`, plus a few methods of the first
+  interface version. It sets the brightness through `IDirectDrawGammaControl` (`0x10024040`); it asks for `IDirectDraw4` only
+  for the capabilities. It never releases the back surface itself. It writes its image by CPU to an RGB565 surface. `EndFrame` shows it with `Flip` in full screen,
+  with `Blt` in a window.
+- Full screen works only with a resolution from `EnumDisplayModes`, at least 640×400 and 16 bit. The DLL and the game accept
+  widths such as 1232.
+- The DLL creates the window, `div.exe` supplies the window procedure `0x40c890`. If the window loses focus, the
+  game sets `0x658d00` and stands still. On every activation it briefly switches to 640×480 and back,
+  or to 800×600 instead if the image width is 640 or 1024 (`0x40cb72`). If the field `+0x28` of the settings is set, the
+  switch is skipped.
+- The game reads the mouse position at three sites with `GetCursorPos` and `ScreenToClient` (`0x4a224b`, `0x4a265c`,
+  `0x4a30bc`).
+- The game evaluates keys on release (`0x40cd4c`). `0x6496dc` discards a release that was not preceded by a press. Anyone
+  intercepting a key must therefore also intercept repeats and the release.
+- `sinfo.000` contains the value 2 at `0x04` after a clean exit and 1 while the game is running. If it is 1 at startup, the game asks
+  whether to reset the configuration.
+- World and user interface are separate: the floor comes through `+0x1c`, world sprites with positive depth through `+0x20`, the user interface
+  through `+0x28` with negative depth from −1000 (mouse pointer −32766). The game draws part of the user interface before the sprites; the two
+  therefore cannot be separated by time.
+
+### Floor and sprite lists (verified)
+
+Read on 2026-12-24 with Ghidra (`scripts/analysis/DumpDecompiled.java`) in `slash4.dll` (hash above) and confirmed in the game with the HD textures in
+`renderer/src/hd_world.cpp`. After drawing (`+0x3c`), the container still holds the finished lists, in the order of the original.
+
+- **Floor:** object at container `+0x10`. Image width and height at `+0x14` and `+0x18`, camera at `+0x2c` and `+0x30`, the same rounded down
+  to 64 at `+0x34` and `+0x38`. `+0x3c` points to pointers to the cells, row by row; if `+0x58` is set, each row has one
+  more cell. Cell: `+0x58` base tile (raw pixels), `+0x5c` overlay (sprite), `+0x6c` not equal to 0 means empty.
+- **Sprites:** object at container `+0x18`. `+0x40` points to pointers to the entries, `+0x7c` is their count. A second list of the same
+  kind is at `+0xb0` and `+0xac`; its entries start directly with the parameters. Sorting is by descending depth.
+- **Entry:** `+8` not equal to 0 means it comes from an earlier frame. The parameters follow from `+0xc`: image, x, y, then flags at `+0x10`,
+  depth at `+0x24`, opacity at `+0x28` (all relative to `+0xc`). The lit image is at `+0x78` or `+0x7c` of the entry.
+- **Opacity** has four levels: opaque from 0xe0, three quarters from 0xa0, half from 0x60, one quarter from 0x20, nothing below that.
+- **Flags:** `0x20` mirrored horizontally and `0x40` vertically, `0x200000` additive, `0x4000`, `0x8000` and `0x800000` single-colored or
+  blended with its own color, `0x2000` without `2` floor overlay, `8` casts a shadow
+  (the image itself is drawn normally), `0x10000` and `0x80000` only shadow or reflection, `0x100` highlight under the mouse (interpretation).
+- **Sprite in memory:** width at `+8`, height at `+0xa`, from `+0xc` for each row the number of runs (2 bytes), pointer to the pixels, for each run
+  start and length, then 2 bytes. This is the file format with addresses instead of offsets.
+- The pixels in memory are the same as in the banks and in `roofs.000`. A hash over the content therefore finds floor pieces,
+  objects and roofs without bank and index; in the packs, only 286 of 44,236 image contents occur more than once.
+- `div.exe` is not marked for more than 2 GB of address space. In the village, around 800 to 1000 MB of it are in use. With the
+  flag set (`IMAGE_FILE_LARGE_ADDRESS_AWARE`, byte `0x126` from `0x03` to `0x23`) it gets 4 GB
+  (SHA-256 then `4b4f0f2a84e5e1236953ea9f8f0d7018d72b701788439cac223d58b93b0b85bc`). On 2026-12-24 it also ran with this when the
+  entire free range below 2 GB was blocked: loading, walking, inventory, map. Combat and changing location have not been tested this way.
+
+### World image and mouse (verified)
+
+Read in the code on 2026-12-23 and confirmed in the game with the zoom in `renderer/src/layers.cpp`.
+
+- `0x4ab4a0` is the loop for one frame. `0x4a9df0` draws the world (call at `0x4ab561`). The camera is in the object
+  `0x658c04` at `+0x4a0` and `+0x4a4`; the object's first field points to the mouse (position at `+0x20` and `+0x24`).
+- In the middle of this, `0x4a3fd0` calls the user interface at `0x4a40d5` (`0x526f10`, depth from −1000).
+- After that follow the sorted sprites (`0x547000`) and further parts related to the camera: `0x4c72b0`, `0x4ccc20`, `0x4a9f50`,
+  `0x4a9d60`, `0x4f5540`.
+- `0x75182c` describes the loaded part of the world: size in cells of 64 pixels at `+4` and `+8`, origin at `+0x3c` and
+  `+0x40`. 4096×4096 pixels were measured. Zoom 0.5 therefore fits inside.
+- The game remembers which object is under the mouse while drawing. To do so it compares a rectangle in `0x658be4` from `+0x30`
+  (left, right, top, bottom) with the image positions of the sprites. Mouse and camera are added by `0x4a25e0`,
+  `0x4a8320`, `0x505bc0`, `0x4a6360`, `0x4a81d0`, `0x4a7480` and `0x4cd5a0`. The list comes from the code and one measurement; it is not
+  proven to be complete.
+- The renderer stores discovered places in the container: object at `+0x1c`, memory block of 0x80601 bytes at `+0x4054`. The methods
+  `+0xd4` to `+0xec` read and change it.
+- `+0x48` to `+0x5c` of the container register lights for one frame and receive pointers to light objects of the game. `+0x6c` registers a
+  function that the renderer calls back while drawing (`+0x3c`); this is how glow effects are created through the `GlowDraw` functions.
+- `0x4a9600` writes screenshots from the video memory (`CVideoMem`). `0x4a9350` and `0x4a9690` also read it;
+  they create `dynamic\shot.xxx`.
+- `+0x3c` and `+0x40` of the container receive the video memory (`CVideoMem`) as an argument.
+
+### Values of the player character (verified)
+
+Read on 2026-12-24 in `div.exe` 1.0.0.62 and confirmed in the game with `renderer/src/cheats.cpp`. The starting point was the OpenDivine notes
+`stats.md` and `progression.md`.
+
+- `0x658d50` points to the manager of all characters: array of pointers at `+0xc`, count at `+0x10`. The player character is the first, its
+  vtable is at `0x6098cc`. Its values are attached at `+0x2c` (vtable `0x61ce98`). In `+0x220`, `0x180` means dead or dying.
+
+| Value | current | maximum |
+|---|---:|---:|
+| Health | `+0x04` | `+0x0c` |
+| Mana | `+0x08` | `+0x10` |
+| Stamina | `+0x8c` | `+0x90` |
+
+| Attribute | base value | with equipment and spells |
+|---|---:|---:|
+| Strength | `+0xa4` | `+0x80` |
+| Agility | `+0xa8` | `+0x84` |
+| Intelligence | `+0xac` | `+0x88` |
+| Constitution | `+0xb4` | `+0x90` |
+
+Constitution with equipment and maximum stamina are the same field; the game calls it `MaxStamina`.
+
+- Level at `+0x1c`, experience at `+0x94`. Level L requires `1000 · (L³ − L) / 3` experience.
+- The game calculates the maximum values from the base values, with the method `+0x04` of the values (`0x55b9b0`). Anyone changing a base value must
+  call it afterwards. `0x508440`, where the game enters distributed points, does the same.
+- Experience is awarded by `0x42aaf0(amount, enemy)`, method `+0x50` of the character; enemy −1 means without an enemy. The function raises the level, grants
+  points and fills life, mana and stamina up to the previous maximum values.
+- Hits go through three methods of the character: `+0x20` (`0x418550`), `+0x24` (`0x417550`) and `+0x28` (`0x417b40`, one more argument). All of them subtract the life
+  **and** check for death immediately.
+  Refilling life afterwards would be too late for a fatal hit. In the middle of a hit the game can recalculate the values (`0x55b9b0`) and limit
+  life to the maximum.
+- **Wear** arises in combat at three sites, each of which first calls the random function `0x5e5dec`: `0x55a637` and `0x55cbf3` (attack, 1 in 50 per piece) and
+  `0x55a8a3` (hit, 1 in 20). The equipped pieces are in the values from `+0xf0` (eleven pointers), their durability at `+0x1c`, the maximum at `+0x18`.
+- **Teleport:** method `+0x0c` of the character (`0x4409b0`) with cell x, cell y and map (0 to 4, −1 for the same one). World pixels convert to cell x = (x + y) / 32 and
+  cell y = y / 32. For a different map, `0x57d200` loads it. The current map is at `+0x284`, the position at `+0x04` and `+0x08`
+  (plus `+0x1c` and `+0x20`).
+- **Named places** are in `global/location.000` (1,602, story), `.001` (225, stairways up and down) and `.002` (464, enemies). Each entry has four numbers
+  (x, y, map, length of the name) and the name.
+- **Items** are put into the inventory by the script command `add # instances of object # to inventory` from `0x434819` (confirmed in the game on 2026-12-25). The character's inventory is a pair
+  of number (`+0x240`) and manager (`+0x244`, array at `0x658c0c`). `0x4afb70` opens it, `0x4b0cd0(x, y, object, values, −1, 0, 0)` places the item, `0x4aee90(1)` closes it
+  and reports whether the inventory object is to be released (`0x4af2a0`, `0x4fa540`). The function stacks identical items up to 50,000 pieces.
+- The values are the first 20 bytes of the object in the catalog (`static/objects.000`, in memory at `[0x658bdc] + 0x1c`): four bytes of flags, then their
+  numbers. `0x5918b0` reads a number, `0x5919e0` writes it. Bit 3 is the quantity, bit 18 means movable, bit 19 own values such as damage and durability, bit 30
+  container.
+- A piece of equipment gets damage, durability and the like only with `0x57a970(object, values, 1, 1)`, `this` = `0x750cfc`; a last argument of 0 instead creates a
+  random piece according to the character's level (only read). The game stacks pieces without own values, even swords.
+- **Gold** is an item with a quantity, for example object 797 with value 1 per piece.
+- **Names of the objects** in the game language are returned by `0x504cf0(10, object)` with `this` = `0x744784`. If a text is missing, the pointer from `0x650fc8` is returned.
+- `set hitpoints # #` and similar texts in `div.exe` belong to the reader of the class files (`agentclass.cpp`), not to a console.
+
+### Darkness of undiscovered places (verified)
+
+Read on 2026-12-25 in `slash4.dll` and `div.exe` 1.0.0.62. The object for the darkness is attached to the renderer's container at `+0x1c`. At `+0x4054` is the
+pointer to the map of discovered places, at `+0x14068` a switch for whether undiscovered areas stay dark at all. The method `+0xac` sets it; the game calls it at
+`0x511f50`, among other places, when a conversation reveals the surroundings.
+
+Zoom and HD draw the world with a copy of the renderer. The switch applies per copy. In the game it was
+1 for the main instance and 0 for the copies, so HD showed places that were black in the original. Presumably a change of the image size re-creates only the main
+instance, and its constructor sets 1. `layers.cpp` therefore transfers the switch for every frame.
+
+### Program exit (verified)
+
+Read on 2026-12-25 in `div.exe` 1.0.0.62. `DllSlashedShutdown` is stored as a pointer at `0x746a18` and is called at two sites: at the end of `WinMain` at `0x40e3ac`
+(return address `0x40e3b2`) and at `0x557beb`, when the game reloads the renderer. After that, `WinMain` cleans up a few more objects and returns, `exit` writes open files,
+and Windows notifies the DLLs of the end.
+
+Our renderer recognises the first case by the return address, leaves its textures in place and ends the process with `TerminateProcess` as soon as it is notified of the end
+in `DllMain`. Compared: on exit the game writes the same files as before. The exit code is therefore always 0.
+
+### Animated objects (verified)
+
+Read in `div.exe` 1.0.0.62 on 2026-12-25 and confirmed in the game with `renderer/src/flames.cpp`.
+
+- The objects of the world are records of 0x6c bytes, reachable through `[0x658bdc] + 0x20`, their number at `+0x28`. A record holds the number of the object in the catalog at `+0x24`,
+  flags at `+0x30`, the number of the current picture at `+0x44` (16 bit) and the animation at `+0x48` (−1 for none, index into `APackedi.1`).
+- `0x59e39d` picks the picture to draw: with an animation through `0x4e7ab0(animation, picture, 1)`, otherwise the image of the object.
+- `0x582cc0` moves all animations on, called from `0x4a735b` and `0x5a5a23` once per tick. A second main loop gets there from `0x4aa9fc` through `0x49c440`, if `[0x658cfc]` is 1; what it is for is open. An object that loops gets (picture + 1) modulo the number of pictures at
+  `0x582f25` to `0x582f36`; the number comes from `0x44d920`. So there is a new picture with every tick, without any speed per object.
+- Bit 11 of the flags (`0x800`) marks a light; `0x59e423` creates the light source from it. Of the 115 looping animations, torches, fires, candles, lanterns, glowing crystals
+  and glittering items carry it. The glittering ones also have `sb_twinkle` (`0x200`) at `+0x1c` in the catalog and pause between two rounds. Four fires carry no light: animations 50, 101, 103 and 104.
+
+## Frame rate and resolution
+
+- `config.lcl` contains `game rate 40 fps`. The game clock presumably depends on the tick rate: 2880 ticks are one
+  game hour. More frames per second then need intermediate frames; faster ticks would speed up the
+  game.
+- `width` and `height` are in `config.div` and `config.lcl`. OpenDivine gives 1024×768 and 800×600 there; our
+  GOG installation had 1600×1200 and 800×600 on 2026-12-22.
+- The floor loop runs over width and height from `0x64d9b8` and `0x64d9bc` (verified). A larger internal resolution
+  shows more world, up to 1600×1200 also with sprites (trace).
+- Map and journal have their own interfaces in the sizes 640, 800 and 1024.
+
+## Videos
+
+Verified on 2026-12-23 in the code of `div.exe`; the assignment of the functions comes from OpenDivine `fmv.md`. The game plays
+the `.bik` files from `static` with `binkw32.dll`. `0x40d1d0` controls the sequence, `0x499380` draws a single frame.
+
+- The video is not scaled but centred at its own size: position = centre of the image − half the video size.
+- By default, `BinkCopyToBuffer` writes directly to the frame buffer (`CVideoMem`). There is no size check. If the
+  video is larger than the resolution, the game passes negative positions. Whether Bink handles them itself has not been verified;
+  this is presumably the cause of the reported crashes of the 4K videos at a smaller resolution.
+- There is a second path through a separate buffer (field `+0xc` of the video object equal to 0). The image then arrives at the renderer as a sprite
+  through vtable `+0x28`. The constructor `0x4990f0` sets the field to 1.
+- If the image width differs from the video width, the game can switch to 640×480 before playback. This also depends on
+  a call parameter and a setting (`0x40d2aa` to `0x40d33d`).
+
+A custom renderer can intercept `BinkCopyToBuffer` and scale the video itself. div_slashopt intercepts the same function,
+but only for the color format.
+
+## Camera
+
+Verified in the code on 2026-12-23, not tested in the game; the Quality of Life mod led us to this place. `0x4a4260`
+moves the camera when the mouse is at the edge of the image (comparison with image width `0x64d9b8` and image height `0x64d9bc`). The
+step starts at one pixel, is multiplied by `+0x498` on each tick and limited at `+0x49c`; it is stored in `+0x490`
+(horizontal) and `+0x494` (vertical). From `0x4a4373`, the steps are in `edx`
+(horizontal) and `eax` (vertical) and are added to the camera position at `+0x4a0` and `+0x4a4`. The mod multiplies
+them there by a factor. The place is useful for the zoom: the camera should move across the
+screen at the same speed at every zoom.
+
+## Graphics data
+
+The images are in `static\imagelists\` as a pair of index (`CPackedi.<n>c`) and data (`CPackedb.<n>c`).
+An index entry has 56 bytes with offset, width, height and flags. The data is packed with LZO1X-1.
+
+Numbers measured with `scripts/analysis/measure_banks.py` (verified). The content comes from OpenDivine and is partly assumed.
+
+| Bank | Entries | Megapixels | Largest dimensions | Content |
+|---:|---:|---:|---|---|
+| 0 | 7,208 | 90.0 | 893×577 | objects: trees, walls, items |
+| 1 | 78,853 | 922.0 | 595×447 | animation frames, mainly figures |
+| 2 | 3,363 | 13.8 | 64×64 | floor tiles |
+| 3 | 1,336 | 4.1 | 199×239 | cube and wall parts |
+| 4 | 383 | 2.7 | 128×122 | user interface, dialogue backgrounds |
+| 5 | 262 | 1.4 | 59×176 | inventory icons, portraits |
+| 6 | 50 | 1.3 | 643×480 | small tiles, at least one large image |
+| 7 | 4,838 | 50.0 | 640×480 | mixed; 420 entries with flags `9` |
+| 8 | 663 | 8.6 | 1024×768 | small items, at least one full-screen image |
+| 9 | 9 | 0.8 | 640×480 | loading screens |
+| 10 | 278 | 1.8 | 73×114 | one figure variant |
+| 11 | 131 | 184.7 | 5400×2922 | roofs |
+| 12 | 1,387 | 27.6 | 1024×768 | figures of the classes |
+
+Width and height are counted per image, so "Largest dimensions" can come from two images. Megapixels count the surrounding
+rectangle including the transparent area.
+
+There are two kinds of images:
+
+- Sprites (`flags & 0x01`) store only the visible pixel runs for each row in RGB565. Whatever no run
+  covers is transparent. The mask is therefore hard, without partial transparency.
+- Raw tiles (`flags = 0`) are 64×64 pixels in RGB565, 8,192 bytes in total.
+
+Both are verified with `scripts/analysis/check_images.py`: samples of around 150 images per bank, all images for small
+banks, unpack cleanly; so do all 28,890 roof tiles.
+
+The 420 images with `flags = 9` in bank 7 are sprites with **one byte per pixel** instead of two, otherwise structured the same (verified on all
+420, 2026-12-24). The byte is a brightness in 31 levels from 8 to 248. They show light glows, lightning, sparks and
+magic rings without a color of their own. Presumably the game tints them and adds them to the image.
+
+In bank 1, only 24 % of the rectangle area is visible.
+
+`flags & 0x04` and `flags & 0x10` are not fully understood. In bank 2, 202 entries are sprites instead of
+raw tiles.
+
+`APacked` describes animations: image bank, number of frames and start offset, then index, dimensions and drawing offset for each frame. Verified
+on one walking animation (class 1344 in `APackedi.0`, twelve frames from bank 1).
+
+A scene can be rebuilt from the individual frames of the trace (`tools/textures/scene.py`). For this, the floor calls
+run row by row from the top left, with 26 tiles per row at 1600 pixels.
+
+Roofs consist of images in `roofs.000` (218 MB) and 137 definitions in `roofs.dat`. According to `formats/roofs.md`
+the format is decoded; `imagelists.md` is older here and still calls it incomplete. Bank 11 is the index for it:
+`cpackedb.11c` is only a copy of `CPackedi.11c` (verified), so the image data is elsewhere, and
+the number of images and the list number match `roofs.000`. The file is not packed (verified): a directory of
+offset, index and bank, then for each roof tiles of up to 64×64 with their position in the roof, each in the sprite format.
+
+### Figure layers (`static\heroes`, verified)
+
+Verified on 2026-12-24 with `tools/textures/heroes.py check` on all 30 file pairs of the GOG version: 1,015,280 images, each matches
+its index entry in length and dimensions. There are no empty images and hardly any repetitions.
+
+- Six figures (`surf`, `surm`, `warf`, `warm`, `wizf`, `wizm`) with five layers each: A legs, B torso, C weapon, D head and
+  helmet, E shield. The meaning of the layers comes from OpenDivine and fits the two figures viewed.
+- `<figure>.key` names one group per line with first and last image + 1, for example `MAA0,0,480`. The third letter is the layer.
+  **Some names are in lower case** (`maa0`, `mya0`); anyone skipping them will be missing groups.
+- `.idc` has 40 bytes per image: offset, length, then as 16-bit numbers left and top position, width, height, followed by six pairs of points. For the
+  first image of a group, the offset is the position of the block in the `.bic`.
+- `.bic` has one block per group: length of the packed data, then LZO1X-1. Unpacked, the images of the group are
+  stored one after another, each in the sprite format of the banks.
+- A group contains all viewing directions one after another, according to OpenDivine usually 20. For walking there are 24 images per direction.
+- If the layers are placed on top of each other by their position from the index, they fit without further correction (viewed on `warm` with
+  all five layers and `wizf` with A, B and D).
+
+This is how the game composes them (GOG 1.0.0.62, disassembled and confirmed in the running game on 2026-12-24):
+
+- `0x50ac30` prepares an animation in all viewing directions and loads a whole group per layer for it. The number of directions
+  is passed to it. The images themselves are only created when they are needed: `0x4e97e0` calls `0x50ac10`, then
+  `0x50aba0` and `0x557dd0`.
+- `0x557dd0` stacks the layers: `thiscall` with the pointers to the layer images, their positions x and y and the count, plus two
+  pointers for the top left corner of the result. **Later layers cover earlier ones.** The order is therefore given by the
+  list passed in. The only call is `0x50abfa`.
+- At this point the layer images are still as in the file: the row header gives the distance to the first pixel, not an address.
+- For the warrior of the test savegame, all five layers of 66 different images when standing and walking could be assigned to the files by their pixels.
+
+The 61 fonts (`fonts\*.fnt`) are 8-bit bitmaps; according to the format documentation, the
+glyph dimensions are not fully resolved.
+
+## Light
+
+The game has an ambient light whose color comes from `static\gradsmal.tga` and the game time, and
+light sources on objects with `sb_light`. Glow is drawn additively through the `GlowDraw` functions.
+At night the game passes black, by day white; the transitions are at 5 to 6 and 23 to 24 o'clock.
+Underground it is always full night, and rain or storm darken the day (`lighting.md`).

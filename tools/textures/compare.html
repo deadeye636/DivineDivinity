@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Texture test</title>
+<style>
+  body { margin: 0; background: #17181a; color: #d9d6cf; font: 15px/1.4 system-ui, sans-serif; }
+  header { padding: 12px 16px; display: flex; flex-wrap: wrap; gap: 8px 24px; align-items: center; }
+  h1 { font-size: 17px; margin: 0; }
+  label { display: flex; gap: 8px; align-items: center; }
+  select { font: inherit; padding: 4px 8px; background: #26282b; color: inherit; border: 1px solid #55585c; }
+  #view { position: relative; overflow: hidden; cursor: ew-resize; touch-action: none; width: 1920px; max-width: 100%; }
+  #view img { display: block; width: 100%; user-select: none; -webkit-user-drag: none; }
+  #right { position: absolute; inset: 0; clip-path: inset(0 0 0 var(--cut, 50%)); }
+  #bar { position: absolute; top: 0; bottom: 0; left: var(--cut, 50%); width: 2px; background: #f2b84b; }
+  #figures { display: flex; flex-wrap: wrap; gap: 16px; padding: 16px; }
+  figure { margin: 0; text-align: center; }
+  figure img { image-rendering: pixelated; height: 420px; }
+</style>
+<header>
+  <h1>Texture test</h1>
+  <label>Scene <select id="scene"><option value="house">House wall</option><option value="cellar">Cellar</option></select></label>
+  <label>View <select id="kind"><option value="scene">With objects</option><option value="floor">Floor only</option></select></label>
+  <label>Left <select id="a"></select></label>
+  <label>Right <select id="b"></select></label>
+  <span>Drag the line with the mouse. Full sharpness requires a window at least 1920 pixels wide and 100 % zoom.</span>
+</header>
+<div id="view"><img id="left" alt=""><div id="right"><img alt=""></div><div id="bar"></div></div>
+<div id="figures"></div>
+<script>
+  const names = { original: 'Original', single: 'HD, wall parts individually', walls: 'HD, walls with neighbours' };
+  const $ = id => document.getElementById(id);
+  for (const [id, preset] of [['a', 'original'], ['b', 'walls']]) {
+    for (const [key, text] of Object.entries(names)) $(id).add(new Option(text, key, false, key === preset));
+  }
+  const show = () => {
+    const picture = `${$('scene').value}_${$('kind').value}_`;
+    $('left').src = `${picture}${$('a').value}.png`;
+    $('right').firstChild.src = `${picture}${$('b').value}.png`;
+  };
+  for (const id of ['scene', 'kind', 'a', 'b']) $(id).onchange = show;
+  show();
+  $('view').onpointermove = e => {
+    const box = $('view').getBoundingClientRect();
+    $('view').style.setProperty('--cut', `${(e.clientX - box.left) / box.width * 100}%`);
+  };
+  for (const [key, text] of Object.entries(names)) {
+    const figure = document.createElement('figure');
+    figure.innerHTML = `<img src="animation_${key}.webp" alt=""><figcaption>${text}</figcaption>`;
+    $('figures').append(figure);
+  }
+</script>
+</html>

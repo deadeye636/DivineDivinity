@@ -1,0 +1,29 @@
+# Game files and everything derived from them: the rights belong to Larian, never commit
+/game/
+/assets/
+/references/
+
+# Original formats, in case they end up elsewhere
+*.cmp
+*.fnt
+*.lzi
+*.bik
+[Cc][Pp]acked[bi].*
+[Aa][Pp]acked[bi].*
+[Cc][Oo][Ll][Ll][Ii][Dd][Ee].[0-9]*
+roofs.000
+roofs.dat
+objects.000
+world.x[0-9]*
+gradsmal.tga
+slash[1-4].dll
+div.exe
+OsirisDLL.dll
+
+# Build and local work
+/build/
+/dist/
+/local/
+/.handoffs/
+.claude/scratchpad/
+.claude/settings.local.json

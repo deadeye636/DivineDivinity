@@ -1,0 +1,11 @@
+LIBRARY
+EXPORTS
+    DllSlashedInit
+    DllSlashedShutdown
+    DllSlashedGetInfo
+    DllSlashedStartFrame
+    DllSlashedEndFrame
+    DllSlashedGlowDrawLine
+    DllSlashedGlowDrawRect
+    DllSlashedGlowDrawSquare
+    DllSlashedGlowDrawQuad

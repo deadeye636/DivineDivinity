@@ -1,0 +1,39 @@
+// Settings from dd_renderer.ini next to the DLL, and the log file dd_renderer.log.
+#pragma once
+#include <windows.h>
+#include <string>
+
+struct Settings {
+    bool german = false;        // language of the game, from its config.lcl
+    int viewHeight = 768;       // world pixels shown vertically; the width follows from the output
+    double zoom = 1.0;          // factor of the player on the view, 0.5 to 2
+    bool hd = true;             // use the HD packs where they have a picture
+    bool cheats = false;        // allow the cheat window
+    double hdDetail = 1.0;      // 0 soft original, 1 full HD
+    bool effects = true;        // modern effects on top of the HD world
+    double glow = 0.5;          // strength of the light around fire and magic, 0 to 1
+    double flameSpeed = 0.5;    // of the pictures of fires and lamps, 1 as in the original
+    int hdMemory = 1536;        // MB for the images of the world, original and HD; at most 512 if the game has only 2 GB of addresses
+    std::string hdPath;         // folder with the packs
+    int windowWidth = 0;        // 0: borderless on the whole monitor
+    int windowHeight = 0;
+    bool integratedGpu = false; // draw on the power-saving GPU, for example while the other one is busy
+    int syncInterval = 1;       // 1 waits for the monitor, 0 does not
+    int hdView = 0;             // shows a step of the HD drawing: 1 without light, 2 light, 3 additions
+    bool highMemory = false;    // blocks the free addresses below 2 GB, to test that the game copes with those above
+    int captureInterval = 0;    // frames between two captures of the output, 0 = off
+    bool testInput = false;     // accept cursor positions from a test script and keep running without focus
+};
+
+extern Settings g_settings;
+extern HMODULE g_self;
+
+std::string besideDll(const char *name);
+void loadSettings();
+void saveSetting(const char *key, int value);   // of the player, in [display]
+void logLine(const char *format, ...);
+
+// Size of the output: the configured window or the primary monitor.
+SIZE outputSize();
+// Size of the picture the game renders. The width is rounded up to a multiple of 8, the surplus is cropped.
+SIZE viewSize();

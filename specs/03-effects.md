@@ -1,0 +1,35 @@
+# Spec 03: Modern effects
+
+Status: F1 and F8 implemented on 2026-12-25 ([renderer](../renderer/README.md#effects)), the rest is a draft.
+
+## Goal
+
+The game keeps its mood and gets softer light, smoother motion and more atmosphere. Each effect
+can be switched off individually; with everything switched off the result is the original image.
+
+## Candidates in proposed order
+
+| ID | Effect | Needs |
+|---|---|---|
+| F1 | Soft light from torches, candles and spells with bloom, **implemented** | bright, colored areas in the image of the original; the `GlowDraw` calls were not needed |
+| F2 | Day and night mood with a finer color gradient | ambient light of the game |
+| F3 | Smoother motion beyond 40 frames per second | matching of the sprites between two ticks |
+| F4 | Soft shadows | shape and position of the objects |
+| F5 | Moving water | list of the water tiles |
+| F6 | Fog, rain and particles | weather state of the game |
+| F7 | Light with a spatial effect on sprites | generated normal maps, increases memory use considerably |
+| F8 | Calmer flames, speed adjustable, **implemented** | the place where the game moves animations on |
+
+## Requirements
+
+- **A1** Effects do not hide anything important to the game: enemies, items and text remain as recognisable as in the original.
+- **A2** Light and bloom affect the world, not the user interface and text.
+- **A3** The menu offers "Original" and "Modern" as presets, plus individual switches. Current state: one On/Off switch for all effects, and a slider for each;
+  "Original" corresponds to Off.
+- **A4** Target on the RTX 3050 Ti (4 GB): 60 frames per second at 3840×2400 with F1 and F2. F1 alone has no measurable cost at 1920×1200; not measured at 3840×2400.
+
+## Acceptance
+
+- With "Original" the image matches the display without effects.
+- Comparison images "Original" and "Modern" at three places: village by day, village at night, cave.
+- Frame rate measured at the same places and entered here (A4).

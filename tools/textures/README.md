@@ -1,0 +1,95 @@
+# Texture tools
+
+| File | Purpose |
+|---|---|
+| `banks.py` | Reads images and animations from the image banks. It rejects the glow masks with `flags = 9`. |
+| `heroes.py` | Reads the layers of the player characters from `static/heroes` and checks them (`check`) |
+| `roofs.py` | Reads the roofs and assembles them from their tiles |
+| `images.py` | Shared by probe and full run: margins, straightened slants, masks |
+| `full_run.py` | Full run over all images |
+| `cut.py` | Cuts the finished sheets into textures with an outline |
+| `pack.py` | Writes the HD packs ([format](../../docs/hd-pack-format.md)) |
+| `check_packs.py` | Checks finished packs: table, position and image content of a sample |
+| `samples.py` | Samples: original next to the result from the pack |
+| `resume.ps1` | Starts the full run or resumes it |
+| `scene.py` | Rebuilds a traced frame from floor tiles and sprites |
+| `world.py` | Reads the floor of the game world and finds the most typical surroundings for each floor piece |
+| `walls.py` | Finds usual neighbors of wall parts and straightens slanted surfaces |
+| `probe.py` | Texture probe: create sheets for ComfyUI, cut up and compare results |
+| `compare.html` | Template of the comparison page |
+
+```powershell
+$with = '--with','lzallright','--with','numpy','--with','pillow','--with','scipy'
+uv run --no-project @with python tools/textures/probe.py prepare cellar
+# upload assets/probe/cellar/work/dd_probe_*.png to ComfyUI, run the two workflow_*.json files,
+# copy the outputs per model to assets/probe/cellar/raw/<model>/ (skill texture-upscale)
+uv run --no-project @with python tools/textures/probe.py finish cellar
+```
+
+Scenes: `house` (house wall with figure) and `cellar` (cellar). Then open `assets/probe/compare/index.html`. The probe needs the trace from
+`local/traces/2026-12-22-gog-1600x1200`. Everything under `assets/` comes from the game and stays local.
+
+## Full run
+
+Start it, and resume it after any interruption (restart, crash, stopped), always with the same command:
+
+```powershell
+pwsh -NoProfile -File tools/textures/resume.ps1 -ComfyDir <comfyui>
+```
+
+It starts ComfyUI if it is not running, prepares missing sheets and computes everything that has no result yet, in the
+background. If a run is already active, it only shows the status. At most the sheet being worked on is lost.
+
+- Progress: last line of the newest file `assets/hd/logs/upscale-*.log`
+- Stop after the current sheet: `New-Item assets/hd/STOP`
+
+The computer does not go to standby while the run is computing. ComfyUI keeps running afterwards and must be stopped by
+hand. Do not change margins, packing or slants during the run: finished results would no longer match
+their sheets.
+
+Anyone who changes the method checks it on finished sheets. The command recomputes them, reports the deviation and puts the new
+image in `assets/hd/compare`; the finished sheets stay unchanged:
+
+```powershell
+uv run --no-project --with lzallright --with numpy --with pillow --with scipy python tools/textures/full_run.py compare bank1 1000 1050
+```
+
+### Figures on a second computer
+
+The figure layers (`surfA` to `wizmE`) are only included when named; `heroes` stands for all of them. They were computed on 2026-12-24
+under Linux on a Radeon RX 6950 XT. That computer holds a copy of `tools/textures` along with `game/original/static/heroes`, and everything
+runs on that computer itself: `full_run.py` needs the output folder of ComfyUI, so it does not work over the network.
+
+- ComfyUI 0.19.3 with PyTorch 2.11 for ROCm 7.2, the same model files as on the first computer. Two sheets from bank 1 deviate by 0.01 of 255
+  on average from those of the first computer.
+- Two ComfyUI instances (ports 8188 and 8189, only `127.0.0.1`) share the card, because one alone uses only about 60%
+  of it. `COMFY_URL` selects the instance. Each run gets its own groups, otherwise both compute the same sheets.
+- They are systemd user services: `dd-comfyui`, `dd-comfyui2`, `dd-figures1`, `dd-figures2`. They do not start by themselves after a restart
+  of the computer:
+
+```bash
+systemctl --user start dd-figures1 dd-figures2     # start or resume, also starts ComfyUI
+systemctl --user stop dd-figures1 dd-figures2 dd-comfyui dd-comfyui2     # stop immediately, frees the card
+tail -n 1 assets/hd/logs/figures?.log              # progress
+```
+
+## Building and viewing packs
+
+This needs no GPU and may run alongside the full run. Packs whose sheets, settings
+and method have not changed are skipped; otherwise the whole pack is rebuilt. `pack.py` does not compare the code: anyone who changes something that alters the
+textures raises the number of the affected packs in `METHODS`.
+
+```powershell
+$with = '--with','lzallright','--with','numpy','--with','pillow','--with','scipy','--with','etcpak','--with','texture2ddecoder'
+uv run --no-project @with python tools/textures/pack.py build
+uv run --no-project @with python tools/textures/check_packs.py
+uv run --no-project @with python tools/textures/samples.py sheet bank0 worst
+uv run --no-project @with python tools/textures/samples.py scene 5399 560 620 480 270
+uv run --no-project @with python tools/textures/samples.py roof 73 780 840 360 220
+```
+
+`build bank5 floor` builds only the named packs; `heroes` stands for all figure layers, also next to other names. `stamp` declares existing packs up to date
+without rebuilding them. This is only correct after a change to the comparison itself, most recently on 2026-12-25. The 30 figure packs on the
+second computer still need this step once the new code is there. Next to each pack is a CSV with the color deviation per image; based on it,
+`samples.py` picks the most conspicuous ones with `worst` (mean) or `local` (worst spot). The images are placed in
+`assets/hd/samples/`.

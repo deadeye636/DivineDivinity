@@ -1,0 +1,212 @@
+# Renderer
+
+A custom 32-bit DLL for `div.exe` 1.0.0.62 that takes the place of `slash4.dll` in the game (milestone 3). It shows the game
+image borderless at the full resolution of the monitor, without enlarging the view.
+This has been tested in a window at 1280×800, 1920×1200 and 3840×2400 and in full screen at 1920×1200, but not yet played by hand.
+
+For now the image is still drawn by the software renderer of the original. Instead of DirectDraw it gets our replica and
+therefore writes to normal memory. Direct3D 11 scales the result up to the monitor. The compatibility mode for
+16-bit colors, which the original needs on Windows 11, is no longer necessary.
+
+| File | Content |
+|---|---|
+| `src/plugin.cpp` | entry point, window and conversion of the mouse position |
+| `src/ddraw_shim.cpp` | the part of DirectDraw that `slash4.dll` uses |
+| `src/layers.cpp` | zoom: draw world and interface separately |
+| `src/hd_images.cpp` | read HD packs, recognize images and figure layers of the game, load HD on demand |
+| `src/hd_world.cpp` | draw the world with HD textures |
+| `src/panel_window.cpp` | base of our own windows: frame, drawing, mouse and keyboard |
+| `src/panel.cpp` | window for the renderer settings: zoom, HD textures, detail, effects |
+| `src/cheat_panel.cpp` | window for the cheats |
+| `src/cheats.cpp` | read and change values of the player character, wear, teleport, items |
+| `src/flames.cpp` | slow down the pictures of flames |
+| `src/patch.cpp` | redirect calls and methods in the running game |
+| `src/presenter.cpp` | output with Direct3D 11 |
+| `src/settings.cpp` | `dd_renderer.ini`, log, calculation of the image size |
+| `build.ps1` | builds and installs to `game/work` |
+| `german.ps1` | sets up a German copy of the game |
+| `test/drive_game.py` | operates the running game for tests without taking over mouse and focus |
+| `test/compare_hd.py` | measures how far the HD image deviates from the original |
+
+```powershell
+pwsh -NoProfile -File renderer/build.ps1 -Install                  # whole monitor
+game\work\div.exe                                                  # start in the folder game\work
+pwsh -NoProfile -File renderer/build.ps1 -Install -WindowWidth 1280 -WindowHeight 800 -IntegratedGpu -TestInput
+```
+
+Requirements are Visual Studio with C++ and a copy of `game/original` in `game/work`. The renderer reads the HD packs from
+`assets/hd/packs`; without them everything runs as before with the original graphics.
+
+### German version
+
+```powershell
+pwsh -NoProfile -File renderer/german.ps1
+pwsh -NoProfile -File renderer/build.ps1 -Install -Game work_de
+```
+
+`german.ps1` creates `game/work_de`: program and data of the GOG version, texts and voices of the German CD. Zoom, HD textures and cheats work there as usual.
+With `-Force` the script renews an existing copy. Savegames are kept, key bindings and renderer are reset; run `build.ps1` once more afterwards.
+Verified on 2026-12-25: menu, character selection, two conversations with male and female forms of address, trading and the quest page.
+The maintainer heard matching voices. A book appeared in German, and so did the first quest including its conversation
+and diary entry. Nobody has played through the rest of the story yet. The loading hints stay in English. Two dialog switches from the newer version are missing in the German texts
+([comparison](../docs/original-engine.md#german-cd-version-verified-on-2026-12-23)). This only affects two
+answers of a prisoner, which can also appear when the character is not in prison.
+
+## Zoom
+
+Ctrl+Z opens a small window with a slider (steps of 5%) and a button for 100%; Ctrl+Z, Esc or × closes it. Ctrl and the mouse wheel change the
+zoom directly in steps of 0.1, and the window then appears briefly as an indicator. The range is 50 to 200%, and the value is
+saved.
+
+At zoom 1.0 the original renderer draws everything into one image. Otherwise three copies of it run:
+
+1. The copy `world` draws only the world. Its image is larger or smaller than usual, so at zoom 0.5 it is twice as wide and high.
+2. The main instance draws only the interface, on black.
+3. The copy `white` repeats the interface on white. The difference shows how transparent each point is.
+
+Direct3D places the interface over the scaled world. While the world is being drawn, the DLL changes the image size and camera of the
+game and restores them afterwards. This is done through redirected calls in `div.exe`, which are changed only in memory. If
+the expected calls do not match, zoom stays off. The addresses are in [original-engine.md](../docs/original-engine.md#world-image-and-mouse-verified).
+
+## HD textures
+
+In the Ctrl+Z window the HD textures can be switched off and on, and the detail can be set from 0 to 100%. Both take effect
+immediately and are saved. With HD, the three copies of the original renderer also run at zoom 1.0, because the world is needed separately from the
+interface.
+
+We do not recalculate the light, we take it from the image of the original:
+
+1. After drawing, `hd_world.cpp` reads from the original renderer which floor pieces and sprites are where
+   ([lists](../docs/original-engine.md#floor-and-sprite-lists-verified)).
+2. The GPU draws them at original size with the original pixels, without light.
+3. The comparison with the image of the original gives, per pixel, what light, shadow and effects contribute: darker as a factor, brighter
+   as an addition.
+4. The GPU draws the same scene at monitor resolution with the HD textures, first the floor, then the sprites. Each one gets factor and
+   addition **before** it is blended over what is already there. The image from step 2 remembers the sprite for each pixel, so that each one takes only its
+   own light and the shadow behind a figure does not slip onto its outline. Until 2026-12-24 the light was applied only
+   to the finished image; in shadow, soft outlines therefore had a bright fringe.
+
+If an HD image is missing, the original is drawn in its place. Things the renderer does not know at all, such as fog, fire or
+labels, get into the image through the comparison. They keep the resolution of the original.
+
+**Figures** with equipment are assembled by the game from up to five layers; the finished image is in no pack. The renderer hooks
+into the place where this happens (`0x50abfa`) and remembers the layers and their positions for each image. The GPU stacks them
+once per image in HD. Where the original has a closed surface, the HD image is made opaque too; otherwise the background would show through at the soft
+edges between two layers. If a layer is missing in the packs, the whole figure stays in the original.
+
+**Whatever is under the mouse** is colored red by the game. For this it draws a modified copy that is in no pack. At the two calls
+of `0x4903a0` for the world, the renderer remembers which image the copy was made from and uses its HD version, provided the outline is the same. The coloring comes
+from the comparison with the original, like the light.
+
+A separate thread recognizes the images by the hash of their pixels and loads the HD textures. Until one is there, the original is shown briefly.
+By default `div.exe` has 2 GB of address space. `build.ps1 -Install` sets a flag in the copy `game/work/div.exe` that raises this to
+4 GB. Because that is finite too, the renderer releases images that have not been used for a long time as soon as the limit `hd_memory_mb`
+is reached or less than 500 MB of address space is left. In normal play usage stays far below that; in the village it was at most 126 MB. On 2026-12-25,
+as a test, the character jumped to another place every 1.5 seconds, across all maps at zoom 0.5. After 137 jumps the default of 1536 MB was
+reached, the renderer released 402 of 1554 MB, and the game kept running. If HD is switched off, it releases everything after about 30 seconds.
+
+In the village the HD image, compared in blocks of 8×8 output pixels, deviated from the original by 0.7 to 1.5 of 255 levels on average; unexplored areas stay black.
+Until 2026-12-25, HD sometimes showed places that were still dark in the original. The world copy now takes over the switch for this from the main instance with every image
+([switch](../docs/original-engine.md#darkness-of-undiscovered-places-verified)).
+After the light was reworked on 2026-12-24 the deviation was 0.7 to 1.1.
+
+Frames per second on the RTX 3050 Ti, measured on 2026-12-24 with VSync (59 Hz) on a meadow with trees:
+
+| Output | Zoom 0.5 | Zoom 1.0 | Zoom 2.0 |
+|---|---:|---:|---:|
+| 1920×1200, full screen | 60 | 60 | not measured |
+| 3840×2400, window larger than the screen | 30 | 36 (zoom 1.1) | 39 |
+
+At 3840×2400 the card is fully loaded. The light is probably the most expensive part: it is calculated for each sprite individually, even where
+another one covers it. In the house at the start of the game a frame took 9 to 10 ms; little overlaps there.
+
+Two pitfalls in the output, both fixed on 2026-12-24:
+
+- **Never read from a texture that is open for writing.** On a dedicated graphics card this memory is not cached. Entering
+  the opacity read every color back and cost around 100 ms per frame; the game ran at 7 frames/s. On the Intel Iris Xe this went unnoticed.
+- With only one frame of lead, processor and card work one after the other. At zoom 0.5 they missed every second refresh (30 instead of 60 frames/s).
+  With two it runs smoothly; the delay rises by at most one frame.
+
+Still without HD: the interface.
+
+## Effects
+
+In the Ctrl+Z window the effects can be switched on and off; when switched off, the world shows the image as before. They need the HD textures. So far there are two:
+
+**Glow of fire and magic**, adjustable from 0 to 100%, default 50. Torches, candles and spells brighten their surroundings. For this the renderer searches the image of the
+original for bright, strongly colored areas, draws them softly at ever smaller sizes and uses the result to amplify the colors around them. Black
+stays black, so unexplored areas stay hidden. Single bright pixels such as leaves in the sun, white text and the red under the
+mouse pointer do not count as light. The decision is based on color alone: other
+large, strongly yellow, green or blue areas may glow as well, and pale spells do not glow. The calculation uses world pixels, so the halo grows with the zoom.
+The light follows a flame slowly, over about a third of a second. Without that it flashed with every new picture of the flame: near a torch the brightness varied by about 3 of 255
+steps, now by 1.1. Where there was no light before, it appears at once, so a flying spell keeps its light.
+
+Viewed on 2026-12-25: house with wall lamps by day, catacombs, castle, spells of a mage, zoom 100 and 200%. A village at night is still missing. The frame rate did not change measurably. At 1920×1200 without VSync
+it was 53 to 56 frames/s in the village with and without the effect, and around 30 at zoom 0.5. More overlaps there than on the meadow from the table above.
+
+**Speed of flames**, adjustable from 25 to 100%, default 50. The original shows a new picture of a flame with every tick of the game, 32 to 34 per second in the test. That was the same at 23
+and at 90 frames/s, as long as the game kept up. On current computers this looks hectic. At 50% there are 16 to 17 pictures per second. It affects torches, fires, candles, lanterns and glowing crystals, and leaves
+flags, water, figures and the glitter on items alone ([how it works](../docs/original-engine.md#animated-objects-verified)). 100% is the original.
+
+## Cheats
+
+Ctrl+H opens a window at the top right, provided `dd_renderer.ini` contains `cheats=1` (`build.ps1 -Install -Cheats` enters it). The default is off.
+
+- **Freeze** for health, mana and stamina: the value no longer drops; potions and level-ups still raise it. Hits happen as usual
+  but do not kill. After a restart of the game everything is unfrozen again.
+- **Wear in combat** switched off: weapons and armor no longer lose durability. Broken things stay broken.
+- **Teleport** to 1,826 named places on all five maps, with search. The names come from the game data and are in English; for a person's name you arrive at the starting place
+  of that person. `up` and `down` denote stairs and ladders. Skipping parts of the story can confuse it, so save first.
+- **Attributes** in steps of one. The game itself recalculates health, mana and the other derived values.
+- **Level +1** grants the missing experience. The game performs the level-up, with points to distribute.
+- **Gold +1000** and **Items**: the list contains around 850 portable things with search, with names in the language of the game. Each click gives one piece. Identical names with
+  different numbers differ in appearance or values. Weapons and armor come in the basic version, without magical additions. Containers such as backpacks are missing.
+
+After a teleport a conversation may start, because the character is standing on a person or a trigger of the story. This is normal.
+
+Attributes, level, teleport, gold and items work only while the world is visible, not on the map.
+
+Attributes and level end up in the savegame when saving. Tested on 2026-12-25 with five orcs: with a
+single, frozen health point the character survived 45 seconds under fire. Once unfrozen, health drops again. Freezing mana and stamina has not been verified in the game, nor have poison and enemy spells. Verified on the same
+day: gold and potions stack, a sword can be equipped, a potion heals, everything survives saving and loading. All
+entries of the list arrived in the inventory without a crash; only the ones named were used.
+The addresses are in [original-engine.md](../docs/original-engine.md#values-of-the-player-character-verified) and apply only to the GOG version 1.0.0.62.
+
+## Settings in `dd_renderer.ini`
+
+| Key | Meaning |
+|---|---|
+| `view_height` | visible height in world pixels, default 768 |
+| `zoom_percent` | zoom in percent, 50 to 200 |
+| `hd` | 1 shows the HD textures (default) |
+| `hd_detail` | detail in percent, 0 to 100 |
+| `effects` | 1 shows the effects (default) |
+| `glow` | strength of the glow in percent, 0 to 100, default 50 |
+| `flame_speed` | speed of flames in percent, 25 to 100, default 50 |
+| `hd_memory_mb` | memory for images of the world, from 64, default 1536, at most 2560; without the 4 GB flag the maximum is 512 |
+| `cheats` | 1 allows the cheat window, default 0 |
+| `hd_path` | folder with the packs |
+| `window_width`, `window_height` | size of the window; 0 means whole monitor |
+| `integrated_gpu` | 1 draws on the power-saving GPU, for example while the other one is computing textures |
+| `vsync` | 1 waits for the monitor (default) |
+| `capture_interval` | saves every nth frame as `dd_capture_<n>.bmp` |
+| `hd_view` | shows an intermediate step instead of the world: 1 HD without light, 2 factor, 3 addition |
+| `high_memory` | blocks the free addresses below 2 GB and so tests the game with high addresses (`build.ps1 -HighMemory`) |
+| `test_input` | accepts pointer positions from `drive_game.py` and keeps running without focus |
+
+`view_height` and the window size must match `slashed-software.cfg` and `config.div`. Therefore change them only through `build.ps1`.
+A log is written to `dd_renderer.log`.
+
+The image width is rounded up to a multiple of 8, so at 3840×2400 it is 1232 instead of 1229. The output cuts off the excess
+on both sides so that the pixels stay square.
+Other sizes such as 640×480 before videos appear in full, with black borders.
+
+On exit the renderer does not release its textures one by one; Windows does that. On 2026-12-24 the game twice kept running for another 24 to 75 seconds after the
+window was closed, stuck in memory management. This could not be reproduced later; that the individual releases were the cause is likely but not proven.
+Since then the game ends after 0.4 to 1.3 seconds ([sequence](../docs/original-engine.md#program-exit-verified)).
+
+The game never waits for the graphics. If Windows does not accept a frame within 20 ms, the frame is dropped, and the log keeps count.
+Without this limit the game stood still for up to 46 seconds while loading, when ComfyUI was occupying the GPU.
+
+Measured on 2026-12-23 in a window at 1280×800 on the Intel Iris Xe: 65 frames/s at zoom 0.5, 208 at 1.0 and 152 at 2.0. The game
+needs 40. Alongside the texture run it was only 32 at zoom 0.5.
