@@ -168,7 +168,8 @@ software renderer, 1600×1200. All calls went unchanged to the original, the gam
 - The measurement used an earlier state of the DLL that wrongly marked individual images of banks 0, 1, 2 and 12 as
   composed. This does not affect the mapping of bank and index.
 - The sorter takes at most 1,023 sprites per frame (`0x54704a`). The trace had up to 338.
-- The unknown images of the user interface come from ten sites, three quarters of them from `0x49456d`.
+- The unknown images of the user interface come from ten sites, three quarters of them from `0x49456d`: single letters, see
+  [Interface images](#interface-images).
 
 ### Startup under Windows 11 (verified)
 
@@ -479,8 +480,41 @@ This is how the game composes them (GOG 1.0.0.62, disassembled and confirmed in 
 - At this point the layer images are still as in the file: the row header gives the distance to the first pixel, not an address.
 - For the warrior of the test savegame, all five layers of 66 different images when standing and walking could be assigned to the files by their pixels.
 
-The 61 fonts (`fonts\*.fnt`) are 8-bit bitmaps; according to the format documentation, the
-glyph dimensions are not fully resolved.
+### Fonts (verified)
+
+All 61 files `fonts\*.fnt` were read on 2026-12-25 (English GOG version): 6,879 letters, together less than one megapixel.
+The highest letter has 36 pixels, most have 9 to 18.
+
+- The file starts with `ML_FONT_01`. At `0x16` there are 256 offsets of 4 bytes, one per character, counted from `0x16`; 0 means the
+  character is missing.
+- A letter starts with the bytes `32 54 76 98 CC DD EE FF`. Offset x is at `+0x08`, offset y at `+0x0c` (subtracted, so it counts upwards), the
+  advance to the next letter at `+0x10`. The image starts at `+0x16`, in the format of the sprites in the banks (span table, then RGB565).
+- The outline is part of the image. There is one file per color and size.
+- The game can also build letters itself: `0x493f80` gets them from Windows with `GetGlyphOutlineA` (format 6, `GGO_GRAY8_BITMAP`) if a
+  font object has a Windows font and the letter is missing. Which texts of the running game use this is open.
+
+### Interface images
+
+Recorded on 2026-12-25 in the running game (1232×768), one frame per screen, all calls of `+0x28`. "In a pack" means that the image is
+in the banks and an HD version already exists.
+
+| Screen | In a pack | Not in a pack |
+|---|---:|---|
+| Bar at the bottom | 17 | 3 of 48×48 (`0x45b50f`), 1 of 100×6 (`0x463ed4`) |
+| Inventory and character | 19 | 26: lines of text (`0x55ea3c`), window frame 332×310 (`0x51aa80`) |
+| Quests | 13 | 2 lines of text |
+| Map | 2 | 1024×100 (`0x51aa80`), 104×100 (`0x44beec`, `0x44bf15`), one unreadable (`0x44becb`) |
+| Save dialogue | 1 | window frame 580×374, lines of text |
+| Main menu | 2 | entries as lines of text, 23 single letters (`0x49456d`) |
+
+The images found come from banks 8 and 12. The addresses are return addresses of the calls:
+
+- `0x49456d` (function `0x4944e0`) draws a single letter from the table of the font at `+0x14`.
+- `0x55ea3c` (function `0x55e9d0`, 13 callers) draws a finished image that holds a whole line of text, aligned left, centred or right.
+- `0x51aa80` (function `0x51aa40`) belongs to windows with a pixel buffer of their own. The game lets the content draw into this buffer and
+  then passes the buffer as one image. The buffer (`+0x4c`), its image (`+0x50`, made by `0x5588d0`) and the target (`+0x54`) are created
+  just before that function. The parts of the frame therefore never reach the renderer.
+- `0x45b50f` (function from `0x45b470`) draws a button in one of several states. Where its image is composed is open; `0x559340` is likely.
 
 ## Light
 

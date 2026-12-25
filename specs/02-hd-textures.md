@@ -149,6 +149,16 @@ no new run.
   [Figures](#figures).
 - The last 45 sheets from bank 1 and two roof sheets were computed on a second computer on 2026-12-24.
 
+### Interface and fonts
+
+Probe on 2026-12-25, nothing of it is in the renderer yet. What the interface consists of is described in
+[original-engine.md](../docs/original-engine.md#interface-images).
+
+- **Images:** the bar at the bottom and the title picture were assembled from the existing packs (banks 8 and 12). They are clean and need no new run.
+- **Small letters:** the upscaling models make them lumpy. Enlarging without a model gives even, readable letters: the core of the
+  letter and its outline are enlarged separately as smooth masks and then colored. Tried on six fonts.
+- **Large gold letters** (menu, headings) lose their shading that way. They need the normal color enlargement with a smooth mask.
+
 ### Figures
 
 The layers from `static\heroes` are 1,015,280 small images, with margins around 5,000 megapixels on 5,646 sheets. Each layer is upscaled
