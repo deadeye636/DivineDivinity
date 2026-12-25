@@ -142,7 +142,12 @@ uint32_t __cdecl dispatch(int s, const uint32_t *arguments) {
             for (Instance i : {kWhite, kWorld}) forward(i, s, arguments);
         return result;
     }
-    if (!g_split) return forward(kMain, s, arguments);
+    if (s * 4 == 0x28 && !g_inWorld) noteInterface(arguments);
+    if (!g_split) {     // menus and loading pictures
+        const uint32_t result = forward(kMain, s, arguments);
+        if (s * 4 == 0x3c) recordInterface({at<int>(kScreenWidth), at<int>(kScreenHeight)});
+        return result;
+    }
 
     switch (s * 4) {
     case 0x18:   // start of the picture with the camera position
@@ -157,6 +162,8 @@ uint32_t __cdecl dispatch(int s, const uint32_t *arguments) {
             uint32_t target = videoMemory(i);
             spritesOnly(i, kDrawSprites, &target);
         }
+        const SurfaceView picture = surfaceOf(kMain);
+        recordInterface({picture.width, picture.height});
         // Effects called back from here read the camera and draw glowing shapes.
         const uint32_t target = videoMemory(kWorld);
         const bool outside = !g_inWorld;
@@ -577,6 +584,7 @@ void *wrapContainer(void *container) {
 
 void beginLayers(int argument) {
     if (!g_supported) return;
+    dropInterface();
     for (Instance i : {kWhite, kWorld})
         if (!g_copies[i].module) continue;
         else if (const auto f = reinterpret_cast<StartFrameFn>(GetProcAddress(g_copies[i].module, "DllSlashedStartFrame")))

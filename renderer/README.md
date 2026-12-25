@@ -128,7 +128,18 @@ Two pitfalls in the output, both fixed on 2026-12-24:
 - With only one frame of lead, processor and card work one after the other. At zoom 0.5 they missed every second refresh (30 instead of 60 frames/s).
   With two it runs smoothly; the delay rises by at most one frame.
 
-Still without HD: the interface.
+### Interface
+
+The bar at the bottom, icons, window parts and the pictures of the menus are drawn in HD too, from the same packs:
+
+1. `layers.cpp` notes every image the game submits for the interface. They are sorted by depth like in the original.
+2. The GPU draws them once at original size and once at monitor resolution with the HD images.
+3. A pixel comes from the HD version only where the first drawing matches the picture of the original. Everything else keeps the original
+   pixel, so nothing disappears if the renderer does not know it.
+
+Texts, tinted buttons and parts of some windows are in no pack and keep the resolution of the original. The game builds the images of its texts
+anew all the time, so images without an HD version are released 120 frames after their last use. In a test with open windows on 2026-12-25 this
+kept 81 MB in memory. Frame rate at 1920×1200: 60 with and without open windows, limited by VSync. 3840×2400 has not been measured yet.
 
 ## Effects
 

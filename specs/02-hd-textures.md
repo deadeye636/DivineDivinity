@@ -1,6 +1,6 @@
 # Spec 02: HD textures
 
-Status: implemented, interface and fonts open. Formats are described in [original-engine.md](../docs/original-engine.md#graphics-data).
+Status: implemented, fonts and parts of the interface open. Formats are described in [original-engine.md](../docs/original-engine.md#graphics-data).
 
 ## Goal
 
@@ -151,7 +151,7 @@ no new run.
 
 ### Interface and fonts
 
-Probe on 2026-12-25, nothing of it is in the renderer yet. What the interface consists of is described in
+Probe on 2026-12-25. The images are in the [renderer](../renderer/README.md#interface) since then, the letters are not. What the interface consists of is described in
 [original-engine.md](../docs/original-engine.md#interface-images).
 
 - **Images:** the bar at the bottom and the title picture were assembled from the existing packs (banks 8 and 12). They are clean and need no new run.

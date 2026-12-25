@@ -509,6 +509,8 @@ in the banks and an HD version already exists.
 
 The images found come from banks 8 and 12. The addresses are return addresses of the calls:
 
+- In `slash4.dll`, `+0x28` (`0x228e0`) does not fill the sprite list at container `+0x18`; its count stays 0 in the menu. It passes the image on
+  to the object at `+0x20`. Arguments: image, x, y, depth, flags, three more values. Sorting by descending depth gives the picture of the original.
 - `0x49456d` (function `0x4944e0`) draws a single letter from the table of the font at `+0x14`.
 - `0x55ea3c` (function `0x55e9d0`, 13 callers) draws a finished image that holds a whole line of text, aligned left, centred or right.
 - `0x51aa80` (function `0x51aa40`) belongs to windows with a pixel buffer of their own. The game lets the content draw into this buffer and

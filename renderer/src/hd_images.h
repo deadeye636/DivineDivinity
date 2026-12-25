@@ -46,7 +46,8 @@ void *__fastcall stackLayers(void *self, void *, const uint32_t *layers, const i
 // Takes the place of the function at 0x4903a0, which applies effects to an image, such as the red tint under the mouse, and
 // returns a changed copy or null. Calls it and notes which image the copy was made from.
 uint32_t __fastcall applyEffects(void *self, void *, uint32_t image, uint32_t a, uint32_t b, uint32_t c, uint32_t d);
-// Once per picture: drops what was not used for longest when the limit is exceeded, and while HD is off everything after a while.
+// Once per picture: drops what was not used for longest when the limit is exceeded, images without HD soon after their last use, and
+// while HD is off everything after a while.
 void trimImages(bool enabled);
 // Drops everything, for a new device.
 void forgetImages();

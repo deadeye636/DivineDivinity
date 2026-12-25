@@ -19,6 +19,7 @@ namespace {
 constexpr int kTile = 64;
 constexpr int kLargest = 4096;
 constexpr int kIdle = 1200;     // pictures
+constexpr int kPlainIdle = 120;  // the same for images without an HD version
 constexpr uint64_t kReserve = 500ull << 20, kSmallLimit = 512ull << 20;
 
 // --- packs -------------------------------------------------------------------------------------------------------
@@ -641,6 +642,12 @@ void trimImages(bool enabled) {
     if (!enabled) { // half a minute, so that switching back and forth to compare stays quick
         for (auto i = g_images.begin(); i != g_images.end();)
             i = g_picture - i->second.image->lastUsed > kIdle ? g_images.erase(i) : std::next(i);
+    }
+    // The game builds the texts of the interface anew all the time. They must not push out what has an HD version.
+    for (auto i = g_images.begin(); i != g_images.end();) {
+        const HdImage &image = *i->second.image;
+        const bool plain = !image.ready.load(std::memory_order_acquire) && !image.layersReady.load(std::memory_order_acquire);
+        i = plain && g_picture - image.lastUsed > kPlainIdle ? g_images.erase(i) : std::next(i);
     }
     MEMORYSTATUSEX memory{sizeof memory};
     GlobalMemoryStatusEx(&memory);

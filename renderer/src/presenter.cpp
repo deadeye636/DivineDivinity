@@ -33,12 +33,13 @@ struct Texture {
     SIZE size{};
     bool raw = false;   // RGB565 as the game draws it, converted by the GPU
 };
-Texture g_picture, g_world, g_panel, g_brightness;
+Texture g_picture, g_rawPicture, g_world, g_panel, g_brightness;
 WorldLayer g_layer;
 int g_frames = 0, g_captures = 0, g_skipped = 0;
 HRESULT g_lastPresent = S_OK;
 bool g_captureRequested = false;
 uint32_t g_colors[65536];       // RGB565 to output colour, including the brightness
+uint32_t g_plainColors[65536];  // without it
 WORD g_ramp[3][256];
 bool g_colorsValid = false, g_rampSet = false;
 bool g_brightnessUploaded = false;
@@ -48,7 +49,7 @@ struct Constants {
     float origin[2], extent[2]; // visible part of the picture, in its pixels
     float size[2], scale, hasWorld;
     float worldSize[2], worldOrigin[2]; // origin: place of the centre of the picture in the world picture
-    float zoom, hasHd, unused, rawWorld; // raw: the brightness is not in the world picture yet
+    float zoom, hasHd, hdInterface, rawWorld; // raw: the brightness is not in the world picture yet
 };
 
 // Each picture pixel keeps a flat centre and blends only over the width of one output pixel at its border. That looks
@@ -56,12 +57,13 @@ struct Constants {
 const char kShader[] = R"(
 cbuffer Constants : register(b0) {
     float2 origin, extent, size; float scale, hasWorld;
-    float2 worldSize, worldOrigin; float zoom, hasHd, unused, rawWorld;
+    float2 worldSize, worldOrigin; float zoom, hasHd, hdInterface, rawWorld;
 };
 Texture2D picture : register(t0);
 Texture2D world : register(t1);
 Texture2D hdPicture : register(t2);
 Texture2D brightness : register(t3);
+Texture2D interfaceHd : register(t4);
 SamplerState smooth : register(s0);
 struct Varying { float4 position : SV_Position; float2 pixel : TEXCOORD; };
 Varying vertexMain(uint id : SV_VertexID) {
@@ -84,6 +86,12 @@ float3 brightened(float3 c) {
 }
 float4 pixelMain(Varying v) : SV_Target {
     float4 top = sharp(picture, v.pixel, size, scale);
+    if (hdInterface != 0 && all(v.pixel >= 0) && all(v.pixel < size)) {
+        float4 hd = interfaceHd.Load(int3(v.position.xy, 0));
+        hd.rgb = brightened(hd.rgb);
+        // Without a world below, soft outlines show the original.
+        top = hasWorld == 0 ? float4(hd.rgb + top.rgb * (1 - hd.a), 1) : hd;
+    }
     if (hasWorld == 0) return float4(top.rgb, 1);
     float2 place = (v.pixel - size / 2) / zoom + worldOrigin;
     float3 below = 0;
@@ -150,6 +158,7 @@ void buildColors() {
     for (uint32_t c = 0; c < 65536; ++c) {
         const uint32_t r = c >> 11, g = (c >> 5) & 63, b = c & 31;
         uint32_t rgb[3] = {r << 3 | r >> 2, g << 2 | g >> 4, b << 3 | b >> 2};
+        g_plainColors[c] = 0xff000000u | rgb[0] << 16 | rgb[1] << 8 | rgb[2];
         if (g_rampSet)
             for (int i = 0; i < 3; ++i) rgb[i] = g_ramp[i][rgb[i]] >> 8;
         g_colors[c] = 0xff000000u | rgb[0] << 16 | rgb[1] << 8 | rgb[2];
@@ -158,8 +167,9 @@ void buildColors() {
 }
 
 // With white, the same picture drawn on white, the colours get the opacity as alpha.
-void upload(Texture &t, const void *pixels, int pitch, const WORD *white) {
+void upload(Texture &t, const void *pixels, int pitch, const WORD *white, bool brightened = true) {
     if (!g_colorsValid) buildColors();
+    const uint32_t *colors = brightened ? g_colors : g_plainColors;
     D3D11_MAPPED_SUBRESOURCE m;
     if (FAILED(g_context->Map(t.texture.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &m))) return;
     const int width = t.size.cx, height = t.size.cy;
@@ -172,7 +182,7 @@ void upload(Texture &t, const void *pixels, int pitch, const WORD *white) {
         auto *out = reinterpret_cast<uint32_t *>(static_cast<uint8_t *>(m.pData) + y * m.RowPitch);
         // Never read from `out`: with a graphics card of its own that memory is not cached, and reading it back took 100 ms.
         if (!white) {
-            for (int x = 0; x < width; ++x) out[x] = g_colors[in[x]];
+            for (int x = 0; x < width; ++x) out[x] = colors[in[x]];
             continue;
         }
         const WORD *onWhite = white + size_t(y) * width;
@@ -180,7 +190,7 @@ void upload(Texture &t, const void *pixels, int pitch, const WORD *white) {
             // Green has the finest steps. Fully open is 63 on white and 0 on black.
             const int open = ((onWhite[x] >> 5) & 63) - ((in[x] >> 5) & 63);
             const uint32_t alpha = 255 - std::clamp(open, 0, 63) * 255 / 63;
-            out[x] = (g_colors[in[x]] & 0x00ffffff) | alpha << 24;
+            out[x] = (colors[in[x]] & 0x00ffffff) | alpha << 24;
         }
     }
     g_context->Unmap(t.texture.Get(), 0);
@@ -333,6 +343,7 @@ void stopPresenter() {
     stopHdWorld();
     g_brightness = {};
     g_picture = {};
+    g_rawPicture = {};
     g_world = {};
     g_panel = {};
     g_constants.Reset();
@@ -358,7 +369,7 @@ void presentPicture(const void *pixels, int width, int height, int pitch) {
         return;
     }
     // HD compares the picture with the images of the game, so it needs the colours as they were drawn.
-    const bool wantHd = g_layer.pixels && hdEnabled() && updateBrightness();
+    const bool canCompare = hdEnabled() && updateBrightness(), wantHd = g_layer.pixels && canCompare;
     const bool zoomed = g_layer.pixels && ensureTexture(g_world, "world", g_layer.width, g_layer.height, wantHd || !g_brightnessChanged);
     upload(g_picture, pixels, pitch, zoomed ? g_layer.white : nullptr);
     if (zoomed) upload(g_world, g_layer.pixels, g_layer.width * 2, nullptr);
@@ -376,11 +387,19 @@ void presentPicture(const void *pixels, int width, int height, int pitch) {
         hdPicture = drawHdWorld(g_context.Get(), g_world.view.Get(), {g_layer.width, g_layer.height}, {LONG(d.Width), LONG(d.Height)},
                                 placement);
     }
+    ID3D11ShaderResourceView *hdInterface = nullptr;
+    const bool rawReady = !g_brightnessChanged || (canCompare && ensureTexture(g_rawPicture, "picture without brightness", width, height));
+    if (canCompare && rawReady && (!g_layer.pixels || zoomed)) {
+        if (g_brightnessChanged) upload(g_rawPicture, pixels, pitch, zoomed ? g_layer.white : nullptr, false);
+        const Texture &raw = g_brightnessChanged ? g_rawPicture : g_picture;
+        hdInterface = drawHdInterface(g_context.Get(), raw.view.Get(), {width, height}, {LONG(d.Width), LONG(d.Height)},
+                                      {float(m.scale), float(-m.left * m.scale), float(-m.top * m.scale)});
+    }
     const Constants c{{float(m.left), float(m.top)}, {float(out.cx / m.scale), float(out.cy / m.scale)},
                       {float(width), float(height)}, float(m.scale), zoomed ? 1.0f : 0.0f,
                       {float(g_layer.width), float(g_layer.height)},
                       {width / 2.0f - g_layer.left, height / 2.0f - g_layer.top}, float(g_layer.zoom),
-                      hdPicture ? 1.0f : 0.0f, 0,
+                      hdPicture ? 1.0f : 0.0f, hdInterface ? 1.0f : 0.0f,
                       wantHd && !(hdPicture && g_settings.hdView) ? 1.0f : 0.0f};
     g_context->UpdateSubresource(g_constants.Get(), 0, nullptr, &c, 0, 0);
     const D3D11_VIEWPORT viewport{0, 0, float(d.Width), float(d.Height), 0, 1};
@@ -392,8 +411,8 @@ void presentPicture(const void *pixels, int width, int height, int pitch) {
     g_context->PSSetShader(g_pixelShader.Get(), nullptr, 0);
     g_context->PSSetConstantBuffers(0, 1, g_constants.GetAddressOf());
     ID3D11ShaderResourceView *views[] = {g_picture.view.Get(), zoomed ? g_world.view.Get() : nullptr, hdPicture,
-                                         wantHd ? g_brightness.view.Get() : nullptr};
-    g_context->PSSetShaderResources(0, 4, views);
+                                         canCompare ? g_brightness.view.Get() : nullptr, hdInterface};
+    g_context->PSSetShaderResources(0, 5, views);
     g_context->PSSetSamplers(0, 1, g_sampler.GetAddressOf());
     g_context->Draw(3, 0);
     drawPanel(out);

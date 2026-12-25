@@ -24,6 +24,12 @@ void setGlowStrength(double strength);
 // `camera` is the place of its first pixel in the world.
 void recordScene(const uint8_t *container, POINT camera);
 void dropScene();
+// The same for the interface and the menus. First every image, with the arguments of the container method +0x28 (image, x, y,
+// depth, flags), then recordInterface when they are drawn.
+// `picture` is the size of the picture they are drawn into.
+void noteInterface(const uint32_t *arguments);
+void recordInterface(SIZE picture);
+void dropInterface();
 // Once per picture, also while HD is off: gives memory back.
 void tidyHdWorld();
 
@@ -33,3 +39,7 @@ struct WorldPlacement { float scale, left, top; };
 // the finished world in the size of the output, or null if there is nothing to draw.
 ID3D11ShaderResourceView *drawHdWorld(ID3D11DeviceContext *context, ID3D11ShaderResourceView *original, SIZE world, SIZE output,
                                       const WorldPlacement &placement);
+// The interface with its HD images, in the size of the output, colours multiplied by their opacity. `original` is the interface of
+// the original renderer in the same form. Null if there is nothing to improve.
+ID3D11ShaderResourceView *drawHdInterface(ID3D11DeviceContext *context, ID3D11ShaderResourceView *original, SIZE size, SIZE output,
+                                          const WorldPlacement &placement);

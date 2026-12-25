@@ -22,6 +22,10 @@ struct Item { std::shared_ptr<HdImage> image; int x, y; bool mirrored, flipped; 
 struct Scene { std::vector<Item> floor, sprites; POINT camera; };
 Scene g_scene;
 bool g_recorded = false;
+std::vector<Item> g_interfaceItems;
+SIZE g_interfaceSize{};         // of the picture they belong to
+struct Noted { uint32_t address; int x, y, depth; uint32_t flags; };
+std::vector<Noted> g_noted;     // since the start of the picture
 
 // --- reading what the original has drawn -------------------------------------------------------------------------------
 
@@ -288,6 +292,40 @@ Light lightPixel(float4 position : SV_Position) {
     return o;
 }
 
+// --- interface: no light, but colours multiplied by their opacity, because the world shows through.
+
+float4 interfaceSharp(Varying v) : SV_Target {
+    float2 pixel = v.at * v.size;
+    float2 base = floor(pixel - 0.5) + 0.5;
+    float2 blend = saturate((pixel - base - 0.5) * max(factor, 1) + 0.5);
+    return image.SampleLevel(smooth, (base + blend) / v.size, 0) * v.opacity;
+}
+float4 interfaceHd(Varying v) : SV_Target {
+    float4 colour = image.Sample(smooth, v.at);
+    return float4(lerp(image.SampleLevel(smooth, v.at, 2).rgb, colour.rgb, detail) * colour.a, colour.a) * v.opacity;
+}
+float4 interfaceFigure(Varying v) : SV_Target {
+    float4 colour = image.Sample(smooth, v.at), soft = image.SampleLevel(smooth, v.at, 2);
+    colour.rgb = lerp(soft.rgb * (colour.a / max(soft.a, 1.0 / 255)), colour.rgb, detail);
+    return min(colour, colour.a) * v.opacity;
+}
+// HD only where the original (t0) shows exactly what its images give (t1). Bars, tints and everything unknown stay as they are.
+// t3: the images in HD, in the size of the output
+float4 interfacePixel(float4 position : SV_Position) : SV_Target {
+    float2 at = (position.xy - outputOffset) / factor - 0.5;
+    int2 base = floor(at);
+    float2 part = saturate((at - base - 0.5) * max(factor, 1) + 0.5);
+    float4 hd = layers[0].Load(int3(position.xy, 0)), sum = 0;
+    for (int y = 0; y < 2; ++y)
+        for (int x = 0; x < 2; ++x) {
+            int3 from = int3(clamp(base + int2(x, y), 0, int2(worldSize) - 1), 0);
+            float4 shown = image.Load(from);
+            bool same = all(abs(shown - drawn.Load(from)) < 2.5 / 255);
+            sum += (same ? hd : shown) * (x ? part.x : 1 - part.x) * (y ? part.y : 1 - part.y);
+        }
+    return sum;
+}
+
 // --- glow: fire and magic light up what is around them. Everything happens in world pixels, so the zoom does not change it.
 
 // The game knows its lamps, so everything bright on them glows. Its other objects and the floor glow only where something was
@@ -381,7 +419,7 @@ struct Graphics {
     ComPtr<ID3D11Device> device;
     ComPtr<ID3D11VertexShader> itemVertex, wholeVertex;
     ComPtr<ID3D11PixelShader> originalPixel, sharpPixel, hdPixel, figurePixel, stackPixel, floorDetail, floorPixel, groundPixel, lightPixel, glowSource, glowCalm,
-        glowStep, glowPixel;
+        glowStep, glowPixel, interfaceSharp, interfaceHd, interfaceFigure, interfacePixel;
     ComPtr<ID3D11InputLayout> layout;
     ComPtr<ID3D11Buffer> constants, figureConstants, instances;
     UINT capacity = 0;
@@ -389,6 +427,7 @@ struct Graphics {
     ComPtr<ID3D11BlendState> over, add, shine;
     ComPtr<ID3D11RasterizerState> bothSides;
     Target plain, plainIds, floor, ground, picture, light, added;
+    Target interfacePlain, interfaceImages, interfacePicture;
     Target glow[kGlowSteps];    // each half as large as the one before, the first half as large as the world
     Target calm[2];             // light around fire of this picture and the last one, in turn
 } g;
@@ -529,6 +568,75 @@ void stackFigure(ID3D11DeviceContext *context, HdImage &image) {
     finishFigure(image, SUCCEEDED(hr) ? view.Get() : nullptr);
 }
 
+// The items of a picture as rectangles for the graphics card.
+bool uploadInstances(ID3D11DeviceContext *context, const std::vector<Instance> &instances) {
+    if (instances.size() > g.capacity) {
+        g.capacity = static_cast<UINT>(instances.size() * 2);
+        const D3D11_BUFFER_DESC b{UINT(g.capacity * sizeof(Instance)), D3D11_USAGE_DYNAMIC, D3D11_BIND_VERTEX_BUFFER,
+                                  D3D11_CPU_ACCESS_WRITE};
+        g.instances.Reset();
+        if (FAILED(g.device->CreateBuffer(&b, nullptr, &g.instances))) {
+            g.capacity = 0;
+            return false;
+        }
+    }
+    D3D11_MAPPED_SUBRESOURCE m;
+    if (FAILED(context->Map(g.instances.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &m))) return false;
+    memcpy(m.pData, instances.data(), instances.size() * sizeof(Instance));
+    context->Unmap(g.instances.Get(), 0);
+    return true;
+}
+
+// Drawing steps that world and interface share.
+struct Painter {
+    ID3D11DeviceContext *context;
+    SIZE source;    // size of the original picture
+
+    void start() const {
+        context->VSSetConstantBuffers(0, 1, g.constants.GetAddressOf());
+        context->PSSetConstantBuffers(0, 1, g.constants.GetAddressOf());
+        ID3D11SamplerState *samplers[] = {g.nearest.Get(), g.smooth.Get()};
+        context->PSSetSamplers(0, 2, samplers);
+        context->RSSetState(g.bothSides.Get());
+    }
+    void begin(const Target &first, const Target *second, float scale, float left, float top) const {
+        ID3D11ShaderResourceView *const none[11]{};
+        context->PSSetShaderResources(0, 11, none);  // may be the targets
+        ID3D11RenderTargetView *targets[] = {first.target.Get(), second ? second->target.Get() : nullptr};
+        context->OMSetRenderTargets(2, targets, nullptr);
+        const float w = float(first.size.cx), h = float(first.size.cy);
+        const D3D11_VIEWPORT viewport{0, 0, w, h, 0, 1};
+        context->RSSetViewports(1, &viewport);
+        const Constants c{{2 * scale / w, -2 * scale / h}, {2 * left / w - 1, 1 - 2 * top / h},
+                          {float(source.cx), float(source.cy)}, scale, float(hdDetail()), {left, top}, float(g_settings.hdView), float(glowStrength())};
+        context->UpdateSubresource(g.constants.Get(), 0, nullptr, &c, 0, 0);
+    }
+    void items() const {
+        const UINT stride = sizeof(Instance), offset = 0;
+        context->IASetInputLayout(g.layout.Get());
+        context->IASetVertexBuffers(0, 1, g.instances.GetAddressOf(), &stride, &offset);
+        context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP);
+        context->VSSetShader(g.itemVertex.Get(), nullptr, 0);
+    }
+    void whole(ID3D11PixelShader *shader, ID3D11BlendState *blend = nullptr) const {
+        context->IASetInputLayout(nullptr);
+        context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+        context->VSSetShader(g.wholeVertex.Get(), nullptr, 0);
+        context->PSSetShader(shader, nullptr, 0);
+        context->OMSetBlendState(blend, nullptr, 0xffffffff);
+        context->Draw(3, 0);
+    }
+    // Back to what the presenter expects.
+    void finish() const {
+        ID3D11ShaderResourceView *const none[11]{};
+        context->OMSetRenderTargets(0, nullptr, nullptr);
+        context->PSSetShaderResources(0, 11, none);
+        context->OMSetBlendState(nullptr, nullptr, 0xffffffff);
+        context->IASetInputLayout(nullptr);
+        context->RSSetState(nullptr);
+    }
+};
+
 } // namespace
 
 bool hdAvailable() { return g_started && packsAvailable(); }
@@ -536,7 +644,10 @@ bool hdEnabled() { return g_settings.hd && hdAvailable(); }
 
 void setHdEnabled(bool enabled) {
     if (enabled == g_settings.hd) return;
-    if (!enabled) dropScene();
+    if (!enabled) {
+        dropScene();
+        dropInterface();
+    }
     g_settings.hd = enabled;
     saveSetting("hd", enabled);
 }
@@ -587,7 +698,9 @@ bool startHdWorld(ID3D11Device *device) {
         !pixelShader("hdPixel", &g.hdPixel) || !pixelShader("floorDetail", &g.floorDetail) ||
         !pixelShader("figurePixel", &g.figurePixel) || !pixelShader("stackPixel", &g.stackPixel) ||
         !pixelShader("floorPixel", &g.floorPixel) || !pixelShader("groundPixel", &g.groundPixel) || !pixelShader("lightPixel", &g.lightPixel) ||
-        !pixelShader("glowSource", &g.glowSource) || !pixelShader("glowCalm", &g.glowCalm) || !pixelShader("glowStep", &g.glowStep) || !pixelShader("glowPixel", &g.glowPixel))
+        !pixelShader("glowSource", &g.glowSource) || !pixelShader("glowCalm", &g.glowCalm) || !pixelShader("glowStep", &g.glowStep) || !pixelShader("glowPixel", &g.glowPixel) ||
+        !pixelShader("interfaceSharp", &g.interfaceSharp) || !pixelShader("interfaceHd", &g.interfaceHd) ||
+        !pixelShader("interfaceFigure", &g.interfaceFigure) || !pixelShader("interfacePixel", &g.interfacePixel))
         return false;
     const D3D11_BUFFER_DESC b{sizeof(Constants), D3D11_USAGE_DEFAULT, D3D11_BIND_CONSTANT_BUFFER};
     device->CreateBuffer(&b, nullptr, &g.constants);
@@ -627,6 +740,7 @@ bool startHdWorld(ID3D11Device *device) {
 void stopHdWorld() {
     g_started = false;
     dropScene();
+    dropInterface();
     forgetImages();
     g = {};
 }
@@ -637,10 +751,16 @@ void dropScene() {
     g_recorded = false;
 }
 
+void dropInterface() {
+    g_interfaceItems.clear();
+    g_noted.clear();
+}
+
 void tidyHdWorld() {
     static int off = 0;
     trimImages(hdEnabled());
     off = hdEnabled() ? 0 : off + 1;
+    if (off == 1200) g.interfacePlain = g.interfaceImages = g.interfacePicture = {};
     if (off == 1200) g.plain = g.plainIds = g.floor = g.ground = g.picture = g.light = g.added = {};
     if (off == 1200) {
         std::fill(std::begin(g.glow), std::end(g.glow), Target{});
@@ -676,6 +796,87 @@ void recordScene(const uint8_t *container, POINT camera) {
     } catch (const std::bad_alloc &) { // this picture shows the original
         dropScene();
     }
+}
+
+void noteInterface(const uint32_t *arguments) {
+    if (!hdEnabled()) return;
+    try {
+        g_noted.push_back({arguments[0], int(arguments[1]), int(arguments[2]), int(arguments[3]), arguments[4]});
+    } catch (const std::bad_alloc &) { // this one stays as the original drew it
+    }
+}
+
+void recordInterface(SIZE picture) {
+    if (!hdEnabled()) return;
+    g_interfaceSize = picture;
+    g_interfaceItems.clear();
+    // The original sorts by depth as well, the smallest one is on top.
+    std::stable_sort(g_noted.begin(), g_noted.end(), [](const Noted &a, const Noted &b) { return a.depth > b.depth; });
+    try {
+        for (const Noted &n : g_noted)
+            if (auto image = spriteImage(g.device.Get(), n.address))
+                g_interfaceItems.push_back({image, n.x, n.y, (n.flags & kMirrored) != 0, (n.flags & kFlipped) != 0, 1});
+    } catch (const std::bad_alloc &) {
+        dropInterface();
+    }
+}
+
+ID3D11ShaderResourceView *drawHdInterface(ID3D11DeviceContext *context, ID3D11ShaderResourceView *original, SIZE size, SIZE output,
+                                          const WorldPlacement &placement) {
+    static bool failed = false;     // no memory for it: the interface stays as it is, and the log short
+    if (g_interfaceItems.empty() || !hdEnabled() || failed || size.cx != g_interfaceSize.cx || size.cy != g_interfaceSize.cy) return nullptr;
+    for (const Item &i : g_interfaceItems)
+        if (i.image->layersReady.load(std::memory_order_acquire)) stackFigure(context, *i.image);
+
+    static std::vector<Instance> instances;     // all originals, then all in HD where available
+    static std::vector<ID3D11ShaderResourceView *> views;
+    static std::vector<ID3D11PixelShader *> shaders;
+    instances.clear();
+    views.clear();
+    shaders.clear();
+    for (const Item &i : g_interfaceItems) {
+        instances.push_back(originalInstance(i, 0));
+        views.push_back(i.image->original.Get());
+        shaders.push_back(g.originalPixel.Get());
+    }
+    bool any = false;
+    for (const Item &i : g_interfaceItems) {
+        const bool ready = i.image->ready.load(std::memory_order_acquire);
+        any |= ready;
+        instances.push_back(ready ? hdInstance(i, 0) : originalInstance(i, 0));
+        views.push_back(ready ? i.image->hd.Get() : i.image->original.Get());
+        shaders.push_back(!ready ? g.interfaceSharp.Get() : i.image->figure ? g.interfaceFigure.Get() : g.interfaceHd.Get());
+    }
+    if (!any) return nullptr;
+    failed = !ensureTarget(g.interfacePlain, size, DXGI_FORMAT_R8G8B8A8_UNORM) ||
+             !ensureTarget(g.interfaceImages, output, DXGI_FORMAT_R8G8B8A8_UNORM) ||
+             !ensureTarget(g.interfacePicture, output, DXGI_FORMAT_R8G8B8A8_UNORM);
+    if (failed || !uploadInstances(context, instances)) return nullptr;
+
+    const Painter paint{context, size};
+    paint.start();
+    const float black[4]{};
+    auto draw = [&](size_t first, size_t last) {
+        paint.items();
+        context->OMSetBlendState(g.over.Get(), nullptr, 0xffffffff);
+        for (size_t i = first; i < last; ++i) {
+            context->PSSetShader(shaders[i], nullptr, 0);
+            context->PSSetShaderResources(0, 1, &views[i]);
+            context->DrawInstanced(4, 1, 0, static_cast<UINT>(i));
+        }
+    };
+    paint.begin(g.interfacePlain, nullptr, 1, 0, 0);
+    context->ClearRenderTargetView(g.interfacePlain.target.Get(), black);
+    draw(0, g_interfaceItems.size());
+    paint.begin(g.interfaceImages, nullptr, placement.scale, placement.left, placement.top);
+    context->ClearRenderTargetView(g.interfaceImages.target.Get(), black);
+    draw(g_interfaceItems.size(), instances.size());
+    paint.begin(g.interfacePicture, nullptr, placement.scale, placement.left, placement.top);
+    ID3D11ShaderResourceView *sources[] = {original, g.interfacePlain.view.Get(), nullptr, g.interfaceImages.view.Get()};
+    context->PSSetShaderResources(0, 4, sources);
+    paint.whole(g.interfacePixel.Get());
+    paint.finish();
+    return g.interfacePicture.view.Get();
 }
 
 ID3D11ShaderResourceView *drawHdWorld(ID3D11DeviceContext *context, ID3D11ShaderResourceView *original, SIZE world, SIZE output,
@@ -721,57 +922,17 @@ ID3D11ShaderResourceView *drawHdWorld(ID3D11DeviceContext *context, ID3D11Shader
         hd.push_back(!ready ? g.sharpPixel.Get() : i.image->figure ? g.figurePixel.Get() : g.hdPixel.Get());
     }
     if (instances.empty()) return nullptr;
-    if (instances.size() > g.capacity) {
-        g.capacity = static_cast<UINT>(instances.size() * 2);
-        const D3D11_BUFFER_DESC b{UINT(g.capacity * sizeof(Instance)), D3D11_USAGE_DYNAMIC, D3D11_BIND_VERTEX_BUFFER,
-                                  D3D11_CPU_ACCESS_WRITE};
-        g.instances.Reset();
-        if (FAILED(g.device->CreateBuffer(&b, nullptr, &g.instances))) {
-            g.capacity = 0;
-            return nullptr;
-        }
-    }
-    D3D11_MAPPED_SUBRESOURCE m;
-    if (FAILED(context->Map(g.instances.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &m))) return nullptr;
-    memcpy(m.pData, instances.data(), instances.size() * sizeof(Instance));
-    context->Unmap(g.instances.Get(), 0);
+    if (!uploadInstances(context, instances)) return nullptr;
 
-    ID3D11ShaderResourceView *const none[11]{};
-    auto begin = [&](const Target &first, const Target *second, float scale, float left, float top) {
-        context->PSSetShaderResources(0, 11, none);  // may be the targets
-        ID3D11RenderTargetView *targets[] = {first.target.Get(), second ? second->target.Get() : nullptr};
-        context->OMSetRenderTargets(2, targets, nullptr);
-        const float w = float(first.size.cx), h = float(first.size.cy);
-        const D3D11_VIEWPORT viewport{0, 0, w, h, 0, 1};
-        context->RSSetViewports(1, &viewport);
-        const Constants c{{2 * scale / w, -2 * scale / h}, {2 * left / w - 1, 1 - 2 * top / h},
-                          {float(world.cx), float(world.cy)}, scale, float(hdDetail()), {left, top}, float(g_settings.hdView), float(glowStrength())};
-        context->UpdateSubresource(g.constants.Get(), 0, nullptr, &c, 0, 0);
-    };
-    auto items = [&] {
-        const UINT stride = sizeof(Instance), offset = 0;
-        context->IASetInputLayout(g.layout.Get());
-        context->IASetVertexBuffers(0, 1, g.instances.GetAddressOf(), &stride, &offset);
-        context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP);
-        context->VSSetShader(g.itemVertex.Get(), nullptr, 0);
-    };
-    auto whole = [&](ID3D11PixelShader *shader, ID3D11BlendState *blend = nullptr) {
-        context->IASetInputLayout(nullptr);
-        context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
-        context->VSSetShader(g.wholeVertex.Get(), nullptr, 0);
-        context->PSSetShader(shader, nullptr, 0);
-        context->OMSetBlendState(blend, nullptr, 0xffffffff);
-        context->Draw(3, 0);
-    };
+    const Painter paint{context, world};
+    auto begin = [&](const Target &first, const Target *second, float scale, float left, float top) { paint.begin(first, second, scale, left, top); };
+    auto items = [&] { paint.items(); };
+    auto whole = [&](ID3D11PixelShader *shader, ID3D11BlendState *blend = nullptr) { paint.whole(shader, blend); };
     auto draw = [&](size_t i) {
         context->PSSetShaderResources(0, 1, &views[i]);
         context->DrawInstanced(4, 1, 0, static_cast<UINT>(i));
     };
-    context->VSSetConstantBuffers(0, 1, g.constants.GetAddressOf());
-    context->PSSetConstantBuffers(0, 1, g.constants.GetAddressOf());
-    ID3D11SamplerState *samplers[] = {g.nearest.Get(), g.smooth.Get()};
-    context->PSSetSamplers(0, 2, samplers);
-    context->RSSetState(g.bothSides.Get());
+    paint.start();
 
     // 1. The pictures of the original at its size, without light.
     const float black[4]{};
@@ -858,11 +1019,6 @@ ID3D11ShaderResourceView *drawHdWorld(ID3D11DeviceContext *context, ID3D11Shader
         whole(g.glowPixel.Get(), g.shine.Get());
     }
 
-    // Back to what the presenter expects.
-    context->OMSetRenderTargets(0, nullptr, nullptr);
-    context->PSSetShaderResources(0, 11, none);
-    context->OMSetBlendState(nullptr, nullptr, 0xffffffff);
-    context->IASetInputLayout(nullptr);
-    context->RSSetState(nullptr);
+    paint.finish();
     return g.picture.view.Get();
 }

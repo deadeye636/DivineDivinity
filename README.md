@@ -18,13 +18,13 @@ The original is on the left, HD on the right, both at 200 % zoom and 1920×1200:
 |---|---|
 | Resolution | Full monitor resolution; the visible part of the world stays the same as in the original |
 | Zoom | 50 to 200 % with Ctrl and the mouse wheel, or in the window that opens with Ctrl+Z |
-| HD textures | Floor, objects, roofs, animations and player figures with their equipment. Can be switched in the game, with adjustable detail |
+| HD textures | Floor, objects, roofs, animations, player figures with their equipment, and the images of the interface. Can be switched in the game, with adjustable detail |
 | Effects | Torches, candles and spells light up their surroundings; the speed of flames is adjustable. Can be switched off |
 | Shortcuts | ESC closes the topmost window, the space bar empties an open container |
 | Cheats | Window with Ctrl+H: freeze values, attributes, level, gold, items, teleport. Off by default |
 | Languages | English (GOG), German with the texts and voices of the German CD version |
 
-Still missing are further effects such as soft shadows and weather, a sharper interface and an installer. Nobody has played the game through in full screen yet.
+Still missing are further effects such as soft shadows and weather, sharper texts and an installer. Nobody has played the game through in full screen yet.
 On a laptop with an RTX 3050 Ti (4 GB) it runs at 30 to 39 frames per second in 3840×2400, and at 53 to 60 in 1920×1200, depending on the place.
 
 ## Setup
