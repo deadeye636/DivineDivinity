@@ -217,6 +217,7 @@ bool loadOriginal() {
     if (g_original) return true;
     SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2); // before the monitor is measured
     loadSettings();
+    prepareOriginalSettings();
     g_original = LoadLibraryA(besideDll("slash_original.dll").c_str());
     if (!g_original) {
         logLine("slash_original.dll not found");
@@ -283,7 +284,8 @@ extern "C" void __cdecl DllSlashedShutdown() {
     // once. The other caller loads the renderer again and needs the memory back.
     g_ending = _ReturnAddress() == reinterpret_cast<void *>(kAfterLastShutdown);
     if (f) f();
-    if (!g_ending) stopPresenter();
+    if (g_ending) keepInterfaceSize();
+    else stopPresenter();
     logLine("shut down%s", g_ending ? ", the game ends" : "");
 }
 

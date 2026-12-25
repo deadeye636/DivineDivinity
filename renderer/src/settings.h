@@ -5,7 +5,7 @@
 
 struct Settings {
     bool german = false;        // language of the game, from its config.lcl
-    int viewHeight = 768;       // world pixels shown vertically; the width follows from the output
+    int viewHeight = 768;       // of the picture of the game, 768 as usual; more makes the interface smaller. The world keeps its size, see layers.cpp
     double zoom = 1.0;          // factor of the player on the view, 0.5 to 2
     bool hd = true;             // use the HD packs where they have a picture
     bool cheats = false;        // allow the cheat window
@@ -34,6 +34,16 @@ std::string besideDll(const char *name);
 void loadSettings();
 void saveSetting(const char *key, int value);   // of the player, in [display]
 void logLine(const char *format, ...);
+
+// Size of the interface in percent. The game takes a new one over with its next start, until then wantedInterfaceSize differs.
+constexpr int kUsualHeight = 768, kSmallestInterface = 60, kLargestInterface = 125;
+int interfaceSize();
+int wantedInterfaceSize();
+void setInterfaceSize(int percent);
+// Writes a changed size again, because the game may have overwritten it. Before the game ends.
+void keepInterfaceSize();
+// Brings the settings of the original renderer in line, before it reads them.
+void prepareOriginalSettings();
 
 // Size of the output: the configured window or the primary monitor.
 SIZE outputSize();

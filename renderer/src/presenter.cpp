@@ -121,10 +121,24 @@ SIZE clientSize() {
 // size, such as 640x480 for videos, is shown completely with black borders.
 struct Mapping { double scale, left, top; };
 
+bool g_fullPage = false;
+
+// The pages come in three sizes, and the game takes the largest one that fits.
+SIZE pageSize(SIZE view) {
+    for (const SIZE page : {SIZE{1024, 768}, SIZE{800, 600}})
+        if (view.cx >= page.cx && view.cy >= page.cy) return page;
+    return {640, 480};
+}
+
 Mapping mapping() {
     const SIZE out = clientSize();
     const SIZE in = g_picture.size.cx ? g_picture.size : viewSize();
     const SIZE view = viewSize();
+    if (g_fullPage && in.cx == view.cx && in.cy == view.cy) {
+        const SIZE page = pageSize(view);
+        const double scale = std::min(double(out.cx) / page.cx, double(out.cy) / page.cy);
+        return {scale, (in.cx - out.cx / scale) / 2, (in.cy - out.cy / scale) / 2};
+    }
     const double x = double(out.cx) / in.cx, y = double(out.cy) / in.cy;
     const double scale = in.cx == view.cx && in.cy == view.cy ? std::max(x, y) : std::min(x, y);
     return {scale, (in.cx - out.cx / scale) / 2, (in.cy - out.cy / scale) / 2};
@@ -436,6 +450,7 @@ void presentPicture(const void *pixels, int width, int height, int pitch) {
 }
 
 void setWorldLayer(const WorldLayer &layer) { g_layer = layer; }
+void setFullPage(bool page) { g_fullPage = page; }
 
 void setGammaRamp(const WORD *red, const WORD *green, const WORD *blue) {
     memcpy(g_ramp[0], red, sizeof g_ramp[0]);
@@ -457,6 +472,11 @@ POINT outputToPicture(POINT p) {
     const Mapping m = mapping();
     const SIZE in = g_picture.size.cx ? g_picture.size : viewSize();
     const SIZE out = clientSize();
+    if (g_fullPage) {   // what lies around the page is not visible, the mouse must not go there
+        const POINT exact{LONG(std::floor(m.left + (p.x + 0.5) / m.scale)), LONG(std::floor(m.top + (p.y + 0.5) / m.scale))};
+        return {std::clamp<LONG>(exact.x, std::max(0L, LONG(std::ceil(m.left))), std::min(in.cx - 1, LONG(m.left + out.cx / m.scale) - 1)),
+                std::clamp<LONG>(exact.y, std::max(0L, LONG(std::ceil(m.top))), std::min(in.cy - 1, LONG(m.top + out.cy / m.scale) - 1))};
+    }
     // The edge of the output is the edge of the picture, also where columns are cropped: the game scrolls there.
     auto convert = [&](LONG position, LONG outSize, LONG inSize, double start) {
         if (position <= 0) return 0L;

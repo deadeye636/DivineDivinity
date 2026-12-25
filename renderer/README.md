@@ -157,7 +157,7 @@ not flicker; the rest follows a moment later from the loading thread. The result
 these images in HD over the picture of the window. The three action buttons show an image cut to the shape of their frame (`0x559340`); the
 renderer notes the whole image and the rectangle that is left.
 
-What still keeps the resolution of the original: the picture of the map in the journal, tinted images and simple bars. `hd_view=4` marks such
+What still keeps the resolution of the original: tinted images and simple bars. The picture of the map is as fine as its file, see below. `hd_view=4` marks such
 places: green for images that are in no pack, magenta where the picture differs from the known images. The game builds texts and some other images
 anew all the time, so texts and images without an HD version are released 120 frames after their last use. In a test with open windows on 2026-12-25 this
 kept 81 MB in memory. Frame rate at 1920×1200: 60 with and without open windows, limited by VSync. 3840×2400 has not been measured yet.
@@ -166,6 +166,16 @@ kept 81 MB in memory. Frame rate at 1920×1200: 60 with and without open windows
 
 The finest map of the game shows the world at 1/8. If the files made by [`maps.py`](../tools/textures/README.md#finer-maps) lie in `dat`, `map_zoom.cpp`
 allows two more levels, 1/4 and 1/2. The game itself works out markers, explored areas and scrolling from the size of the file.
+
+### Size of the interface
+
+The Ctrl+Z window sets the size of bar, windows and texts from 60 to 125 %. It takes effect with the next start of the game, because the game lays out its
+interface for the size of its picture. A smaller interface is a larger picture: 100 % is 768 lines, 80 % is 960. `layers.cpp` corrects the zoom by the
+same factor, so the world keeps its size. Menus, journal and map are pages of fixed size; the presenter always enlarges them to
+the whole screen.
+
+The value is `view_height` in `dd_renderer.ini`. The slider also writes `width` and `height` in `config.div`, and the renderer brings `slashed-software.cfg` in line
+at the start.
 
 ### Our own windows
 
@@ -236,7 +246,7 @@ The addresses are in [original-engine.md](../docs/original-engine.md#values-of-t
 
 | Key | Meaning |
 |---|---|
-| `view_height` | visible height in world pixels, default 768 |
+| `view_height` | lines of the picture of the game, default 768; sets the [size of the interface](#size-of-the-interface) |
 | `zoom_percent` | zoom in percent, 50 to 200 |
 | `hd` | 1 shows the HD textures (default) |
 | `hd_detail` | detail in percent, 0 to 100 |
@@ -256,7 +266,8 @@ The addresses are in [original-engine.md](../docs/original-engine.md#values-of-t
 | `high_memory` | blocks the free addresses below 2 GB and so tests the game with high addresses (`build.ps1 -HighMemory`) |
 | `test_input` | accepts pointer positions from `drive_game.py` and keeps running without focus |
 
-`view_height` and the window size must match `slashed-software.cfg` and `config.div`. Therefore change them only through `build.ps1`.
+`view_height` and the window size must match `config.div`. Therefore change them only through the Ctrl+Z window or `build.ps1`, which keeps
+`view_height` unless `-ViewHeight` is given.
 A log is written to `dd_renderer.log`.
 
 The image width is rounded up to a multiple of 8, so at 3840×2400 it is 1232 instead of 1229. The output cuts off the excess

@@ -15,6 +15,9 @@ struct WorldLayer {
     double zoom = 1;
 };
 void setWorldLayer(const WorldLayer &layer);
+// The next pictures show a page that covers the screen, such as a menu, the journal or the map. It fills the output at every size of the
+// interface.
+void setFullPage(bool page);
 
 // 256 values from 0 to 65535 per channel
 void setGammaRamp(const WORD *red, const WORD *green, const WORD *blue);

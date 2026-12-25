@@ -1,4 +1,4 @@
-// Two shortcuts for the windows of the game: ESC closes the topmost one, a key takes everything out of an open container.
+// Two shortcuts for the windows of the game, and its headings in the right place at other sizes of the interface. ESC closes the topmost one, a key takes everything out of an open container.
 #pragma once
 #include <windows.h>
 

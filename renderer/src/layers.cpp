@@ -54,12 +54,17 @@ struct Copy {
 Copy g_copies[kInstances];
 SurfaceView g_surfaces[kInstances];
 bool g_supported = false, g_split = false, g_inWorld = false;
+bool g_worldDrawn = false;      // in this picture, whether apart from the interface or not
 bool g_worldMissing = false;    // the main picture holds the interface only, also after it was shown
-double g_zoom = 1.0;
+double g_zoom = 1.0;            // of the world compared with the interface
+double g_playerZoom = 1.0;      // compared with the usual view
 SIZE g_worldSize{};
 POINT g_worldOffset{};          // camera of the world picture minus camera of the game
 uint32_t g_vtable[kSlots + 1];  // for the game's container; element 0 is the type information
 std::vector<uint32_t> g_settingsSeen[kSlots]; // last arguments of every setting, for copies created later
+
+// A smaller interface means a larger picture. The world must not show more because of that.
+double viewFactor() { return g_settings.viewHeight / double(kUsualHeight); }
 
 template <class T> T &at(uintptr_t address) { return *reinterpret_cast<T *>(address); }
 int &cameraX() { return at<int>(at<uint32_t>(kGame) + 0x4a0); }
@@ -528,6 +533,7 @@ bool prepareWorld(int width, int height) {
 
 void __cdecl drawWorld() {
     updateCheats();
+    g_worldDrawn = true;
     const auto original = reinterpret_cast<void(__cdecl *)()>(kDrawWorld);
     const int width = at<int>(kScreenWidth), height = at<int>(kScreenHeight);
     const SIZE view = viewSize();
@@ -558,7 +564,8 @@ bool startLayers(HMODULE original, LoadInstance load) {
     g_load = load;
     g_copies[kMain].module = original;
     g_copies[kMain].getInfo = reinterpret_cast<GetInfoFn>(GetProcAddress(original, "DllSlashedGetInfo"));
-    g_zoom = std::clamp(g_settings.zoom, 0.5, 2.0);
+    g_playerZoom = std::clamp(g_settings.zoom, 0.5, 2.0);
+    g_zoom = g_playerZoom * viewFactor();
 
     bool known = true;
     for (const Redirect &r : kRedirects) known = known && callMatches(r.site, r.target);
@@ -582,7 +589,7 @@ bool startLayers(HMODULE original, LoadInstance load) {
     startGameWindows();
     startWindowParts();
     startMapZoom();
-    logLine("zoom available, now %.2f", g_zoom);
+    logLine("zoom available, now %.2f", g_playerZoom);
     return true;
 }
 
@@ -603,6 +610,8 @@ void beginLayers(int argument) {
 
 void finishLayers() {
     tidyHdWorld();
+    setFullPage(g_supported && !g_worldDrawn);
+    g_worldDrawn = false;
     if (g_split) {
         const SurfaceView world = surfaceOf(kWorld), white = surfaceOf(kWhite);
         setWorldLayer({world.pixels, white.pixels, world.width, world.height, g_worldOffset.x, g_worldOffset.y, g_zoom});
@@ -614,16 +623,17 @@ void finishLayers() {
     g_split = false;
 }
 
-double currentZoom() { return g_zoom; }
+double currentZoom() { return g_playerZoom; }
 bool zoomAvailable() { return g_supported && g_copies[kWorld].module; }
 
 void setZoom(double zoom) {
     zoom = std::clamp(std::round(zoom * 20) / 20, 0.5, 2.0);
-    if (zoom == g_zoom || !g_supported || !g_copies[kWorld].module) return;
-    g_zoom = zoom;
+    if (zoom == g_playerZoom || !g_supported || !g_copies[kWorld].module) return;
+    g_playerZoom = zoom;
+    g_zoom = zoom * viewFactor();
     char text[16];
     snprintf(text, sizeof text, "%d", static_cast<int>(std::lround(zoom * 100)));
     WritePrivateProfileStringA("display", "zoom_percent", text, besideDll("dd_renderer.ini").c_str());
 }
 
-void changeZoom(int steps) { setZoom(g_zoom + steps * 0.1); }
+void changeZoom(int steps) { setZoom(g_playerZoom + steps * 0.1); }

@@ -363,6 +363,10 @@ Read in `div.exe` 1.0.0.62 on 2026-12-25 and confirmed in the game with `rendere
 - `config.lcl` contains `game rate 40 fps`. The game clock presumably depends on the tick rate: 2880 ticks are one
   game hour. More frames per second then need intermediate frames; faster ticks would speed up the
   game.
+- The game reads `config.div` before it loads the renderer. `0x48c6f0` writes it with the size read at the start, apparently when options are confirmed.
+  It also writes `slashed-software.cfg` with the size it runs at.
+- Pages such as menu and journal exist in three widths; `0x4ae230` (screen width, height) returns 640, 800 or 1024. They are centered, but three headings of the journal
+  stay at a fixed distance from the upper edge (`0x47aae8`, `0x4805f8`, `0x4835fe`).
 - `width` and `height` are in `config.div` and `config.lcl`. OpenDivine gives 1024×768 and 800×600 there; our
   GOG installation had 1600×1200 and 800×600 on 2026-12-22.
 - The floor loop runs over width and height from `0x64d9b8` and `0x64d9bc` (verified). A larger internal resolution

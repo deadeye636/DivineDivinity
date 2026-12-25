@@ -19,6 +19,7 @@ The original is on the left, HD on the right, both at 200 % zoom and 1920×1200:
 | Resolution | Full monitor resolution; the visible part of the world stays the same as in the original |
 | Zoom | 50 to 200 % with Ctrl and the mouse wheel, or in the window that opens with Ctrl+Z |
 | HD textures | Floor, objects, roofs, animations, player figures with their equipment, the images and the texts of the interface. Can be switched in the game, with adjustable detail |
+| Interface | Bar, windows and texts from 60 to 125 % of the usual size |
 | Effects | Torches, candles and spells light up their surroundings; the speed of flames is adjustable. Can be switched off |
 | Shortcuts | ESC closes the topmost window, the space bar empties an open container |
 | Cheats | Window with Ctrl+H: freeze values, attributes, level, gold, items, teleport. Off by default |

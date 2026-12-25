@@ -39,6 +39,10 @@ if ($Install) {
         [void][Native.Screen]::SetThreadDpiAwarenessContext([IntPtr]-4)
         $outWidth, $outHeight = [Native.Screen]::GetSystemMetrics(0), [Native.Screen]::GetSystemMetrics(1)
     } else { $outWidth, $outHeight = $WindowWidth, $WindowHeight }
+    # The size of the interface belongs to the player, unless it is given.
+    $ini = Join-Path $work 'dd_renderer.ini'
+    $before = if (Test-Path $ini) { Get-Content -Raw $ini } else { '' }
+    if (-not $PSBoundParameters.ContainsKey('ViewHeight') -and $before -match '(?m)^view_height=(\d+)') { $ViewHeight = [int]$Matches[1] }
     # Same calculation as viewSize() in settings.cpp.
     $width = ([int][Math]::Floor($ViewHeight * $outWidth / $outHeight + 0.5) + 7) -band -bnot 7
 
@@ -54,8 +58,6 @@ if ($Install) {
         [IO.File]::WriteAllBytes($exe, $bytes)
     }
     # These belong to the player and survive a new installation.
-    $ini = Join-Path $work 'dd_renderer.ini'
-    $before = if (Test-Path $ini) { Get-Content -Raw $ini } else { '' }
     $chosen = foreach ($setting in @(@('zoom_percent', 100), @('hd', 1), @('hd_detail', 100), @('effects', 1), @('glow', 50), @('flame_speed', 50), @('hd_memory_mb', 1536), @('cheats', 0))) {
         $value = if ($before -match "(?m)^$($setting[0])=(\d+)") { $Matches[1] } else { $setting[1] }
         if ($Cheats -and $setting[0] -eq 'cheats') { $value = 1 }

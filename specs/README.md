@@ -3,7 +3,7 @@
 | Spec | Topic | Status |
 |---|---|---|
 | [01](01-display-and-zoom.md) | Resolution, view, zoom | built, acceptance open |
-| [02](02-hd-textures.md) | Unpacking, upscaling, HD pack | built, picture of the map open |
+| [02](02-hd-textures.md) | Unpacking, upscaling, HD pack | built |
 | [03](03-effects.md) | Light and effects | started, F1 and F8 built |
 | [04](04-cheats.md) | Cheat window | built |
 
@@ -54,7 +54,8 @@ Every milestone starts only after a go.
   - [x] Bar, icons, window parts and menu pictures in HD ([renderer](../renderer/README.md#interface), 2026-12-25)
   - [x] Texts enlarged smoothly, without a model ([renderer](../renderer/README.md#interface), 2026-12-25)
   - [x] Remaining window frames, buttons and the bar of the map in HD (2026-12-25)
-  - [ ] Map in the journal: two more zoom levels. The renderer and `tools/textures/maps.py` are ready, the run for all five maps is open
+  - [x] Size of the interface from 60 to 125 % ([renderer](../renderer/README.md#size-of-the-interface), 2026-12-25)
+  - [x] Map in the journal: two more zoom levels, up to 1/2 of the world ([renderer](../renderer/README.md#map-in-the-journal), 2026-12-25)
   - [x] Our own windows in the look of the game ([renderer](../renderer/README.md#our-own-windows), 2026-12-25)
   - [x] (2026-12-25) ESC closes the topmost open window with each press; if none is open, the menu appears as before. Conversations and trade
     stay unchanged

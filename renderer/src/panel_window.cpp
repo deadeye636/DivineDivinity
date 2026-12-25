@@ -4,7 +4,7 @@
 #include <cmath>
 #include <utility>
 
-double PanelWindow::unit() const { return std::max(1.0, m_output.cy / 900.0); }
+double PanelWindow::unit() const { return std::max(1.0, m_output.cy / 900.0 * kUsualHeight / g_settings.viewHeight); }
 int PanelWindow::scaled(int value) const { return static_cast<int>(std::lround(value * unit())); }
 RECT PanelWindow::scaled(const RECT &r) const {
     RECT pixels{scaled(r.left), scaled(r.top), scaled(r.right), scaled(r.bottom)};

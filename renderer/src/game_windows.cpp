@@ -135,10 +135,24 @@ bool takeEverything() {
     return false;
 }
 
+// Headings of three pages of the journal. The game centres the page, but keeps the heading at a fixed distance from the upper edge of the
+// screen. That fits a page as high as the screen only.
+constexpr uintptr_t kDrawLine = 0x55e9d0, kPageWidth = 0x4ae230;     // width of the page for a screen: 640, 800 or 1024
+constexpr uintptr_t kHeadingCalls[] = {0x47aae8, 0x4805f8, 0x4835fe};
+
+void __fastcall drawHeading(void *self, void *, int x, int y, int depth, int flags, int align) {
+    using LineFn = void(__thiscall *)(void *, int, int, int, int, int);
+    using WidthFn = int(__cdecl *)(int, int);
+    const int screen = at<int>(0x64d9bc), page = reinterpret_cast<WidthFn>(kPageWidth)(at<int>(0x64d9b8), screen) * 3 / 4;
+    reinterpret_cast<LineFn>(kDrawLine)(self, x, y + std::max(0, (screen - page) / 2), depth, flags, align);
+}
+
 } // namespace
 
 void startGameWindows() {
     if (g_available) return;
+    for (const uintptr_t call : kHeadingCalls)
+        if (!redirectCall(call, kDrawLine, reinterpret_cast<void *>(&drawHeading))) logLine("heading at %x not found", static_cast<unsigned>(call));
     g_available = callMatches(kFindCall, kFindWindow) && callMatches(kMoveCall, kMoveItem) &&
                   callMatches(kCarryCall, kMayCarry);
     logLine(g_available ? "window shortcuts available" : "no window shortcuts, unknown game version");

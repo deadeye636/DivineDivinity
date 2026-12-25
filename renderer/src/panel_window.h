@@ -68,7 +68,7 @@ private:
     static constexpr int kSide = 8, kTop = 16, kBottom = 64;
     int wholeWidth() const { return m_width + (m_skinned ? 2 * kSide : 0); }
     int wholeHeight() const { return m_height + (m_skinned ? kTop + kBottom : 0); }
-    double skinScale() const { return m_output.cy / 768.0; }   // the size the game has at its usual resolution
+    double skinScale() const { return unit() * 900 / kUsualHeight; }   // as large as the windows of the game
     Canvas canvas() const { return {m_pixels, scaled(wholeWidth()), scaled(wholeHeight())}; }
     RECT closeButton() const;
     void drawSkinBox(const RECT &pixels, SkinPart part);

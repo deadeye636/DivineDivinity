@@ -2,8 +2,12 @@
 
 #include <algorithm>
 #include <cstdarg>
+#include <cstdint>
 #include <cstdio>
+#include <cstring>
 #include <fstream>
+#include <iterator>
+#include <utility>
 
 Settings g_settings;
 HMODULE g_self;
@@ -79,8 +83,84 @@ SIZE outputSize() {
     return {GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN)};
 }
 
-SIZE viewSize() {
+static SIZE pictureSize(int height) {
     const SIZE out = outputSize();
-    const int width = MulDiv(g_settings.viewHeight, out.cx, out.cy);
-    return {(width + 7) & ~7, g_settings.viewHeight};
+    return {(MulDiv(height, out.cx, out.cy) + 7) & ~7, height};
+}
+
+SIZE viewSize() { return pictureSize(g_settings.viewHeight); }
+
+static int percentOf(int height) { return MulDiv(kUsualHeight, 100, height); }
+static int g_wantedHeight = 0;  // of the next start, 0: the same as now
+
+int interfaceSize() { return percentOf(g_settings.viewHeight); }
+int wantedInterfaceSize() { return g_wantedHeight ? percentOf(g_wantedHeight) : interfaceSize(); }
+
+// The size of the game is in its config.div, lines "width 1232" and "height 768".
+static std::string readGameFile() {
+    std::ifstream in(besideDll("config.div"), std::ios::binary);
+    return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+}
+
+// Place of the number after a key at the start of a line, npos if there is none.
+static size_t numberAfter(const std::string &text, const char *key) {
+    const size_t at = text.compare(0, strlen(key), key) ? text.find(std::string("\n") + key) : 0;
+    return at == std::string::npos ? at : text.find(key, at) + strlen(key);
+}
+
+static SIZE gameSize() {
+    const std::string text = readGameFile();
+    const size_t width = numberAfter(text, "width "), height = numberAfter(text, "height ");
+    if (width == std::string::npos || height == std::string::npos) return {};
+    return {atoi(text.c_str() + width), atoi(text.c_str() + height)};
+}
+
+static bool writeGameSize(SIZE size) {
+    std::string text = readGameFile();
+    for (const auto &[key, value] : {std::pair<const char *, int>{"width ", size.cx}, {"height ", size.cy}}) {
+        const size_t at = numberAfter(text, key);
+        if (at == std::string::npos) return false;
+        text.replace(at, text.find_first_not_of("0123456789", at) - at, std::to_string(value));
+    }
+    // The game does not start without this file, so it is replaced only when the new one is complete.
+    const std::string name = besideDll("config.div"), part = name + ".new";
+    std::ofstream out(part, std::ios::binary | std::ios::trunc);
+    out << text;
+    out.close();
+    return out && MoveFileExA(part.c_str(), name.c_str(), MOVEFILE_REPLACE_EXISTING);
+}
+
+void setInterfaceSize(int percent) {
+    percent = std::clamp((percent + 2) / 5 * 5, kSmallestInterface, kLargestInterface);
+    if (percent == wantedInterfaceSize()) return;
+    // The current height for the current size, which may not be a round number.
+    const int height = percent == interfaceSize() ? g_settings.viewHeight : MulDiv(kUsualHeight, 100, percent) & ~1;
+    if (!writeGameSize(pictureSize(height))) {
+        logLine("config.div cannot be changed, the interface keeps its size");
+        return;
+    }
+    saveSetting("view_height", height);
+    g_wantedHeight = height;
+}
+
+void prepareOriginalSettings() {
+    // The game has read its size already. It may differ from ours: the game writes the old one back when its options are confirmed, and
+    // another monitor needs another width. This run keeps the size of the game, the next one gets ours.
+    const SIZE wanted = viewSize();
+    SIZE size = gameSize();
+    if (size.cx < 640 || size.cy < 400 || size.cy > 2400) size = wanted;
+    if (size.cx != wanted.cx || size.cy != wanted.cy) {
+        logLine("the game starts with %ldx%ld instead of %ldx%ld, right with the next start", size.cx, size.cy, wanted.cx, wanted.cy);
+        g_wantedHeight = wanted.cy;
+        g_settings.viewHeight = size.cy;
+        keepInterfaceSize();
+    }
+    // The game writes this file itself, with the size it was running at. Width at 0x0c, height at 0x10.
+    std::fstream file(besideDll("slashed-software.cfg"), std::ios::binary | std::ios::in | std::ios::out);
+    const int32_t values[] = {size.cx, size.cy};
+    if (!file.seekp(0x0c) || !file.write(reinterpret_cast<const char *>(values), sizeof values)) logLine("slashed-software.cfg cannot be changed");
+}
+
+void keepInterfaceSize() {
+    if (g_wantedHeight) writeGameSize(pictureSize(g_wantedHeight));
 }

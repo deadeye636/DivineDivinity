@@ -98,8 +98,9 @@ second computer still need this step once the new code is there. Next to each pa
 
 `maps.py` upscales the finest map of the journal, 4096×8192 pixels for each of the five maps, with the same models as the textures. It makes
 levels with twice and four times the resolution for the [zoom of the map](../../renderer/README.md#map-in-the-journal). The run works in 1,063 blocks,
-empty ones are left out. Measured on six blocks on 2026-12-25: around 13 seconds each on the RTX 3050 Ti, so about four hours in all. The
-map files will take around 2 GB, estimated from a sample. ComfyUI must be running for `upscale`; a file `assets/hd/maps/stop` ends it after the current block, and the next start
+empty ones are left out. On 2026-12-25 all of them took
+18 minutes on the RX 6950 XT with two runs side by side; the RTX 3050 Ti needs around 13 seconds per block, so about four hours. The finished blocks take 2.3 GB, the map
+files 1.8 GB. ComfyUI must be running for `upscale`; a file `assets/hd/maps/stop` ends it after the current block, and the next start
 continues. `upscale 0 1` works on these maps only, so two runs can share a card as described for the
 [figures](#figures-on-a-second-computer). Another computer needs `tools/textures` and `game/original/dat/automap_*_4096.*`, and gives back `assets/hd/maps/blocks`.
 
