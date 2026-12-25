@@ -41,7 +41,8 @@ Every milestone starts only after a go.
     - [x] All six figures viewed with changing equipment, every layer comes from the HD pack (2026-12-25)
   - [x] Melee viewed in HD, 60 frames per second at 1920×1200 (2026-12-24)
   - [x] Spells, caves, catacombs and castle viewed in HD and compared with the original (2026-12-25)
-  - [ ] Speed up the light at 3840×2400, postponed until it has been tested on a faster graphics card. An RTX 3050 Ti
+  - [x] Speed up the light at 3840×2400 (2026-12-25): light of the floor from 2.6 to 0.9 ms. It was not what limits the frame rate; on the laptop the copy to
+    the graphics that drives the screen does. An RTX 3050 Ti
     reaches 30 to 39 frames per second there, a full 60 at 1920×1200, and 53 to 56 in the village ([measurement](../renderer/README.md#hd-textures))
 - [ ] **M5** Effects ([Spec 03](03-effects.md))
   - [x] F1 Glow of fire and magic, can be switched off and adjusted in the window with Ctrl+Z (2026-12-25)

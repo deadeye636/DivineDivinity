@@ -27,6 +27,7 @@ The original is on the left, HD on the right, both at 200 % zoom and 1920×1200:
 
 Still missing are further effects such as soft shadows and weather, and an installer. Nobody has played the game through in full screen yet.
 On a laptop with an RTX 3050 Ti (4 GB) it runs at 30 to 39 frames per second in 3840×2400, and at 53 to 60 in 1920×1200, depending on the place.
+In 3840×2400 the copy to the integrated graphics that drives the screen of this laptop is the limit.
 
 ## Setup
 

@@ -69,6 +69,8 @@ Decisions and roadmap: `specs/README.md`.
 ## Test environment
 
 - Windows 11, 16:10 monitor with 3840×2400, so not the usual 16:9.
-- Laptop with an integrated GPU and an RTX 3050 Ti with 4 GB of memory. That limits upscaling **and** texture memory.
+- Laptop with an integrated GPU and an RTX 3050 Ti with 4 GB of memory. That limits upscaling.
+- **The laptop is not the measure for performance** (2026-12-25): it copies every picture to the graphics that drives the screen, over a slow link, and throttles when
+  warm. Compare steps with each other (`gpu_times`, see `renderer/README.md`), and do not lower quality because of its frame rate.
 - ComfyUI in `<comfyui>`, with Remacri, UltraSharp and NMKD Superscale (4× each).
 - Game version: GOG 1.0.0.62, English. Hashes are in `docs/original-engine.md`.

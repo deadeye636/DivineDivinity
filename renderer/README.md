@@ -14,6 +14,7 @@ therefore writes to normal memory. Direct3D 11 scales the result up to the monit
 | `src/ddraw_shim.cpp` | the part of DirectDraw that `slash4.dll` uses |
 | `src/layers.cpp` | zoom: draw world and interface separately |
 | `src/text_images.cpp` | enlarge texts smoothly |
+| `src/gpu_times.cpp` | test runs: time of the graphics card per step |
 | `src/skin.cpp` | frames, buttons and letters of the game for our own windows |
 | `src/map_zoom.cpp` | more zoom levels for the map in the journal |
 | `src/window_parts.cpp` | notes what the game draws into the buffers of windows |
@@ -122,8 +123,22 @@ Frames per second on the RTX 3050 Ti, measured on 2026-12-24 with VSync (59 Hz) 
 | 1920×1200, full screen | 60 | 60 | not measured |
 | 3840×2400, window larger than the screen | 30 | 36 (zoom 1.1) | 39 |
 
-At 3840×2400 the card is fully loaded. The light is probably the most expensive part: it is calculated for each sprite individually, even where
-another one covers it. In the house at the start of the game a frame took 9 to 10 ms; little overlaps there.
+**What limits 3840×2400** (measured on 2026-12-25 in the forest, 31 frames per second without VSync, time stamps of the graphics card): the RTX 3050 Ti calculates only 6 to
+7 ms per frame. The laptop drives its screen with the Intel graphics, so every finished picture of 37 MB is copied there, over a PCIe link that offers no more than
+generation 1 with 8 lanes. Even with HD off, when the card has next to nothing to do, only 40 frames per second arrive. The copy alone thus takes around 20 ms. A computer whose
+screen is connected to the card that draws does not have this step. Drawing on the Intel Iris Xe instead avoids the copy, but takes 64 ms per frame.
+
+| Step | Before | After |
+|---|---:|---:|
+| Converting and uploading the pictures, processor | 7.0 ms | 1.3 ms |
+| Light of the floor, graphics card | 2.6 ms | 0.9 ms |
+
+- The interface with its opacity is now put together by the graphics card. The processor only copies the pictures.
+- The light of the floor is read filtered, with a quarter of the accesses. Compared at zoom 50 and 100 %, the picture deviates by 0.01 of 255 on average.
+- On this laptop the copy still limits 3840×2400, so the gain there is only one or two frames per second.
+
+With `test_input=1` the log shows the time of each step (`gpu_times.cpp`). A warm card slows down to less than half its clock, so compare the steps with each
+other and check the clock.
 
 Two pitfalls in the output, both fixed on 2026-12-24:
 

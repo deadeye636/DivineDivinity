@@ -1,5 +1,6 @@
 #include "hd_world.h"
 #include "flames.h"
+#include "gpu_times.h"
 #include "hd_images.h"
 #include "settings.h"
 #include "window_parts.h"
@@ -284,9 +285,56 @@ float4 floorPixel(float4 position : SV_Position) : SV_Target {
             sum += image.Load(int3(clamp(base + int2(x - 1, y - 1), 0, int2(worldSize) - 1), 0)).rgb * wx[x] * wy[y];
     return float4(saturate(sum), 1);
 }
-// The floor with its additions (t0), with light.
+// The light of the floor alone: what else is in front of it becomes zero. This can be read filtered, with a quarter of the accesses
+// `lighted` needs.
+struct FloorLight { float4 lit : SV_Target0; float4 plain : SV_Target1; };
+FloorLight floorLightPixel(float4 position : SV_Position) {
+    int3 at = int3(position.xy, 0);
+    float isFloor = lightAdded.Load(at).a < 0.5;
+    FloorLight o;
+    o.lit = float4(lightLit.Load(at).rgb * isFloor, 0);
+    o.plain = float4(lightPlain.Load(at).rgb * isFloor, 0);
+    return o;
+}
+// The same weights as `spline`, with four filtered accesses instead of sixteen.
+float3 splined(Texture2D from, float2 at) {
+    float2 base = floor(at), part = at - base;
+    float4 wx = spline(part.x), wy = spline(part.y);
+    float2 low = float2(wx.x + wx.y, wy.x + wy.y), high = float2(wx.z + wx.w, wy.z + wy.w);
+    float2 first = (base - 0.5 + float2(wx.y, wy.y) / low) / worldSize, second = (base + 1.5 + float2(wx.w, wy.w) / high) / worldSize;
+    return (from.SampleLevel(smooth, first, 0).rgb * low.x + from.SampleLevel(smooth, float2(second.x, first.y), 0).rgb * high.x) * low.y +
+           (from.SampleLevel(smooth, float2(first.x, second.y), 0).rgb * low.x + from.SampleLevel(smooth, second, 0).rgb * high.x) * high.y;
+}
+// The floor with its additions (t0), with light. The same calculation as `lighted`. t3, t4: results of floorLightPixel
 float4 groundPixel(float4 position : SV_Position) : SV_Target {
-    return float4(lighted(saturate(image.Load(int3(position.xy, 0)).rgb), 0, position.xy), 1);
+    float3 colour = saturate(image.Load(int3(position.xy, 0)).rgb);
+    float2 at = (position.xy - outputOffset) / factor - 0.5;
+    float3 lit = splined(layers[0], at), plain = splined(layers[1], at);
+    static const float enough = 0.5 / 255;
+    float3 light = 1;
+    [branch] if (all(plain > enough)) {
+        light = lit / plain;
+    } else {    // covered or black: the surroundings have to do
+        float3 anyLit = splined(lightLit, at), anyPlain = splined(lightPlain, at);
+        light = plain > enough ? lit / max(plain, enough) : anyPlain > enough ? anyLit / max(anyPlain, enough) : 1;
+    }
+    int2 base = floor(at);
+    float2 near = saturate((at - base - 0.5) * max(factor, 1) + 0.5);
+    float3 added = 0, anyAdded = 0;
+    float weight = 0;
+    for (int y = 0; y < 2; ++y)
+        for (int x = 0; x < 2; ++x) {
+            float4 a = lightAdded.Load(int3(clamp(base + int2(x, y), 0, int2(worldSize) - 1), 0));
+            float n = (x ? near.x : 1 - near.x) * (y ? near.y : 1 - near.y), own = a.a < 0.5 ? n : 0;
+            anyAdded += a.rgb * n;
+            added += a.rgb * own;
+            weight += own;
+        }
+    added = weight > 0.02 ? added / weight : anyAdded;
+    if (view == 1) return float4(colour, 1);
+    if (view == 2) return float4(light, 1);
+    if (view == 3) return float4(added, 1);
+    return float4(saturate(colour * light + added), 1);
 }
 // Compares the original renderer (t0) with its images drawn without light (t1). Darker is light or shadow; `lighted` turns it
 // into a factor. Brighter is something glowing or unknown on top, a difference.
@@ -430,7 +478,7 @@ struct Target {
 struct Graphics {
     ComPtr<ID3D11Device> device;
     ComPtr<ID3D11VertexShader> itemVertex, wholeVertex;
-    ComPtr<ID3D11PixelShader> originalPixel, sharpPixel, hdPixel, figurePixel, stackPixel, floorDetail, floorPixel, groundPixel, lightPixel, glowSource, glowCalm,
+    ComPtr<ID3D11PixelShader> originalPixel, sharpPixel, hdPixel, figurePixel, stackPixel, floorDetail, floorPixel, floorLightPixel, groundPixel, lightPixel, glowSource, glowCalm,
         glowStep, glowPixel, interfaceSharp, interfaceHd, interfaceFigure, interfacePixel;
     ComPtr<ID3D11InputLayout> layout;
     ComPtr<ID3D11Buffer> constants, figureConstants, instances;
@@ -438,7 +486,7 @@ struct Graphics {
     ComPtr<ID3D11SamplerState> nearest, smooth;
     ComPtr<ID3D11BlendState> over, add, shine;
     ComPtr<ID3D11RasterizerState> bothSides;
-    Target plain, plainIds, floor, ground, picture, light, added;
+    Target plain, plainIds, floor, ground, picture, light, added, floorLit, floorPlain;
     Target interfacePlain, interfaceImages, interfacePicture;
     Target glow[kGlowSteps];    // each half as large as the one before, the first half as large as the world
     Target calm[2];             // light around fire of this picture and the last one, in turn
@@ -484,6 +532,7 @@ bool ensureTargets(SIZE world, SIZE output) {
     return ensureTarget(g.plain, world, DXGI_FORMAT_R8G8B8A8_UNORM) && ensureTarget(g.plainIds, world, DXGI_FORMAT_R16G16_FLOAT) &&
            ensureTarget(g.floor, world, DXGI_FORMAT_R8G8B8A8_UNORM) &&
            ensureTarget(g.light, world, DXGI_FORMAT_R8G8B8A8_UNORM) &&
+           ensureTarget(g.floorLit, world, DXGI_FORMAT_R8G8B8A8_UNORM) && ensureTarget(g.floorPlain, world, DXGI_FORMAT_R8G8B8A8_UNORM) &&
            ensureTarget(g.added, world, DXGI_FORMAT_R16G16B16A16_FLOAT) &&
            // The additions to the floor are signed, so this one needs a format for negative numbers.
            ensureTarget(g.ground, output, DXGI_FORMAT_R16G16B16A16_FLOAT) &&
@@ -725,7 +774,7 @@ bool startHdWorld(ID3D11Device *device) {
     if (!pixelShader("originalPixel", &g.originalPixel) || !pixelShader("sharpPixel", &g.sharpPixel) ||
         !pixelShader("hdPixel", &g.hdPixel) || !pixelShader("floorDetail", &g.floorDetail) ||
         !pixelShader("figurePixel", &g.figurePixel) || !pixelShader("stackPixel", &g.stackPixel) ||
-        !pixelShader("floorPixel", &g.floorPixel) || !pixelShader("groundPixel", &g.groundPixel) || !pixelShader("lightPixel", &g.lightPixel) ||
+        !pixelShader("floorPixel", &g.floorPixel) || !pixelShader("floorLightPixel", &g.floorLightPixel) || !pixelShader("groundPixel", &g.groundPixel) || !pixelShader("lightPixel", &g.lightPixel) ||
         !pixelShader("glowSource", &g.glowSource) || !pixelShader("glowCalm", &g.glowCalm) || !pixelShader("glowStep", &g.glowStep) || !pixelShader("glowPixel", &g.glowPixel) ||
         !pixelShader("interfaceSharp", &g.interfaceSharp) || !pixelShader("interfaceHd", &g.interfaceHd) ||
         !pixelShader("interfaceFigure", &g.interfaceFigure) || !pixelShader("interfacePixel", &g.interfacePixel))
@@ -790,7 +839,7 @@ void tidyHdWorld() {
     trimImages(hdEnabled());
     off = hdEnabled() ? 0 : off + 1;
     if (off == 1200) g.interfacePlain = g.interfaceImages = g.interfacePicture = {};
-    if (off == 1200) g.plain = g.plainIds = g.floor = g.ground = g.picture = g.light = g.added = {};
+    if (off == 1200) g.plain = g.plainIds = g.floor = g.ground = g.picture = g.light = g.added = g.floorLit = g.floorPlain = {};
     if (off == 1200) {
         std::fill(std::begin(g.glow), std::end(g.glow), Target{});
         std::fill(std::begin(g.calm), std::end(g.calm), Target{});
@@ -1042,11 +1091,19 @@ ID3D11ShaderResourceView *drawHdWorld(ID3D11DeviceContext *context, ID3D11Shader
     context->CopyResource(g.floor.texture.Get(), g.plain.texture.Get());
     for (size_t i = g_scene.floor.size(); i < additions; ++i) draw(i);
 
+    gpuStep(context, "original images");
+
     // 2. What light, shadows and effects make of it.
     begin(g.light, &g.added, 1, 0, 0);
     ID3D11ShaderResourceView *compared[] = {original, g.plain.view.Get(), g.plainIds.view.Get()};
     context->PSSetShaderResources(0, 3, compared);
     whole(g.lightPixel.Get());
+    begin(g.floorLit, &g.floorPlain, 1, 0, 0);
+    ID3D11ShaderResourceView *results[] = {g.light.view.Get(), g.plain.view.Get(), g.added.view.Get()};
+    context->PSSetShaderResources(8, 3, results);
+    whole(g.floorLightPixel.Get());
+
+    gpuStep(context, "compare");
 
     // 3. The floor in HD, then with its light.
     begin(g.ground, nullptr, placement.scale, placement.left, placement.top);
@@ -1056,11 +1113,16 @@ ID3D11ShaderResourceView *drawHdWorld(ID3D11DeviceContext *context, ID3D11Shader
     context->OMSetBlendState(g.add.Get(), nullptr, 0xffffffff);
     context->PSSetShader(g.floorDetail.Get(), nullptr, 0);
     for (size_t i = additions; i < enlarged; ++i) draw(i);
+    gpuStep(context, "floor");
     begin(g.picture, nullptr, placement.scale, placement.left, placement.top);
     ID3D11ShaderResourceView *light[] = {g.light.view.Get(), g.plain.view.Get(), g.added.view.Get()};
     context->PSSetShaderResources(8, 3, light);
     context->PSSetShaderResources(0, 1, g.ground.view.GetAddressOf());
+    ID3D11ShaderResourceView *ofFloor[] = {g.floorLit.view.Get(), g.floorPlain.view.Get()};
+    context->PSSetShaderResources(3, 2, ofFloor);
     whole(g.groundPixel.Get());
+
+    gpuStep(context, "light of the floor");
 
     // 4. The sprites on top, each with its own light.
     items();
@@ -1069,6 +1131,8 @@ ID3D11ShaderResourceView *drawHdWorld(ID3D11DeviceContext *context, ID3D11Shader
         context->PSSetShader(hd[i - enlarged], nullptr, 0);
         draw(i);
     }
+
+    gpuStep(context, "sprites");
 
     // 5. Light around fire and magic.
     static bool failed = false;     // no memory for it: the picture stays without, and the log short
@@ -1115,6 +1179,7 @@ ID3D11ShaderResourceView *drawHdWorld(ID3D11DeviceContext *context, ID3D11Shader
         whole(g.glowPixel.Get(), g.shine.Get());
     }
 
+    gpuStep(context, "glow");
     paint.finish();
     return g.picture.view.Get();
 }
