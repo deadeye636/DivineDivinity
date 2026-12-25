@@ -220,7 +220,11 @@ Read on 2026-12-24 with Ghidra (`scripts/analysis/DumpDecompiled.java`) in `slas
 - **Opacity** has four levels: opaque from 0xe0, three quarters from 0xa0, half from 0x60, one quarter from 0x20, nothing below that.
 - **Flags:** `0x20` mirrored horizontally and `0x40` vertically, `0x200000` additive, `0x4000`, `0x8000` and `0x800000` single-colored or
   blended with its own color, `0x2000` without `2` floor overlay, `8` casts a shadow
-  (the image itself is drawn normally), `0x10000` and `0x80000` only shadow or reflection, `0x100` highlight under the mouse (interpretation).
+  (the image itself is drawn normally), `0x10000` and `0x80000` only shadow, `0x100` highlight under the mouse (interpretation).
+- **Shadows** (read in `slash4.dll` at `0x25d70` and `0x26640`, seen in the game on 2026-12-25): outdoors an image with flag `8` gets a second entry with flag `0x10000`, depth 100000 and
+  opacity 0x80. Otherwise, for example the player in a house, the image draws its shadow itself. Upright things have flag `0x80`, their shadow entry `0x20000`: the outline
+  at half the height, whose upper edge is moved to the right by a quarter of the height. Others show the plain outline. Both are moved by a quarter (x) and half (y) of the value at `+0x20`
+  of the parameters, presumably the height above the floor.
 - **Sprite in memory:** width at `+8`, height at `+0xa`, from `+0xc` for each row the number of runs (2 bytes), pointer to the pixels, for each run
   start and length, then 2 bytes. This is the file format with addresses instead of offsets.
 - The pixels in memory are the same as in the banks and in `roofs.000`. A hash over the content therefore finds floor pieces,

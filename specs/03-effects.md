@@ -1,6 +1,6 @@
 # Spec 03: Modern effects
 
-Status: F1 and F8 implemented on 2026-12-25 ([renderer](../renderer/README.md#effects)), the rest is a draft.
+Status: F1, F4 and F8 implemented on 2026-12-25 ([renderer](../renderer/README.md#effects)), the rest is a draft.
 
 ## Goal
 
@@ -14,7 +14,7 @@ can be switched off individually; with everything switched off the result is the
 | F1 | Soft light from torches, candles and spells with bloom, **implemented** | the lights marked by the game, and bright, colored areas for spells; the `GlowDraw` calls were not needed |
 | F2 | Day and night mood with a finer color gradient | ambient light of the game |
 | F3 | Smoother motion beyond 40 frames per second | matching of the sprites between two ticks |
-| F4 | Soft shadows | shape and position of the objects |
+| F4 | Soft shadows, **implemented** | the shadow entries of the original renderer |
 | F5 | Moving water | list of the water tiles |
 | F6 | Fog, rain and particles | weather state of the game |
 | F7 | Light with a spatial effect on sprites | generated normal maps, increases memory use considerably |

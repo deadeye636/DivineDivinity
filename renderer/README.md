@@ -200,7 +200,7 @@ any window size. Without the HD packs the windows are drawn plainly as before.
 
 ## Effects
 
-In the Ctrl+Z window the effects can be switched on and off; when switched off, the world shows the image as before. They need the HD textures. So far there are two:
+In the Ctrl+Z window the effects can be switched on and off; when switched off, the world shows the image as before. They need the HD textures. So far there are three:
 
 **Glow of fire and magic**, adjustable from 0 to 100%, default 50. Torches, candles and spells brighten their surroundings. For this the renderer collects what is
 bright, draws it softly at ever smaller sizes and uses the result to amplify the colors around it. Black
@@ -220,6 +220,11 @@ it was 53 to 56 frames/s in the village with and without the effect, and around 
 **Speed of flames**, adjustable from 25 to 100%, default 50. The original shows a new picture of a flame with every tick of the game, 32 to 34 per second in the test. That was the same at 23
 and at 90 frames/s, as long as the game kept up. On current computers this looks hectic. At 50% there are 16 to 17 pictures per second. It affects torches, fires, candles, lanterns and glowing crystals, and leaves
 flags, water, figures and the glitter on items alone ([how it works](../docs/original-engine.md#animated-objects-verified)). 100% is the original.
+
+**Soft shadows**, adjustable from 0 to 100 %, default 50. The original draws the outline of a thing on the floor, equally hard everywhere. Now a shadow is sharp where the thing stands and
+becomes softer the higher the part is that throws it. The renderer reads which images throw a shadow and draws how high each point is above the floor. The light of the floor is then
+averaged over a disc of matching size, up to 9 world pixels. Place, shape and darkness of the shadows stay as in the original, and 0 % is the original.
+It takes around 0.3 ms at 3840×2400 on the RTX 3050 Ti. Shadows fall on the floor only, as in the original.
 
 ## Shortcuts for windows
 

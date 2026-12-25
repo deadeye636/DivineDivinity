@@ -22,6 +22,8 @@ bool effectsEnabled();      // chosen by the player; they show only while HD is 
 void setEffectsEnabled(bool enabled);
 double glowStrength();      // 0 none, 1 strong
 void setGlowStrength(double strength);
+double shadowSoftness();    // 0 hard as in the original, 1 very soft
+void setShadowSoftness(double softness);
 
 // Notes what the original renderer has just drawn. `container` is its CSpriteContainer. The images are read here, because the
 // game may free them later.

@@ -12,7 +12,7 @@ namespace {
 
 constexpr RECT kReset{270, 78, 340, 106}, kZoomTrack{24, 88, 246, 96}, kSwitch{270, 124, 340, 152}, kDetailTrack{24, 192, 246, 200},
     kEffectsSwitch{270, 220, 340, 248}, kGlowTrack{24, 288, 246, 296},
-    kFlameTrack{24, 334, 246, 342}, kSizeTrack{24, 396, 246, 404};
+    kFlameTrack{24, 334, 246, 342}, kShadowTrack{24, 380, 246, 388}, kSizeTrack{24, 442, 246, 450};
 constexpr double kSlowest = 0.25;
 constexpr double kMinimum = 0.5, kMaximum = 2.0;
 
@@ -20,7 +20,7 @@ bool hdPossible() { return hdAvailable() && zoomAvailable(); }
 
 class SettingsPanel final : public PanelWindow {
 public:
-    SettingsPanel() : PanelWindow(360, 456, 'Z', kMiddle) {}
+    SettingsPanel() : PanelWindow(360, 502, 'Z', kMiddle) {}
 
     void flash() {
         if (isOpen()) return;
@@ -30,7 +30,7 @@ public:
     void stopFlash() { m_flashUntil = 0; }
 
 private:
-    enum Slider { kNone, kZoom, kDetail, kGlow, kFlame, kSize };
+    enum Slider { kNone, kZoom, kDetail, kGlow, kFlame, kShadow, kSize };
 
     bool visible() override { return isOpen() || (m_flashUntil && static_cast<int>(m_flashUntil - GetTickCount()) > 0); }
 
@@ -39,12 +39,13 @@ private:
 
     void drag() override {
         if (m_dragging == kNone) return;
-        const RECT track = scaled(m_dragging == kZoom ? kZoomTrack : m_dragging == kDetail ? kDetailTrack : m_dragging == kGlow ? kGlowTrack : m_dragging == kFlame ? kFlameTrack : kSizeTrack);
+        const RECT track = scaled(m_dragging == kZoom ? kZoomTrack : m_dragging == kDetail ? kDetailTrack : m_dragging == kGlow ? kGlowTrack : m_dragging == kFlame ? kFlameTrack : m_dragging == kShadow ? kShadowTrack : kSizeTrack);
         const double part = std::clamp(double(m_mouse.x - track.left) / (track.right - track.left), 0.0, 1.0);
         if (m_dragging == kZoom) setZoom(kMinimum * std::pow(kMaximum / kMinimum, part));
         else if (m_dragging == kDetail) setHdDetail(part);
         else if (m_dragging == kGlow) setGlowStrength(part);
         else if (m_dragging == kFlame) setFlameSpeed(kSlowest + part * (1 - kSlowest));
+        else if (m_dragging == kShadow) setShadowSoftness(part);
         else m_size = static_cast<int>(std::lround((kSmallestInterface + part * (kLargestInterface - kSmallestInterface)) / 5)) * 5;
         redraw();
     }
@@ -79,6 +80,9 @@ private:
         } else if (hdPossible() && hdEnabled() && effectsEnabled() && flamesAvailable() && onSlider(kFlameTrack)) {
             m_dragging = kFlame;
             drag();
+        } else if (hdPossible() && hdEnabled() && effectsEnabled() && onSlider(kShadowTrack)) {
+            m_dragging = kShadow;
+            drag();
         } else if (zoomAvailable() && onSlider(kSizeTrack)) {
             m_dragging = kSize;
             drag();
@@ -86,9 +90,10 @@ private:
     }
 
     bool outdated() override {
-        const Shown now{currentZoom(), hdDetail(), glowStrength(), hdEnabled(), hdAvailable(), effectsEnabled(), flameSpeed()};
+        const Shown now{currentZoom(), hdDetail(), glowStrength(), hdEnabled(), hdAvailable(), effectsEnabled(), flameSpeed(), shadowSoftness()};
         const bool changed = now.zoom != m_shown.zoom || now.detail != m_shown.detail || now.hd != m_shown.hd ||
-                             now.available != m_shown.available || now.glow != m_shown.glow || now.effects != m_shown.effects || now.flames != m_shown.flames;
+                             now.available != m_shown.available || now.glow != m_shown.glow || now.effects != m_shown.effects || now.flames != m_shown.flames ||
+                             now.shadows != m_shown.shadows;
         m_shown = now;
         return changed;
     }
@@ -136,20 +141,24 @@ private:
             text(tr(L"Speed of flames", L"Tempo der Flammen"), {24, 300, 200, 322}, 13, DT_LEFT);
             text(value, {180, 300, 246, 322}, 13, DT_RIGHT);
         }
+        swprintf(value, 16, L"%d %%", static_cast<int>(std::lround(shadowSoftness() * 100)));
+        text(tr(L"Softness of shadows", L"Weichheit der Schatten"), {24, 346, 200, 368}, 13, DT_LEFT);
+        text(value, {180, 346, 246, 368}, 13, DT_RIGHT);
         SetTextColor(m_dc, kText);
         drawSlider(kGlowTrack, glowStrength(), kGlow);
+        drawSlider(kShadowTrack, shadowSoftness(), kShadow);
         if (flamesAvailable()) drawSlider(kFlameTrack, (flameSpeed() - kSlowest) / (1 - kSlowest), kFlame);
     }
 
     void drawSize() {
         const int size = m_dragging == kSize ? m_size : wantedInterfaceSize();
-        text(tr(L"Interface", L"Oberfläche"), {24, 358, 200, 386}, 20, DT_LEFT);
+        text(tr(L"Interface", L"Oberfläche"), {24, 404, 200, 432}, 20, DT_LEFT);
         wchar_t value[16];
         swprintf(value, 16, L"%d %%", size);
-        text(value, {180, 360, 246, 386}, 13, DT_RIGHT);
+        text(value, {180, 406, 246, 432}, 13, DT_RIGHT);
         drawSlider(kSizeTrack, double(size - kSmallestInterface) / (kLargestInterface - kSmallestInterface), kSize);
         if (size != interfaceSize())
-            text(tr(L"Takes effect when the game starts again", L"Gilt ab dem nächsten Start des Spiels"), {24, 410, 340, 430}, 12, DT_LEFT);
+            text(tr(L"Takes effect when the game starts again", L"Gilt ab dem nächsten Start des Spiels"), {24, 456, 340, 476}, 12, DT_LEFT);
     }
 
     void draw() override {
@@ -170,10 +179,10 @@ private:
         }
         drawHd();
         if (zoomAvailable()) drawSize();
-        text(isOpen() ? tr(L"Close: Ctrl+Z or Esc", L"Schließen: Strg+Z oder Esc") : tr(L"Settings: Ctrl+Z", L"Einstellen: Strg+Z"), {24, 430, 340, 452}, 11, DT_LEFT);
+        text(isOpen() ? tr(L"Close: Ctrl+Z or Esc", L"Schließen: Strg+Z oder Esc") : tr(L"Settings: Ctrl+Z", L"Einstellen: Strg+Z"), {24, 476, 340, 498}, 11, DT_LEFT);
     }
 
-    struct Shown { double zoom = 0, detail = -1, glow = -1; bool hd = false, available = false, effects = false; double flames = -1; } m_shown;
+    struct Shown { double zoom = 0, detail = -1, glow = -1; bool hd = false, available = false, effects = false; double flames = -1, shadows = -1; } m_shown;
     Slider m_dragging = kNone;
     int m_size = 100;       // while its slider is dragged
     DWORD m_flashUntil = 0;

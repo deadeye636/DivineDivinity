@@ -12,6 +12,7 @@ struct Settings {
     double hdDetail = 1.0;      // 0 soft original, 1 full HD
     bool effects = true;        // modern effects on top of the HD world
     double glow = 0.5;          // strength of the light around fire and magic, 0 to 1
+    double shadowSoftness = 0.5; // of the edges of shadows, 0 as in the original
     double flameSpeed = 0.5;    // of the pictures of fires and lamps, 1 as in the original
     bool escCloses = true;      // ESC closes the topmost window of the game before it opens the menu
     int takeAllKey = VK_SPACE;  // virtual key that empties an open container, 0 for none

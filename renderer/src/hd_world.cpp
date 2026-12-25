@@ -22,7 +22,10 @@ constexpr int kTile = 64;
 
 enum Kind { kPlain, kLamp, kUnknown };    // what may glow: nothing, everything bright, or bright and colorful things
 struct Item { std::shared_ptr<HdImage> image; int x, y; bool mirrored, flipped; float opacity; Kind kind = kPlain; const RECT *clip = nullptr; };
-struct Scene { std::vector<Item> floor, sprites; POINT camera; };
+// The shadow of an image on the floor. The original draws the outline once more: upright things at half the height and slanted to the
+// right, the others as they are. `lift` is how high the thing is above the floor.
+struct Shadow { std::shared_ptr<HdImage> image; int x, y, lift; bool upright, mirrored, flipped; };
+struct Scene { std::vector<Item> floor, sprites; std::vector<Shadow> shadows; POINT camera; };
 Scene g_scene;
 bool g_recorded = false;
 // Return addresses in div.exe 1.0.0.62 of the calls that draw a single letter and a finished line of text.
@@ -45,13 +48,16 @@ template <class T> T field(const void *object, int offset) {
     return value;
 }
 
-struct Drawn { uint32_t address; int x, y; uint32_t flags; int depth, alpha; };
+struct Drawn { uint32_t address; int x, y; uint32_t flags; int depth, alpha, lift; };
 
 constexpr uint32_t kMirrored = 0x20, kFlipped = 0x40, kFloorPart = 0x2000, kShadow = 8;
+// Shadows are entries of their own, or an image draws its shadow with it. Either way a flag tells whether it stands upright.
+constexpr uint32_t kIsShadow = 0x10000, kUprightShadow = 0x20000, kOnlyShadow = 0x80000, kUpright = 0x80, kNoShadow = 0xa0c000;
 
 Drawn drawnFrom(const uint8_t *parameters) {
     return {field<uint32_t>(parameters, 0), field<int>(parameters, 4), field<int>(parameters, 8),
-            field<uint32_t>(parameters, 0x10), field<int>(parameters, 0x24), field<int>(parameters, 0x28)};
+            field<uint32_t>(parameters, 0x10), field<int>(parameters, 0x24), field<int>(parameters, 0x28),
+            field<int>(parameters, 0x20)};
 }
 
 // The original knows four steps. Below the last one it draws nothing.
@@ -66,7 +72,7 @@ bool plain(uint32_t flags) {
 struct Tile { uint32_t base, overlay; int x, y; };
 
 // The lists of the original renderer, in the order it draws them. Offsets in slash4.dll of release 1.0.0.62.
-void readLists(const uint8_t *container, std::vector<Tile> *floor, std::vector<Drawn> *sprites) {
+void readLists(const uint8_t *container, std::vector<Tile> *floor, std::vector<Drawn> *sprites, std::vector<Drawn> *shadows) {
     const auto *ground = field<const uint8_t *>(container, 0x10);
     int x = field<int>(ground, 0x34) - field<int>(ground, 0x2c), y = field<int>(ground, 0x38) - field<int>(ground, 0x30);
     const int left = x, width = field<int>(ground, 0x14), height = field<int>(ground, 0x18);
@@ -91,11 +97,8 @@ void readLists(const uint8_t *container, std::vector<Tile> *floor, std::vector<D
             ++i;
             continue;
         }
-        Drawn d;
-        if (k < extraCount && (i >= count || field<int>(records[i], 0x30) <= field<int>(extra[k], 0x24)))
-            d = drawnFrom(extra[k++]);
-        else
-            d = drawnFrom(records[i++] + 0xc);
+        const bool fromExtra = k < extraCount && (i >= count || field<int>(records[i], 0x30) <= field<int>(extra[k], 0x24));
+        const Drawn d = drawnFrom(fromExtra ? extra[k++] : records[i++] + 0xc);
         if ((d.flags & kFloorPart) && !(d.flags & (kShadow | 2))) {
             // An overlay the original submits as sprite of its own. The packs know the floor with its overlay.
             const auto place = places.find({d.x, d.y});
@@ -103,12 +106,14 @@ void readLists(const uint8_t *container, std::vector<Tile> *floor, std::vector<D
         } else if (plain(d.flags) && opacityOf(d.alpha) > 0) {
             sprites->push_back(d);
         }
+        // The original draws shadows for the first list only, and none for glowing or single-coloured images.
+        if (!fromExtra && !(d.flags & kNoShadow) && (d.flags & (kIsShadow | kShadow | kOnlyShadow))) shadows->push_back(d);
     }
 }
 
-bool readListsSafely(const uint8_t *container, std::vector<Tile> *floor, std::vector<Drawn> *sprites) {
+bool readListsSafely(const uint8_t *container, std::vector<Tile> *floor, std::vector<Drawn> *sprites, std::vector<Drawn> *shadows) {
     __try {
-        readLists(container, floor, sprites);
+        readLists(container, floor, sprites, shadows);
         return true;
     } __except (GetExceptionCode() == EXCEPTION_ACCESS_VIOLATION ? EXCEPTION_EXECUTE_HANDLER : EXCEPTION_CONTINUE_SEARCH) {
         return false;
@@ -124,6 +129,7 @@ cbuffer Constants : register(b0) {
     float factor, detail;       // output pixels per world pixel, strength of the detail
     float2 outputOffset;
     float view, glow;           // view: hd_view of the settings, glow: strength
+    float softness;             // of shadows
 };
 cbuffer Figure : register(b1) {
     int4 layerPlace[5];         // left, top in world pixels, width, height of the layer in texels of the step; none if 0
@@ -296,6 +302,56 @@ FloorLight floorLightPixel(float4 position : SV_Position) {
     o.plain = float4(lightPlain.Load(at).rgb * isFloor, 0);
     return o;
 }
+// --- soft shadows: sharp where a thing stands, softer the higher the part is that throws the shadow.
+
+struct ShadowVarying { float4 position : SV_Position; float2 at : TEXCOORD; float height : HEIGHT; };
+// opacity: how far the upper edge is moved to the right, id: height of the upper edge above the floor, kind: of the lower one
+ShadowVarying shadowVertex(Instance i, uint corner : SV_VertexID) {
+    float2 part = float2(corner & 1, corner >> 1), place = lerp(i.place.xy, i.place.zw, part);
+    place.x += i.opacity * (1 - part.y);
+    ShadowVarying v;
+    v.position = float4(place * scale + offset, 0, 1);
+    v.at = lerp(i.area.xy, i.area.zw, part);
+    v.height = lerp(i.id, i.kind, part.y);
+    return v;
+}
+float2 shadowPixel(ShadowVarying v) : SV_Target {
+    clip(image.SampleLevel(nearest, v.at, 0).a - 0.5);
+    return float2(v.height, 1);
+}
+// Around each shadow: sums of the height and of the pixels in shadow (t0), first across, then down. offset: direction
+float2 shadowNear(float4 position : SV_Position) : SV_Target {
+    int2 at = int2(position.xy), last = int2(worldSize) - 1;
+    float2 sum = 0;
+    for (int i = -8; i <= 8; ++i) {
+        float2 c = image.Load(int3(clamp(at + i * int2(offset), 0, last), 0)).rg;
+        sum += float2(c.r * c.g, c.g) * exp(-i * i / 24.0);
+    }
+    return offset.y ? sum : float2(sum.r / max(sum.g, 1e-4), sum.g);
+}
+// The light of the floor (t3, t4), averaged over a disc whose size follows from the height. t0: result of shadowNear
+FloorLight softShadowPixel(float4 position : SV_Position) {
+    int3 pixel = int3(position.xy, 0);
+    float2 near = image.Load(pixel).rg;
+    FloorLight o;
+    o.lit = layers[0].Load(pixel);
+    o.plain = layers[1].Load(pixel);
+    float radius = near.g > 0.01 ? min(near.r / max(near.g, 1e-4) * 0.1 * softness, 9) : 0;
+    [branch] if (radius < 0.4) return o;
+    float3 lit = 0, plain = 0;
+    static const int taps = 40;
+    for (int i = 0; i < taps; ++i) {
+        float part = (i + 0.5) / taps, angle = i * 2.39996;
+        float2 at = (position.xy + radius * sqrt(part) * float2(cos(angle), sin(angle))) / worldSize;
+        float weight = 1 - 0.75 * part;
+        lit += layers[0].SampleLevel(smooth, at, 0).rgb * weight;
+        plain += layers[1].SampleLevel(smooth, at, 0).rgb * weight;
+    }
+    float whole = taps * (1 - 0.75 * 0.5);
+    o.lit = float4(lit / whole, 0);
+    o.plain = float4(plain / whole, 0);
+    return o;
+}
 // The same weights as `spline`, with four filtered accesses instead of sixteen.
 float3 splined(Texture2D from, float2 at) {
     float2 base = floor(at), part = at - base;
@@ -460,7 +516,8 @@ Glow glowPixel(float4 position : SV_Position) {
 }
 )";
 
-struct Constants { float scale[2], offset[2], worldSize[2], factor, detail, outputOffset[2], view, glow; };
+struct Constants { float scale[2], offset[2], worldSize[2], factor, detail, outputOffset[2], view, glow, softness, unused[3]; };
+static_assert(sizeof(Constants) % 16 == 0);
 struct FigureConstants { int place[kFigureLayers][4], perPixel, step, unused[2]; };
 static_assert(sizeof(FigureConstants) == 96);
 struct Instance { float place[4], area[4], size[2], opacity, id, kind; };
@@ -477,16 +534,17 @@ struct Target {
 
 struct Graphics {
     ComPtr<ID3D11Device> device;
-    ComPtr<ID3D11VertexShader> itemVertex, wholeVertex;
-    ComPtr<ID3D11PixelShader> originalPixel, sharpPixel, hdPixel, figurePixel, stackPixel, floorDetail, floorPixel, floorLightPixel, groundPixel, lightPixel, glowSource, glowCalm,
+    ComPtr<ID3D11VertexShader> itemVertex, wholeVertex, shadowVertex;
+    ComPtr<ID3D11PixelShader> originalPixel, sharpPixel, hdPixel, figurePixel, stackPixel, floorDetail, floorPixel, floorLightPixel, shadowPixel, shadowNear, softShadowPixel, groundPixel, lightPixel, glowSource, glowCalm,
         glowStep, glowPixel, interfaceSharp, interfaceHd, interfaceFigure, interfacePixel;
     ComPtr<ID3D11InputLayout> layout;
     ComPtr<ID3D11Buffer> constants, figureConstants, instances;
     UINT capacity = 0;
     ComPtr<ID3D11SamplerState> nearest, smooth;
-    ComPtr<ID3D11BlendState> over, add, shine;
+    ComPtr<ID3D11BlendState> over, add, shine, highest;
     ComPtr<ID3D11RasterizerState> bothSides;
     Target plain, plainIds, floor, ground, picture, light, added, floorLit, floorPlain;
+    Target shadows, shadowsAcross, shadowsNear, softLit, softPlain;
     Target interfacePlain, interfaceImages, interfacePicture;
     Target glow[kGlowSteps];    // each half as large as the one before, the first half as large as the world
     Target calm[2];             // light around fire of this picture and the last one, in turn
@@ -537,6 +595,12 @@ bool ensureTargets(SIZE world, SIZE output) {
            // The additions to the floor are signed, so this one needs a format for negative numbers.
            ensureTarget(g.ground, output, DXGI_FORMAT_R16G16B16A16_FLOAT) &&
            ensureTarget(g.picture, output, DXGI_FORMAT_R16G16B16A16_FLOAT);
+}
+
+bool ensureShadows(SIZE world) {
+    return ensureTarget(g.shadows, world, DXGI_FORMAT_R16G16_FLOAT) && ensureTarget(g.shadowsAcross, world, DXGI_FORMAT_R16G16_FLOAT) &&
+           ensureTarget(g.shadowsNear, world, DXGI_FORMAT_R16G16_FLOAT) && ensureTarget(g.softLit, world, DXGI_FORMAT_R16G16B16A16_FLOAT) &&
+           ensureTarget(g.softPlain, world, DXGI_FORMAT_R16G16B16A16_FLOAT);
 }
 
 bool ensureGlow(SIZE world) {
@@ -685,7 +749,8 @@ struct Painter {
         const D3D11_VIEWPORT viewport{0, 0, w, h, 0, 1};
         context->RSSetViewports(1, &viewport);
         const Constants c{{2 * scale / w, -2 * scale / h}, {2 * left / w - 1, 1 - 2 * top / h},
-                          {float(source.cx), float(source.cy)}, scale, float(hdDetail()), {left, top}, float(g_settings.hdView), float(glowStrength())};
+                          {float(source.cx), float(source.cy)}, scale, float(hdDetail()), {left, top}, float(g_settings.hdView), float(glowStrength()),
+                          float(shadowSoftness()), {}};
         context->UpdateSubresource(g.constants.Get(), 0, nullptr, &c, 0, 0);
     }
     void items() const {
@@ -746,6 +811,15 @@ void setGlowStrength(double strength) {
     saveSetting("glow", static_cast<int>(std::lround(strength * 100)));
 }
 
+double shadowSoftness() { return g_settings.shadowSoftness; }
+
+void setShadowSoftness(double softness) {
+    softness = std::clamp(std::round(softness * 20) / 20, 0.0, 1.0);
+    if (softness == g_settings.shadowSoftness) return;
+    g_settings.shadowSoftness = softness;
+    saveSetting("shadow_softness", static_cast<int>(std::lround(softness * 100)));
+}
+
 double hdDetail() { return g_settings.hdDetail; }
 
 void setHdDetail(double detail) {
@@ -759,8 +833,9 @@ bool startHdWorld(ID3D11Device *device) {
     stopHdWorld();
     if (!openPacks()) return false;
     g.device = device;
-    const auto items = compile("itemVertex", "vs_5_0"), whole = compile("wholeVertex", "vs_5_0");
-    if (!items || !whole) return false;
+    const auto items = compile("itemVertex", "vs_5_0"), whole = compile("wholeVertex", "vs_5_0"), shadow = compile("shadowVertex", "vs_5_0");
+    if (!items || !whole || !shadow) return false;
+    device->CreateVertexShader(shadow->GetBufferPointer(), shadow->GetBufferSize(), nullptr, &g.shadowVertex);
     device->CreateVertexShader(items->GetBufferPointer(), items->GetBufferSize(), nullptr, &g.itemVertex);
     device->CreateVertexShader(whole->GetBufferPointer(), whole->GetBufferSize(), nullptr, &g.wholeVertex);
     const D3D11_INPUT_CLASSIFICATION each = D3D11_INPUT_PER_INSTANCE_DATA;
@@ -774,7 +849,8 @@ bool startHdWorld(ID3D11Device *device) {
     if (!pixelShader("originalPixel", &g.originalPixel) || !pixelShader("sharpPixel", &g.sharpPixel) ||
         !pixelShader("hdPixel", &g.hdPixel) || !pixelShader("floorDetail", &g.floorDetail) ||
         !pixelShader("figurePixel", &g.figurePixel) || !pixelShader("stackPixel", &g.stackPixel) ||
-        !pixelShader("floorPixel", &g.floorPixel) || !pixelShader("floorLightPixel", &g.floorLightPixel) || !pixelShader("groundPixel", &g.groundPixel) || !pixelShader("lightPixel", &g.lightPixel) ||
+        !pixelShader("floorPixel", &g.floorPixel) || !pixelShader("shadowPixel", &g.shadowPixel) || !pixelShader("shadowNear", &g.shadowNear) ||
+        !pixelShader("softShadowPixel", &g.softShadowPixel) || !pixelShader("floorLightPixel", &g.floorLightPixel) || !pixelShader("groundPixel", &g.groundPixel) || !pixelShader("lightPixel", &g.lightPixel) ||
         !pixelShader("glowSource", &g.glowSource) || !pixelShader("glowCalm", &g.glowCalm) || !pixelShader("glowStep", &g.glowStep) || !pixelShader("glowPixel", &g.glowPixel) ||
         !pixelShader("interfaceSharp", &g.interfaceSharp) || !pixelShader("interfaceHd", &g.interfaceHd) ||
         !pixelShader("interfaceFigure", &g.interfaceFigure) || !pixelShader("interfacePixel", &g.interfacePixel))
@@ -801,6 +877,10 @@ bool startHdWorld(ID3D11Device *device) {
     blend.RenderTarget[0].DestBlend = blend.RenderTarget[0].DestBlendAlpha = D3D11_BLEND_ONE;
     blend.RenderTarget[1].RenderTargetWriteMask = 0;
     device->CreateBlendState(&blend, &g.add);
+    D3D11_BLEND_DESC highest{};
+    highest.RenderTarget[0] = {TRUE, D3D11_BLEND_ONE, D3D11_BLEND_ONE, D3D11_BLEND_OP_MAX, D3D11_BLEND_ONE,
+                               D3D11_BLEND_ONE, D3D11_BLEND_OP_MAX, D3D11_COLOR_WRITE_ENABLE_ALL};
+    device->CreateBlendState(&highest, &g.highest);
     D3D11_BLEND_DESC shine{};
     shine.RenderTarget[0] = {TRUE, D3D11_BLEND_ONE, D3D11_BLEND_SRC1_COLOR, D3D11_BLEND_OP_ADD, D3D11_BLEND_ZERO,
                              D3D11_BLEND_ONE, D3D11_BLEND_OP_ADD, D3D11_COLOR_WRITE_ENABLE_ALL};
@@ -810,7 +890,7 @@ bool startHdWorld(ID3D11Device *device) {
     r.CullMode = D3D11_CULL_NONE;
     device->CreateRasterizerState(&r, &g.bothSides);
     g_started = g.itemVertex && g.wholeVertex && g.layout && g.constants && g.figureConstants && g.nearest && g.smooth && g.over && g.add &&
-                g.shine && g.bothSides;
+                g.shine && g.highest && g.shadowVertex && g.bothSides;
     return g_started;
 }
 
@@ -825,6 +905,7 @@ void stopHdWorld() {
 void dropScene() {
     g_scene.floor.clear();
     g_scene.sprites.clear();
+    g_scene.shadows.clear();
     g_recorded = false;
 }
 
@@ -840,6 +921,7 @@ void tidyHdWorld() {
     off = hdEnabled() ? 0 : off + 1;
     if (off == 1200) g.interfacePlain = g.interfaceImages = g.interfacePicture = {};
     if (off == 1200) g.plain = g.plainIds = g.floor = g.ground = g.picture = g.light = g.added = g.floorLit = g.floorPlain = {};
+    if (off == 1200) g.shadows = g.shadowsAcross = g.shadowsNear = g.softLit = g.softPlain = {};
     if (off == 1200) {
         std::fill(std::begin(g.glow), std::end(g.glow), Target{});
         std::fill(std::begin(g.calm), std::end(g.calm), Target{});
@@ -851,10 +933,11 @@ void recordScene(const uint8_t *container, POINT camera) {
     dropScene();
     g_scene.camera = camera;
     static std::vector<Tile> floor;
-    static std::vector<Drawn> sprites;
+    static std::vector<Drawn> sprites, shadows;
     floor.clear();
     sprites.clear();
-    if (!readListsSafely(container, &floor, &sprites)) {
+    shadows.clear();
+    if (!readListsSafely(container, &floor, &sprites, &shadows)) {
         logLine("no HD from now on: the lists of the original renderer look different than expected");
         g_started = false;
         return;
@@ -870,6 +953,11 @@ void recordScene(const uint8_t *container, POINT camera) {
             if (auto image = spriteImage(g.device.Get(), d.address))
                 g_scene.sprites.push_back({image, d.x, d.y, (d.flags & kMirrored) != 0, (d.flags & kFlipped) != 0, opacityOf(d.alpha), kind});
         }
+        if (effectsEnabled() && shadowSoftness() > 0)
+            for (const Drawn &d : shadows)
+                if (auto image = spriteImage(g.device.Get(), d.address))
+                    g_scene.shadows.push_back({image, d.x + d.lift / 4, d.y + d.lift / 2, d.lift, (d.flags & (d.flags & kIsShadow ? kUprightShadow : kUpright)) != 0,
+                                               (d.flags & kMirrored) != 0, (d.flags & kFlipped) != 0});
         g_recorded = true;
     } catch (const std::bad_alloc &) { // this picture shows the original
         dropScene();
@@ -1066,6 +1154,19 @@ ID3D11ShaderResourceView *drawHdWorld(ID3D11DeviceContext *context, ID3D11Shader
         views.push_back(ready ? i.image->hd.Get() : i.image->original.Get());
         hd.push_back(!ready ? g.sharpPixel.Get() : i.image->figure ? g.figurePixel.Get() : g.hdPixel.Get());
     }
+    const size_t shadowed = instances.size();
+    for (const Shadow &s : g_scene.shadows) {
+        Instance i = originalInstance({s.image, s.x, s.y, s.mirrored, s.flipped, 0}, 0);
+        const float height = float(s.image->height);
+        if (s.upright) {
+            i.place[1] += std::floor(height / 2);
+            i.opacity = height / 4;
+        }
+        i.id = s.lift + (s.upright ? height : 0);
+        i.kind = float(s.lift);
+        instances.push_back(i);
+        views.push_back(s.image->original.Get());
+    }
     if (instances.empty()) return nullptr;
     if (!uploadInstances(context, instances)) return nullptr;
 
@@ -1102,8 +1203,34 @@ ID3D11ShaderResourceView *drawHdWorld(ID3D11DeviceContext *context, ID3D11Shader
     ID3D11ShaderResourceView *results[] = {g.light.view.Get(), g.plain.view.Get(), g.added.view.Get()};
     context->PSSetShaderResources(8, 3, results);
     whole(g.floorLightPixel.Get());
-
+    const Target *floorLit = &g.floorLit, *floorPlain = &g.floorPlain;
     gpuStep(context, "compare");
+    static bool withoutShadows = false;     // no memory for it: the shadows stay hard, and the log short
+    if (instances.size() > shadowed && !withoutShadows && !(withoutShadows = !ensureShadows(world))) {
+        begin(g.shadows, nullptr, 1, 0, 0);
+        context->ClearRenderTargetView(g.shadows.target.Get(), black);
+        items();
+        context->VSSetShader(g.shadowVertex.Get(), nullptr, 0);
+        context->PSSetShader(g.shadowPixel.Get(), nullptr, 0);
+        context->OMSetBlendState(g.highest.Get(), nullptr, 0xffffffff);
+        for (size_t i = shadowed; i < instances.size(); ++i) draw(i);
+        auto collect = [&](const Target &to, const Target &from, float across, float down) {
+            begin(to, nullptr, 1, 0, 0);
+            const Constants c{{}, {across, down}, {float(world.cx), float(world.cy)}};
+            context->UpdateSubresource(g.constants.Get(), 0, nullptr, &c, 0, 0);
+            context->PSSetShaderResources(0, 1, from.view.GetAddressOf());
+            whole(g.shadowNear.Get());
+        };
+        collect(g.shadowsAcross, g.shadows, 1, 0);
+        collect(g.shadowsNear, g.shadowsAcross, 0, 1);
+        begin(g.softLit, &g.softPlain, 1, 0, 0);
+        ID3D11ShaderResourceView *hard[] = {g.shadowsNear.view.Get(), nullptr, nullptr, g.floorLit.view.Get(), g.floorPlain.view.Get()};
+        context->PSSetShaderResources(0, 5, hard);
+        whole(g.softShadowPixel.Get());
+        floorLit = &g.softLit;
+        floorPlain = &g.softPlain;
+        gpuStep(context, "shadows");
+    }
 
     // 3. The floor in HD, then with its light.
     begin(g.ground, nullptr, placement.scale, placement.left, placement.top);
@@ -1118,7 +1245,7 @@ ID3D11ShaderResourceView *drawHdWorld(ID3D11DeviceContext *context, ID3D11Shader
     ID3D11ShaderResourceView *light[] = {g.light.view.Get(), g.plain.view.Get(), g.added.view.Get()};
     context->PSSetShaderResources(8, 3, light);
     context->PSSetShaderResources(0, 1, g.ground.view.GetAddressOf());
-    ID3D11ShaderResourceView *ofFloor[] = {g.floorLit.view.Get(), g.floorPlain.view.Get()};
+    ID3D11ShaderResourceView *ofFloor[] = {floorLit->view.Get(), floorPlain->view.Get()};
     context->PSSetShaderResources(3, 2, ofFloor);
     whole(g.groundPixel.Get());
 
@@ -1127,7 +1254,7 @@ ID3D11ShaderResourceView *drawHdWorld(ID3D11DeviceContext *context, ID3D11Shader
     // 4. The sprites on top, each with its own light.
     items();
     context->OMSetBlendState(g.over.Get(), nullptr, 0xffffffff);
-    for (size_t i = enlarged; i < instances.size(); ++i) {
+    for (size_t i = enlarged; i < shadowed; ++i) {
         context->PSSetShader(hd[i - enlarged], nullptr, 0);
         draw(i);
     }

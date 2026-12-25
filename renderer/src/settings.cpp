@@ -43,6 +43,7 @@ void loadSettings() {
     g_settings.hdDetail = std::clamp(number("display", "hd_detail", 100), 0, 100) / 100.0;
     g_settings.effects = number("display", "effects", 1) != 0;
     g_settings.glow = std::clamp(number("display", "glow", 50), 0, 100) / 100.0;
+    g_settings.shadowSoftness = std::clamp(number("display", "shadow_softness", 50), 0, 100) / 100.0;
     g_settings.flameSpeed = std::clamp(number("display", "flame_speed", 50), 25, 100) / 100.0;
     g_settings.escCloses = number("keys", "esc_closes_windows", 1) != 0;
     g_settings.takeAllKey = std::clamp(number("keys", "take_all", VK_SPACE), 0, 254);

@@ -47,6 +47,7 @@ Every milestone starts only after a go.
 - [ ] **M5** Effects ([Spec 03](03-effects.md))
   - [x] F1 Glow of fire and magic, can be switched off and adjusted in the window with Ctrl+Z (2026-12-25)
   - [x] F8 Speed of flames adjustable, 50 % by default (2026-12-25)
+  - [x] F4 Soft shadows, softer with the height of what throws them, 50 % by default (2026-12-25)
 - [x] **Cheats** for playing and testing, off by default (E11, [Spec 04](04-cheats.md))
   - [x] Freeze health, mana and stamina, change attributes, level +1 ([renderer](../renderer/README.md#cheats), 2026-12-24)
   - [x] Turn off wear, teleport to named places (2026-12-25)
