@@ -147,10 +147,16 @@ void __fastcall drawHeading(void *self, void *, int x, int y, int depth, int fla
     reinterpret_cast<LineFn>(kDrawLine)(self, x, y + std::max(0, (screen - page) / 2), depth, flags, align);
 }
 
+// Every time its window becomes active the game switches to 640x480 and back, to get its full screen again. Ours never loses it. The
+// switch takes time, and in a cutscene the world stays black after it. The game itself skips it when it runs in a window.
+constexpr uintptr_t kSwitchesMode = 0x40cb4a, kAfterSwitch = 0x40cc2e;
+constexpr uint8_t kSwitchCode[] = {0x0f, 0x85, 0xde, 0x00, 0x00, 0x00};   // jne kAfterSwitch
+
 } // namespace
 
 void startGameWindows() {
     if (g_available) return;
+    if (!replaceStart(kSwitchesMode, kSwitchCode, sizeof kSwitchCode, reinterpret_cast<void *>(kAfterSwitch))) logLine("switch of the display mode not found");
     for (const uintptr_t call : kHeadingCalls)
         if (!redirectCall(call, kDrawLine, reinterpret_cast<void *>(&drawHeading))) logLine("heading at %x not found", static_cast<unsigned>(call));
     g_available = callMatches(kFindCall, kFindWindow) && callMatches(kMoveCall, kMoveItem) &&

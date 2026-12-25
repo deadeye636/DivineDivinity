@@ -194,7 +194,12 @@ Read in the code on 2026-12-23 and confirmed in the game with `renderer/`.
 - The DLL creates the window, `div.exe` supplies the window procedure `0x40c890`. If the window loses focus, the
   game sets `0x658d00` and stands still. On every activation it briefly switches to 640×480 and back,
   or to 800×600 instead if the image width is 640 or 1024 (`0x40cb72`). If the field `+0x28` of the settings is set, the
-  switch is skipped.
+  switch is skipped. In a cutscene the world stays black after such a switch until the conversation
+  ends; only the conversation is drawn (seen on 2026-12-25 in Aleroth, in front of the healer's house). Our renderer needs no
+  switch and jumps from `0x40cb4a` to `0x40cc2e` (`game_windows.cpp`).
+- Around the switch the game saves the fog over unexplored land to `shroud.tmp` (`0x40c110`) and loads it again (`0x40c120`), which
+  uses the position of the hero. The black world is probably fog around the camera, which is elsewhere in a cutscene; not measured.
+  Videos save, switch and load the same way (`0x40d1d0`), and that is unchanged.
 - The game reads the mouse position at three sites with `GetCursorPos` and `ScreenToClient` (`0x4a224b`, `0x4a265c`,
   `0x4a30bc`).
 - The game evaluates keys on release (`0x40cd4c`). `0x6496dc` discards a release that was not preceded by a press. Anyone

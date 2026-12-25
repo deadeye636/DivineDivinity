@@ -91,6 +91,7 @@ LRESULT CALLBACK windowProcedure(HWND window, UINT message, WPARAM wParam, LPARA
         return 0;
     }
     if (gameWindowMessage(message, wParam, lParam)) return 0;
+    if (message == WM_ACTIVATE) logLine(LOWORD(wParam) == WA_INACTIVE ? "window inactive" : "window active");
     // The game stops when it loses the focus; a test runs in the background.
     if (g_settings.testInput && ((message == WM_ACTIVATE && LOWORD(wParam) == WA_INACTIVE) ||
                                  (message == WM_ACTIVATEAPP && !wParam) || message == WM_KILLFOCUS))

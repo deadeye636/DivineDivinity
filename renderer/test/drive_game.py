@@ -85,7 +85,7 @@ def start():
         time.sleep(1)
         if not window():
             continue
-        if not active:   # once only: every activation switches the display mode back and forth
+        if not active:   # once is enough
             activate()
             active = True
         # The menu redraws all the time, the loading screen only between two files.
