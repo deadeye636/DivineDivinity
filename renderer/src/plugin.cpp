@@ -5,6 +5,7 @@
 
 #include "cheats.h"
 #include "ddraw_shim.h"
+#include "game_windows.h"
 #include "layers.h"
 #include "panel.h"
 #include "presenter.h"
@@ -89,6 +90,7 @@ LRESULT CALLBACK windowProcedure(HWND window, UINT message, WPARAM wParam, LPARA
         finishRequests();
         return 0;
     }
+    if (gameWindowMessage(message, wParam, lParam)) return 0;
     // The game stops when it loses the focus; a test runs in the background.
     if (g_settings.testInput && ((message == WM_ACTIVATE && LOWORD(wParam) == WA_INACTIVE) ||
                                  (message == WM_ACTIVATEAPP && !wParam) || message == WM_KILLFOCUS))

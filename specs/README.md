@@ -52,10 +52,10 @@ Every milestone starts only after a go.
   - [x] Items and gold (2026-12-25)
 - [ ] **M6** Interface, fonts, complete settings menu, installation
   - [ ] Our own windows in the look of the game, together with the HD interface (E13)
-  - [ ] ESC closes the topmost open window with each press; if none is open, the menu appears as before. Conversations and trade
+  - [x] (2026-12-25) ESC closes the topmost open window with each press; if none is open, the menu appears as before. Conversations and trade
     stay unchanged
-  - [ ] An adjustable key takes everything out of the topmost open container. The default is the space bar, which otherwise still
-    pauses. Books are taken instead of opened. Full carrying capacity and rejected items need tests of their own
+  - [x] (2026-12-25) An adjustable key takes everything out of the topmost open container. The default is the space bar, which otherwise still
+    pauses. Books are taken instead of opened. What is too heavy stays in the container
 
   Both are built by us, the model is the [quality-of-life mod](../docs/sources.md#checked-mods).
 

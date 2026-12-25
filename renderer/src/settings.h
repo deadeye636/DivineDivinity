@@ -13,6 +13,8 @@ struct Settings {
     bool effects = true;        // modern effects on top of the HD world
     double glow = 0.5;          // strength of the light around fire and magic, 0 to 1
     double flameSpeed = 0.5;    // of the pictures of fires and lamps, 1 as in the original
+    bool escCloses = true;      // ESC closes the topmost window of the game before it opens the menu
+    int takeAllKey = VK_SPACE;  // virtual key that empties an open container, 0 for none
     int hdMemory = 1536;        // MB for the images of the world, original and HD; at most 512 if the game has only 2 GB of addresses
     std::string hdPath;         // folder with the packs
     int windowWidth = 0;        // 0: borderless on the whole monitor

@@ -19,6 +19,7 @@ therefore writes to normal memory. Direct3D 11 scales the result up to the monit
 | `src/panel.cpp` | window for the renderer settings: zoom, HD textures, detail, effects |
 | `src/cheat_panel.cpp` | window for the cheats |
 | `src/cheats.cpp` | read and change values of the player character, wear, teleport, items |
+| `src/game_windows.cpp` | shortcuts for the windows of the game: ESC, take everything |
 | `src/flames.cpp` | slow down the pictures of flames |
 | `src/patch.cpp` | redirect calls and methods in the running game |
 | `src/presenter.cpp` | output with Direct3D 11 |
@@ -148,6 +149,18 @@ it was 53 to 56 frames/s in the village with and without the effect, and around 
 and at 90 frames/s, as long as the game kept up. On current computers this looks hectic. At 50% there are 16 to 17 pictures per second. It affects torches, fires, candles, lanterns and glowing crystals, and leaves
 flags, water, figures and the glitter on items alone ([how it works](../docs/original-engine.md#animated-objects-verified)). 100% is the original.
 
+## Shortcuts for windows
+
+- **ESC** closes the topmost window of the game with each press: an open book first, then inventory, containers, equipment and status. If none is open, the menu appears as before.
+  With a conversation, trade, the map, a question, the save dialog or a special window such as the one for charms, both keys work as in the original.
+- **Space bar** takes everything out of an open container. Before each item it asks the game whether the hero can carry it. If not, the hero says so and the rest stays in the container. It takes nothing
+  while pickpocketing, where one item per attempt is the rule, or while choosing an item for a spell; the key pauses then as before. Equipment is not put on, and books are not opened. Without a container,
+  or if it is empty, the space bar pauses as before. Another key can be set with `take_all`.
+
+Tested on 2026-12-25: several windows at once, the save dialog, a conversation with the inventory open, and taking everything from a barrel. There potions, a book, a stack of 2,000 gold coins, a dagger and a helmet all arrived. With an
+overloaded hero and in the state of pickpocketing, both set in memory for the test, everything stayed. Not tested are corpses, bags inside containers,
+a real attempt at pickpocketing and trade.
+
 ## Cheats
 
 Ctrl+H opens a window at the top right, provided `dd_renderer.ini` contains `cheats=1` (`build.ps1 -Install -Cheats` enters it). The default is off.
@@ -187,6 +200,8 @@ The addresses are in [original-engine.md](../docs/original-engine.md#values-of-t
 | `cheats` | 1 allows the cheat window, default 0 |
 | `hd_path` | folder with the packs |
 | `window_width`, `window_height` | size of the window; 0 means whole monitor |
+| `esc_closes_windows` | 1 lets ESC close windows of the game first (default), 0 as in the original |
+| `take_all` | key that empties a container, as a virtual key code; default 32 (space bar), 0 for none |
 | `integrated_gpu` | 1 draws on the power-saving GPU, for example while the other one is computing textures |
 | `vsync` | 1 waits for the monitor (default) |
 | `capture_interval` | saves every nth frame as `dd_capture_<n>.bmp` |

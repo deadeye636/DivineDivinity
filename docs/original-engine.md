@@ -334,6 +334,25 @@ Read in `div.exe` 1.0.0.62 on 2026-12-25 and confirmed in the game with `rendere
 - Bit 11 of the flags (`0x800`) marks a light; `0x59e423` creates the light source from it. Of the 115 looping animations, torches, fires, candles, lanterns, glowing crystals
   and glittering items carry it. The glittering ones also have `sb_twinkle` (`0x200`) at `+0x1c` in the catalog and pause between two rounds. Four fires carry no light: animations 50, 101, 103 and 104.
 
+### Windows and moving items (verified)
+
+Read in `div.exe` 1.0.0.62 on 2026-12-25 and confirmed in the game with `renderer/src/game_windows.cpp`.
+
+- `0x745454` holds the windows in layers: array of pointers at `+4`, number at `+8`. A layer has its windows at `+4` (12 bytes each: window, x, y; the first one is on top), their number at
+  `+8` and at `+0x38` whether it is visible. `0x5270c0(name, 0)` finds a window by its name.
+- Layer 1 holds the ordinary windows, layer 2 the status bar. Save dialog and full-screen pages hide layer 2.
+- A window has its name at `+0x1c`. A 1 at `+0x18` makes `0x526da0` remove it with the next picture; the game does the same when the player closes it.
+- The class tells what it is: `CInventoryPlate2` (vtable `0x6196c4`) for the inventory and all containers, `CDIVINITYTogglePlate` (`0x618dd4`) for status and equipment, `CTextBookPlate` (`0x618a84`)
+  and `CImageBookPlate` (`0x618ac4`) for books, `CTradePlate` (`0x619f3c`) for trade.
+- An inventory window leads to its inventory through `[+0x30] + 0x14`. The inventory has its number at `+0x10`, the number of its items at `+0xc` and its manager at `+0x18`, whose own number is at `+0x14`.
+- `0x507870` moves an item. `this` is `[0x658bf0]`, the arguments are a pointer to six numbers and 0: number of the source inventory, position in it, target figure with bit 31 set, manager of the
+  source, −1, −1. The story uses it. The figure gets the item through `0x42eee0`. It does not check the weight.
+- A click on an item in a container goes another way. With bit `0x800` at `+0x1c` in the catalog, or while pickpocketing, it is taken at `0x5220cf`: `0x517ba0` asks whether the hero can carry it, limit (strength + 80) · 20,
+  then `0x507710` gives it to the hero. Other items are used through `0x508b70`. Dragging puts an item on the mouse pointer through `0x507780`.
+  If `[0x658c38] + 0x18` is the number of the inventory, the hero is pickpocketing, and `0x4d1c70` counts the attempt and closes the window.
+- `0x40cd4c` treats a pressed key. It first asks the full-screen pages at `[0x659f44]` (shown if the byte at `+0x30` is set) and `[0x659f18]` (`+0x28`), then the main menu at `[0x659f50]` (`+0x2c`).
+  At the end ESC opens the menu.
+
 ## Frame rate and resolution
 
 - `config.lcl` contains `game rate 40 fps`. The game clock presumably depends on the tick rate: 2880 ticks are one

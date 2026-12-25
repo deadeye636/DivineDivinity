@@ -61,8 +61,11 @@ if ($Install) {
         if ($Cheats -and $setting[0] -eq 'cheats') { $value = 1 }
         "$($setting[0])=$value"
     }
+    $keys = foreach ($setting in @(@('esc_closes_windows', 1), @('take_all', 32))) {
+        "$($setting[0])=$(if ($before -match "(?m)^$($setting[0])=(\d+)") { $Matches[1] } else { $setting[1] })"
+    }
     @('[display]') + $chosen + @("hd_path=$(Join-Path $root 'assets\hd\packs')", "view_height=$ViewHeight", "window_width=$WindowWidth", "window_height=$WindowHeight",
-        "integrated_gpu=$([int]$IntegratedGpu.IsPresent)", '[debug]',
+        "integrated_gpu=$([int]$IntegratedGpu.IsPresent)", '[keys]') + $keys + @('[debug]',
         "capture_interval=$CaptureInterval", "test_input=$([int]$TestInput.IsPresent)", "hd_view=$HdView", "high_memory=$([int]$HighMemory.IsPresent)") |
         Set-Content -Encoding ascii (Join-Path $work 'dd_renderer.ini')
 

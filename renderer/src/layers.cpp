@@ -1,5 +1,6 @@
 #include "cheats.h"
 #include "flames.h"
+#include "game_windows.h"
 #include "hd_images.h"
 #include "hd_world.h"
 #include "layers.h"
@@ -564,6 +565,7 @@ bool startLayers(HMODULE original, LoadInstance load) {
     g_supported = true;
     startCheats();
     startFlames();
+    startGameWindows();
     logLine("zoom available, now %.2f", g_zoom);
     return true;
 }
