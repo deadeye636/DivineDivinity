@@ -45,6 +45,9 @@ void __cdecl cutImage(uint32_t image, uint32_t shape, uint32_t *result, int *siz
 // The image a result was cut from and the part of it that is left. Null for all others.
 std::shared_ptr<HdImage> uncutImage(ID3D11Device *device, uint32_t address, RECT *rest);
 std::shared_ptr<HdImage> floorImage(ID3D11Device *device, uint32_t base, uint32_t overlay);
+// An image of the interface (bank 8) by its number, loaded at once and not kept. Without `original`.
+bool hasPackImage(int bank, int index);
+std::shared_ptr<HdImage> packImage(ID3D11Device *device, int bank, int index);
 void finishFigure(HdImage &image, ID3D11ShaderResourceView *stacked);
 // Takes the place of the function at 0x557dd0, with which the game stacks the layers of a figure into one image. Calls it and
 // notes the layers.

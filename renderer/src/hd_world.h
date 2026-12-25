@@ -4,6 +4,10 @@
 #include <windows.h>
 #include <d3d11.h>
 #include <cstdint>
+#include <memory>
+#include <vector>
+
+struct HdImage;
 
 bool startHdWorld(ID3D11Device *device);
 void stopHdWorld();
@@ -39,6 +43,9 @@ struct WorldPlacement { float scale, left, top; };
 // the finished world in the size of the output, or null if there is nothing to draw.
 ID3D11ShaderResourceView *drawHdWorld(ID3D11DeviceContext *context, ID3D11ShaderResourceView *original, SIZE world, SIZE output,
                                       const WorldPlacement &placement);
+// Draws one HD image enlarged by `scale` and reads the result back: colours multiplied by their opacity, blue in the lowest byte. Changes
+// render targets, shaders and blending.
+bool renderImage(ID3D11DeviceContext *context, const std::shared_ptr<HdImage> &image, SIZE size, double scale, std::vector<uint32_t> *pixels);
 // The interface with its HD images, in the size of the output, colours multiplied by their opacity. `original` is the interface of
 // the original renderer in the same form. Null if there is nothing to improve.
 ID3D11ShaderResourceView *drawHdInterface(ID3D11DeviceContext *context, ID3D11ShaderResourceView *original, SIZE size, SIZE output,

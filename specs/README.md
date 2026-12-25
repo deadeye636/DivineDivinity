@@ -54,8 +54,8 @@ Every milestone starts only after a go.
   - [x] Bar, icons, window parts and menu pictures in HD ([renderer](../renderer/README.md#interface), 2026-12-25)
   - [x] Texts enlarged smoothly, without a model ([renderer](../renderer/README.md#interface), 2026-12-25)
   - [x] Remaining window frames, buttons and the bar of the map in HD (2026-12-25)
-  - [ ] Map in the journal: more zoom and a sharper picture. The game has no finer map than 1/8 of the world
-  - [ ] Our own windows in the look of the game, together with the HD interface (E13)
+  - [ ] Map in the journal: two more zoom levels. The renderer and `tools/textures/maps.py` are ready, the run for all five maps is open
+  - [x] Our own windows in the look of the game ([renderer](../renderer/README.md#our-own-windows), 2026-12-25)
   - [x] (2026-12-25) ESC closes the topmost open window with each press; if none is open, the menu appears as before. Conversations and trade
     stay unchanged
   - [x] (2026-12-25) An adjustable key takes everything out of the topmost open container. The default is the space bar, which otherwise still

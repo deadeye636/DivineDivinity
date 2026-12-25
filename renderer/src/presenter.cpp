@@ -2,6 +2,7 @@
 #include "presenter.h"
 #include "panel.h"
 #include "settings.h"
+#include "skin.h"
 
 #include <d3d11.h>
 #include <d3dcompiler.h>
@@ -241,8 +242,7 @@ bool updateBrightness() {
 }
 
 // The panel uses the same shader with one texture pixel per output pixel.
-void drawPanel(SIZE out) {
-    const PanelImage image = panelImage(out);
+void drawPanel(const PanelImage &image) {
     if (!image.pixels) return;
     const int width = image.place.right - image.place.left, height = image.place.bottom - image.place.top;
     const bool fresh = !g_panel.texture;
@@ -335,11 +335,13 @@ bool startPresenter(HWND window) {
     g_device->CreateBuffer(&b, nullptr, &g_constants);
     logLine("output %ldx%ld on %ls", out.cx, out.cy, about.Description);
     if (!startHdWorld(g_device.Get())) logLine("no HD textures");
+    startSkin(g_device.Get(), g_context.Get());
     return g_vertexShader && g_pixelShader && g_sampler && g_constants;
 }
 
 void stopPresenter() {
     if (g_context) g_context->ClearState();
+    stopSkin();
     stopHdWorld();
     g_brightness = {};
     g_picture = {};
@@ -377,6 +379,7 @@ void presentPicture(const void *pixels, int width, int height, int pitch) {
     const Mapping m = mapping();
     DXGI_SWAP_CHAIN_DESC1 d{};
     g_chain->GetDesc1(&d);
+    const PanelImage panel = panelImage(out);   // may draw, so before everything else
     ID3D11ShaderResourceView *hdPicture = nullptr;
     if (zoomed && wantHd) {
         const float zoom = float(g_layer.zoom), whole = float(m.scale) * zoom;
@@ -415,7 +418,7 @@ void presentPicture(const void *pixels, int width, int height, int pitch) {
     g_context->PSSetShaderResources(0, 5, views);
     g_context->PSSetSamplers(0, 1, g_sampler.GetAddressOf());
     g_context->Draw(3, 0);
-    drawPanel(out);
+    drawPanel(panel);
     if (++g_frames % 1000 == 0) logLine("%d frames", g_frames);
     if (g_captureRequested || (g_settings.captureInterval > 0 && g_frames % g_settings.captureInterval == 0)) capture();
     g_captureRequested = false;

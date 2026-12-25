@@ -6,12 +6,23 @@
 
 double PanelWindow::unit() const { return std::max(1.0, m_output.cy / 900.0); }
 int PanelWindow::scaled(int value) const { return static_cast<int>(std::lround(value * unit())); }
-RECT PanelWindow::scaled(const RECT &r) const { return {scaled(r.left), scaled(r.top), scaled(r.right), scaled(r.bottom)}; }
+RECT PanelWindow::scaled(const RECT &r) const {
+    RECT pixels{scaled(r.left), scaled(r.top), scaled(r.right), scaled(r.bottom)};
+    if (m_skinned) OffsetRect(&pixels, scaled(kSide), scaled(kTop));
+    return pixels;
+}
+
+RECT PanelWindow::closeButton() const {
+    if (!m_skinned) return {m_width - 34, 10, m_width - 10, 34};
+    // 60 x 33 pixels of the game, 46 above the lower edge; a unit is 768 / 900 of them.
+    const int bottom = m_height + kBottom;
+    return {m_width / 2 - 35, bottom - 53, m_width / 2 + 35, bottom - 15};
+}
 
 RECT PanelWindow::place() const {
-    const int width = scaled(m_width), room = m_output.cx - width, top = scaled(40);
+    const int width = scaled(wholeWidth()), room = m_output.cx - width, top = scaled(40);
     const int left = m_side == kMiddle ? room / 2 : std::max(0, room - scaled(24));
-    return {left, top, left + width, top + scaled(m_height)};
+    return {left, top, left + width, top + scaled(wholeHeight())};
 }
 
 void PanelWindow::fill(const RECT &pixels, COLORREF color) {
@@ -19,7 +30,18 @@ void PanelWindow::fill(const RECT &pixels, COLORREF color) {
     FillRect(m_dc, &pixels, static_cast<HBRUSH>(GetStockObject(DC_BRUSH)));
 }
 
+void PanelWindow::drawSkinBox(const RECT &pixels, SkinPart part) {
+    const int height = pixels.bottom - pixels.top;
+    const double rows = part == kSkinGroove ? 22 : 48;  // height of the image
+    GdiFlush();
+    if (const SkinImage *image = skinImage(part, height / rows)) drawSkinWide(canvas(), *image, pixels.left, pixels.top, pixels.right - pixels.left);
+}
+
 void PanelWindow::box(const RECT &pixels, COLORREF inner) {
+    if (m_skinned && inner != kBack) {
+        drawSkinBox(pixels, inner == kGroove || inner == kButtonLit || inner == kRow ? kSkinGroove : inner == kButtonHot ? kSkinButtonHot : kSkinButton);
+        return;
+    }
     fill(pixels, kFrame);
     RECT inside = pixels;
     const int border = std::max(1, scaled(1));
@@ -29,6 +51,12 @@ void PanelWindow::box(const RECT &pixels, COLORREF inner) {
 
 void PanelWindow::text(const wchar_t *what, const RECT &units, int size, UINT align) {
     RECT r = scaled(units);
+    if (m_skinned) {
+        GdiFlush();
+        const SkinFont font = GetTextColor(m_dc) == kFrame || size < 12 ? kFontQuiet : size >= 18 ? kFontTitle : kFontText;
+        drawSkinText(canvas(), font, what, r, 0.8 * size * unit(), align);
+        return;
+    }
     HFONT font = CreateFontW(-scaled(size), 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS,
                              CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY, DEFAULT_PITCH, L"Palatino Linotype");
     const HGDIOBJ before = SelectObject(m_dc, font);
@@ -39,11 +67,21 @@ void PanelWindow::text(const wchar_t *what, const RECT &units, int size, UINT al
 
 void PanelWindow::button(const RECT &units, const wchar_t *label, bool lit) {
     box(scaled(units), over(units) ? kButtonHot : lit ? kButtonLit : kButton);
+    if (m_skinned) {
+        GdiFlush();
+        drawSkinText(canvas(), lit && !over(units) ? kFontTitle : kFontButton, label, scaled(units), 0.8 * 15 * unit(), DT_CENTER);
+        return;
+    }
     text(label, units, 15, DT_CENTER);
 }
 
 // The cursor of the game lies in its picture, below the window.
 void PanelWindow::drawCursor() {
+    if (m_skinned) {
+        GdiFlush();
+        if (const SkinImage *image = skinImage(kSkinCursor, skinScale())) drawSkin(canvas(), *image, {0, 0, image->width, image->height}, m_mouse.x, m_mouse.y);
+        return;
+    }
     static constexpr POINT kArrow[] = {{0, 0}, {0, 17}, {4, 13}, {7, 19}, {10, 18}, {7, 12}, {12, 12}};
     POINT points[7];
     for (int i = 0; i < 7; ++i) points[i] = {m_mouse.x + scaled(kArrow[i].x), m_mouse.y + scaled(kArrow[i].y)};
@@ -62,10 +100,11 @@ bool PanelWindow::createImage() {
     SelectObject(m_dc, m_noBitmap); // a selected bitmap must not be deleted
     if (m_bitmap) DeleteObject(m_bitmap);
     BITMAPINFO info{};
-    info.bmiHeader = {sizeof info.bmiHeader, scaled(m_width), -scaled(m_height), 1, 32, BI_RGB};
+    info.bmiHeader = {sizeof info.bmiHeader, scaled(wholeWidth()), -scaled(wholeHeight()), 1, 32, BI_RGB};
     void *bits = nullptr;
     m_bitmap = CreateDIBSection(m_dc, &info, DIB_RGB_COLORS, &bits, nullptr, 0);
     m_pixels = static_cast<uint32_t *>(bits);
+    m_empty.clear();
     if (!m_bitmap) return false;
     SelectObject(m_dc, m_bitmap);
     SetBkMode(m_dc, TRANSPARENT);
@@ -169,19 +208,36 @@ bool PanelWindow::message(UINT message, WPARAM wParam, LPARAM lParam) {
 PanelImage PanelWindow::image(SIZE output) {
     if (!visible()) return {};
     PanelImage image;
-    if (output.cx != m_output.cx || output.cy != m_output.cy || !m_bitmap) {
+    const bool skinned = skinAvailable();
+    if (output.cx != m_output.cx || output.cy != m_output.cy || skinned != m_skinned || !m_bitmap) {
         m_output = output;
+        m_skinned = skinned;
         if (!createImage()) return {};
         m_dirty = true;
     }
     if (outdated() || m_dirty) {
-        const RECT whole{0, 0, scaled(m_width), scaled(m_height)};
-        box(whole, kBack);
+        const RECT whole{0, 0, scaled(wholeWidth()), scaled(wholeHeight())};
+        if (m_skinned) {
+            GdiFlush();
+            const Canvas all = canvas();
+            const size_t size = size_t(all.width) * all.height;
+            if (m_empty.empty() && drawSkinWindow(all, skinScale())) m_empty.assign(m_pixels, m_pixels + size);
+            if (m_empty.size() == size) std::copy(m_empty.begin(), m_empty.end(), m_pixels);
+            else fill(whole, kBack);
+        } else {
+            box(whole, kBack);
+        }
         draw();
         if (m_open) {
-            const RECT close = closeButton();
-            box(scaled(close), over(close) ? kButtonHot : kButton);
-            text(L"×", close, 18, DT_CENTER);
+            const RECT close = closeButton(), at = scaled(close);
+            if (!m_skinned) {
+                box(at, over(close) ? kButtonHot : kButton);
+                text(L"×", close, 18, DT_CENTER);
+            } else if (over(close)) {
+                GdiFlush();
+                if (const SkinImage *hot = skinImage(kSkinCloseHot, skinScale()))
+                    drawSkin(canvas(), *hot, {0, 0, hot->width, hot->height}, (at.left + at.right - hot->width) / 2, (at.top + at.bottom - hot->height) / 2);
+            }
             if (inside(whole)) drawCursor();
         }
         GdiFlush();

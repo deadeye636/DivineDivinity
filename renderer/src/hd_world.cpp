@@ -882,6 +882,39 @@ void recordInterface(SIZE picture) {
     }
 }
 
+bool renderImage(ID3D11DeviceContext *context, const std::shared_ptr<HdImage> &image, SIZE size, double scale, std::vector<uint32_t> *pixels) {
+    Target target;
+    if (!g_started || !ensureTarget(target, size, DXGI_FORMAT_B8G8R8A8_UNORM) ||
+        !uploadInstances(context, {hdInstance({image, 0, 0, false, false, 1}, 0)}))
+        return false;
+    const Painter paint{context, size};
+    paint.start();
+    paint.begin(target, nullptr, float(scale), 0, 0);
+    const float nothing[4]{};
+    context->ClearRenderTargetView(target.target.Get(), nothing);
+    paint.items();
+    context->OMSetBlendState(g.over.Get(), nullptr, 0xffffffff);
+    context->PSSetShader(g.interfaceHd.Get(), nullptr, 0);
+    context->PSSetShaderResources(0, 1, image->hd.GetAddressOf());
+    context->DrawInstanced(4, 1, 0, 0);
+    paint.finish();
+    D3D11_TEXTURE2D_DESC d;
+    target.texture->GetDesc(&d);
+    d.Usage = D3D11_USAGE_STAGING;
+    d.BindFlags = 0;
+    d.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+    ComPtr<ID3D11Texture2D> copy;
+    D3D11_MAPPED_SUBRESOURCE m;
+    if (FAILED(g.device->CreateTexture2D(&d, nullptr, &copy))) return false;
+    context->CopyResource(copy.Get(), target.texture.Get());
+    if (FAILED(context->Map(copy.Get(), 0, D3D11_MAP_READ, 0, &m))) return false;
+    pixels->resize(size_t(size.cx) * size.cy);
+    for (LONG y = 0; y < size.cy; ++y)
+        memcpy(pixels->data() + size_t(y) * size.cx, static_cast<const uint8_t *>(m.pData) + size_t(y) * m.RowPitch, size_t(size.cx) * 4);
+    context->Unmap(copy.Get(), 0);
+    return true;
+}
+
 ID3D11ShaderResourceView *drawHdInterface(ID3D11DeviceContext *context, ID3D11ShaderResourceView *original, SIZE size, SIZE output,
                                           const WorldPlacement &placement) {
     static bool failed = false;     // no memory for it: the interface stays as it is, and the log short

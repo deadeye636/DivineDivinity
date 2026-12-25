@@ -133,7 +133,7 @@ private:
         text(m_search.empty() ? tr(L"Type to search", L"Suchbegriff tippen") : (wide(m_search) + L"|").c_str(), {32, kSearch.top, 332, kSearch.bottom}, 15, DT_LEFT);
         for (int i = 0; i < kRows && m_first + i < listSize(); ++i) {
             const RECT r = listRow(i);
-            box(scaled(r), over(r) ? kButtonHot : kButton);
+            box(scaled(r), over(r) ? kButtonHot : kRow);
             wchar_t note[16];
             if (m_view == kItems) swprintf(note, 16, tr(L"No. %d", L"Nr. %d"), m_items[m_first + i]->kind);
             else swprintf(note, 16, tr(L"Map %d", L"Karte %d"), m_places[m_first + i]->map + 1);

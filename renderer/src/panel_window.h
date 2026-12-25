@@ -2,7 +2,9 @@
 #pragma once
 #include <windows.h>
 #include <cstdint>
+#include <vector>
 #include "settings.h"
+#include "skin.h"
 
 // The windows speak German in the German game and English in every other one.
 inline const wchar_t *tr(const wchar_t *english, const wchar_t *german) { return g_settings.german ? german : english; }
@@ -58,11 +60,18 @@ protected:
 
     static constexpr COLORREF kBack = RGB(16, 38, 40), kFrame = RGB(148, 122, 72), kText = RGB(228, 208, 154),
                               kGroove = RGB(6, 18, 20), kButton = RGB(40, 66, 66), kButtonHot = RGB(64, 96, 94),
-                              kButtonLit = RGB(112, 84, 34);
+                              kButtonLit = RGB(112, 84, 34), kRow = RGB(40, 66, 67);  // of a list; plain like a button, but not in the look of the game
 
 private:
     RECT place() const;
-    RECT closeButton() const { return {m_width - 34, 10, m_width - 10, 34}; }
+    // With the look of the game the frame lies around the content, and the button to close is part of it.
+    static constexpr int kSide = 8, kTop = 16, kBottom = 64;
+    int wholeWidth() const { return m_width + (m_skinned ? 2 * kSide : 0); }
+    int wholeHeight() const { return m_height + (m_skinned ? kTop + kBottom : 0); }
+    double skinScale() const { return m_output.cy / 768.0; }   // the size the game has at its usual resolution
+    Canvas canvas() const { return {m_pixels, scaled(wholeWidth()), scaled(wholeHeight())}; }
+    RECT closeButton() const;
+    void drawSkinBox(const RECT &pixels, SkinPart part);
     bool createImage();
     void drawCursor();
     bool keyMessage(UINT message, WPARAM wParam, LPARAM lParam);
@@ -70,7 +79,7 @@ private:
     const int m_width, m_height;
     const char m_key;
     const Side m_side;
-    bool m_open = false, m_dirty = true;
+    bool m_open = false, m_dirty = true, m_skinned = false;
     int m_wheel = 0;        // part of a step
     int m_ownButtons = 0;   // MK_ flags of the buttons pressed on the window
     WPARAM m_ownKey = 0;    // key pressed for the window and not released yet
@@ -79,4 +88,5 @@ private:
     HBITMAP m_bitmap = nullptr;
     HGDIOBJ m_noBitmap = nullptr;
     uint32_t *m_pixels = nullptr;
+    std::vector<uint32_t> m_empty;      // the window of the game without content
 };

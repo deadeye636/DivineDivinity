@@ -14,6 +14,8 @@ therefore writes to normal memory. Direct3D 11 scales the result up to the monit
 | `src/ddraw_shim.cpp` | the part of DirectDraw that `slash4.dll` uses |
 | `src/layers.cpp` | zoom: draw world and interface separately |
 | `src/text_images.cpp` | enlarge texts smoothly |
+| `src/skin.cpp` | frames, buttons and letters of the game for our own windows |
+| `src/map_zoom.cpp` | more zoom levels for the map in the journal |
 | `src/window_parts.cpp` | notes what the game draws into the buffers of windows |
 | `src/hd_images.cpp` | read HD packs, recognize images and figure layers of the game, load HD on demand |
 | `src/hd_world.cpp` | draw the world with HD textures |
@@ -159,6 +161,17 @@ What still keeps the resolution of the original: the picture of the map in the j
 places: green for images that are in no pack, magenta where the picture differs from the known images. The game builds texts and some other images
 anew all the time, so texts and images without an HD version are released 120 frames after their last use. In a test with open windows on 2026-12-25 this
 kept 81 MB in memory. Frame rate at 1920×1200: 60 with and without open windows, limited by VSync. 3840×2400 has not been measured yet.
+
+### Map in the journal
+
+The finest map of the game shows the world at 1/8. If the files made by [`maps.py`](../tools/textures/README.md#finer-maps) lie in `dat`, `map_zoom.cpp`
+allows two more levels, 1/4 and 1/2. The game itself works out markers, explored areas and scrolling from the size of the file.
+
+### Our own windows
+
+The settings (Ctrl+Z) and the cheats (Ctrl+H) use the frame, buttons, input fields and cursor of the game. `skin.cpp` takes them from the HD pack of
+bank 8 and the letters from `fonts` in the installed game, so no graphics are part of this project. The frame is put together from pieces for
+any window size. Without the HD packs the windows are drawn plainly as before.
 
 ## Effects
 

@@ -51,6 +51,8 @@ constexpr uint32_t kFloorKind = 1, kFigureKind = 3, kMips = 3;
 
 struct Place { HANDLE file; uint64_t offset; uint32_t size; int16_t left, top; uint16_t width, height, hdWidth, hdHeight; };
 std::unordered_map<uint64_t, Place> g_sprites, g_floor;    // by hash of the original pixels
+std::unordered_map<int, Place> g_byNumber;     // images of the interface bank
+constexpr uint32_t kInterfaceBank = 8;
 bool g_opened = false;
 
 // The layers of the figures are a million entries, too many to keep. This only says where to read them.
@@ -122,6 +124,7 @@ void openPack(const std::string &path) {
             continue;
         }
         target.emplace(e.source, placeOf(file, e));
+        if (h.kind == 0 && h.bank == kInterfaceBank && !e.key[1]) g_byNumber.emplace(e.key[0], placeOf(file, e));
     }
     if (broken) logLine("%s: %d entries do not fit", path.c_str(), broken);
 }
@@ -605,6 +608,25 @@ bool openPacks() {
 }
 
 bool packsAvailable() { return !g_sprites.empty() || !g_floor.empty() || !g_figures.empty(); }
+
+bool hasPackImage(int bank, int index) { return bank == kInterfaceBank && g_byNumber.count(index); }
+
+std::shared_ptr<HdImage> packImage(ID3D11Device *device, int bank, int index) {
+    const auto found = g_byNumber.find(index);
+    if (bank != kInterfaceBank || found == g_byNumber.end()) return nullptr;
+    const Place &p = found->second;
+    auto image = std::make_shared<OwnImage>();
+    if (!createTexture(device, p, &image->hd)) return nullptr;
+    image->count(p.size);
+    image->width = p.width;
+    image->height = p.height;
+    image->left = p.left;
+    image->top = p.top;
+    image->hdWidth = p.hdWidth;
+    image->hdHeight = p.hdHeight;
+    image->ready.store(true, std::memory_order_release);
+    return image;
+}
 
 std::shared_ptr<HdImage> spriteImage(ID3D11Device *device, uint32_t address) {
     int width, height;
