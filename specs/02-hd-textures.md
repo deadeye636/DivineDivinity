@@ -1,6 +1,6 @@
 # Spec 02: HD textures
 
-Status: implemented, fonts and parts of the interface open. Formats are described in [original-engine.md](../docs/original-engine.md#graphics-data).
+Status: implemented, parts of the interface open. Formats are described in [original-engine.md](../docs/original-engine.md#graphics-data).
 
 ## Goal
 
@@ -151,13 +151,14 @@ no new run.
 
 ### Interface and fonts
 
-Probe on 2026-12-25. The images are in the [renderer](../renderer/README.md#interface) since then, the letters are not. What the interface consists of is described in
+Probe on 2026-12-25. The images are in the [renderer](../renderer/README.md#interface) since then, and so are the texts. What the interface consists of is described in
 [original-engine.md](../docs/original-engine.md#interface-images).
 
 - **Images:** the bar at the bottom and the title picture were assembled from the existing packs (banks 8 and 12). They are clean and need no new run.
 - **Small letters:** the upscaling models make them lumpy. Enlarging without a model gives even, readable letters: the core of the
   letter and its outline are enlarged separately as smooth masks and then colored. Tried on six fonts.
-- **Large gold letters** (menu, headings) lose their shading that way. They need the normal color enlargement with a smooth mask.
+- **Large gold letters** (menu, headings) keep their shading if the color of the core comes from the surroundings of each pixel instead of one
+  color per font.
 
 ### Figures
 

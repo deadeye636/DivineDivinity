@@ -22,9 +22,11 @@ struct Item { std::shared_ptr<HdImage> image; int x, y; bool mirrored, flipped; 
 struct Scene { std::vector<Item> floor, sprites; POINT camera; };
 Scene g_scene;
 bool g_recorded = false;
+// Return addresses in div.exe 1.0.0.62 of the calls that draw a single letter and a finished line of text.
+constexpr uint32_t kDrawsLetter = 0x49456d, kDrawsLine = 0x55ea3c;
 std::vector<Item> g_interfaceItems;
 SIZE g_interfaceSize{};         // of the picture they belong to
-struct Noted { uint32_t address; int x, y, depth; uint32_t flags; };
+struct Noted { uint32_t address; int x, y, depth; uint32_t flags; bool text; };
 std::vector<Noted> g_noted;     // since the start of the picture
 
 // --- reading what the original has drawn -------------------------------------------------------------------------------
@@ -798,10 +800,11 @@ void recordScene(const uint8_t *container, POINT camera) {
     }
 }
 
-void noteInterface(const uint32_t *arguments) {
+void noteInterface(const uint32_t *arguments, uint32_t caller) {
+    const bool text = caller == kDrawsLetter || caller == kDrawsLine;
     if (!hdEnabled()) return;
     try {
-        g_noted.push_back({arguments[0], int(arguments[1]), int(arguments[2]), int(arguments[3]), arguments[4]});
+        g_noted.push_back({arguments[0], int(arguments[1]), int(arguments[2]), int(arguments[3]), arguments[4], text});
     } catch (const std::bad_alloc &) { // this one stays as the original drew it
     }
 }
@@ -814,7 +817,7 @@ void recordInterface(SIZE picture) {
     std::stable_sort(g_noted.begin(), g_noted.end(), [](const Noted &a, const Noted &b) { return a.depth > b.depth; });
     try {
         for (const Noted &n : g_noted)
-            if (auto image = spriteImage(g.device.Get(), n.address))
+            if (auto image = n.text ? textImage(g.device.Get(), n.address) : spriteImage(g.device.Get(), n.address))
                 g_interfaceItems.push_back({image, n.x, n.y, (n.flags & kMirrored) != 0, (n.flags & kFlipped) != 0, 1});
     } catch (const std::bad_alloc &) {
         dropInterface();

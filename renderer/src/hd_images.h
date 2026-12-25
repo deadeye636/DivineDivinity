@@ -20,7 +20,7 @@ struct HdLayer {
 struct HdImage {
     int width = 0, height = 0;                                  // of the original, in world pixels
     Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> original;  // hidden pixels are zero
-    // Set by the loading thread; valid once `ready` is true.
+    // Set by the loading thread, for short texts at once; valid once `ready` is true.
     Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> hd;
     int left = 0, top = 0, hdWidth = 0, hdHeight = 0;           // place in the original in world pixels, size in texels
     std::atomic<bool> ready{false};
@@ -28,7 +28,7 @@ struct HdImage {
     // then multiplied by their opacity, and calls finishFigure.
     std::vector<HdLayer> layers;
     std::atomic<bool> layersReady{false};
-    bool figure = false;
+    bool figure = false;                                        // colours multiplied by their opacity: figures and texts
     int lastUsed = 0;
 };
 
@@ -38,6 +38,8 @@ bool packsAvailable();
 
 // Look up images at the addresses the game draws them from. Null if the memory holds no valid image. Game thread only.
 std::shared_ptr<HdImage> spriteImage(ID3D11Device *device, uint32_t address);
+// A text of the interface. The game builds these images anew all the time, so they are found by their content.
+std::shared_ptr<HdImage> textImage(ID3D11Device *device, uint32_t address);
 std::shared_ptr<HdImage> floorImage(ID3D11Device *device, uint32_t base, uint32_t overlay);
 void finishFigure(HdImage &image, ID3D11ShaderResourceView *stacked);
 // Takes the place of the function at 0x557dd0, with which the game stacks the layers of a figure into one image. Calls it and
@@ -46,7 +48,7 @@ void *__fastcall stackLayers(void *self, void *, const uint32_t *layers, const i
 // Takes the place of the function at 0x4903a0, which applies effects to an image, such as the red tint under the mouse, and
 // returns a changed copy or null. Calls it and notes which image the copy was made from.
 uint32_t __fastcall applyEffects(void *self, void *, uint32_t image, uint32_t a, uint32_t b, uint32_t c, uint32_t d);
-// Once per picture: drops what was not used for longest when the limit is exceeded, images without HD soon after their last use, and
+// Once per picture: drops what was not used for longest when the limit is exceeded, texts and images without HD soon after their last use, and
 // while HD is off everything after a while.
 void trimImages(bool enabled);
 // Drops everything, for a new device.

@@ -13,6 +13,7 @@ therefore writes to normal memory. Direct3D 11 scales the result up to the monit
 | `src/plugin.cpp` | entry point, window and conversion of the mouse position |
 | `src/ddraw_shim.cpp` | the part of DirectDraw that `slash4.dll` uses |
 | `src/layers.cpp` | zoom: draw world and interface separately |
+| `src/text_images.cpp` | enlarge texts smoothly |
 | `src/hd_images.cpp` | read HD packs, recognize images and figure layers of the game, load HD on demand |
 | `src/hd_world.cpp` | draw the world with HD textures |
 | `src/panel_window.cpp` | base of our own windows: frame, drawing, mouse and keyboard |
@@ -137,8 +138,19 @@ The bar at the bottom, icons, window parts and the pictures of the menus are dra
 3. A pixel comes from the HD version only where the first drawing matches the picture of the original. Everything else keeps the original
    pixel, so nothing disappears if the renderer does not know it.
 
-Texts, tinted buttons and parts of some windows are in no pack and keep the resolution of the original. The game builds the images of its texts
-anew all the time, so images without an HD version are released 120 frames after their last use. In a test with open windows on 2026-12-25 this
+**Texts** are in no pack. `text_images.cpp` enlarges them without a model when they first appear, because the upscaling models make small
+letters lumpy. It works for every font and language:
+
+1. The renderer recognizes texts by the place in `div.exe` that draws them: `0x49456d` for a letter, `0x55ea3c` for a finished image of text.
+2. Light letters have a black outline, those on paper one in the colour of the paper. The brightness of the border tells which kind it is.
+3. The share of the core in each pixel follows from its colour. Core and outline are enlarged as separate masks, made steep again and
+   coloured. The core takes its colour from the surroundings of each pixel, which keeps the shading of the golden letters in the menu.
+
+A line takes 3 to 6 ms, a page of 400×200 pixels 130 ms (2026-12-25). Up to 10,000 pixels per frame are done at once, so that a changing number does
+not flicker; the rest follows a moment later from the loading thread. The results are found again by their content.
+
+Tinted buttons and parts of some windows keep the resolution of the original. The game builds texts and some other images
+anew all the time, so texts and images without an HD version are released 120 frames after their last use. In a test with open windows on 2026-12-25 this
 kept 81 MB in memory. Frame rate at 1920×1200: 60 with and without open windows, limited by VSync. 3840×2400 has not been measured yet.
 
 ## Effects

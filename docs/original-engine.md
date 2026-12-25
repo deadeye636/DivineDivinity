@@ -490,6 +490,9 @@ The highest letter has 36 pixels, most have 9 to 18.
 - A letter starts with the bytes `32 54 76 98 CC DD EE FF`. Offset x is at `+0x08`, offset y at `+0x0c` (subtracted, so it counts upwards), the
   advance to the next letter at `+0x10`. The image starts at `+0x16`, in the format of the sprites in the banks (span table, then RGB565).
 - The outline is part of the image. There is one file per color and size.
+- Light fonts have a black outline, the fonts for paper (`paper_*`, `fontblack*`, `diary_head_*`) one in the color of the paper. The darkest tenth of
+  the border has at most 0.24 of the brightness of the core in the first group and at least 0.99 in the second, measured on a line of each font.
+- `game/work_de` uses the fonts of the GOG version. Those of the German CD differ and were not examined.
 - The game can also build letters itself: `0x493f80` gets them from Windows with `GetGlyphOutlineA` (format 6, `GGO_GRAY8_BITMAP`) if a
   font object has a Windows font and the letter is missing. Which texts of the running game use this is open.
 

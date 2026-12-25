@@ -1,5 +1,6 @@
 #include "hd_images.h"
 #include "settings.h"
+#include "text_images.h"
 
 #include <algorithm>
 #include <condition_variable>
@@ -19,7 +20,9 @@ namespace {
 constexpr int kTile = 64;
 constexpr int kLargest = 4096;
 constexpr int kIdle = 1200;     // pictures
-constexpr int kPlainIdle = 120;  // the same for images without an HD version
+constexpr int kPlainIdle = 120;  // the same for texts and images without an HD version
+constexpr int kTextAtOnce = 10000;   // pixels of all texts of a picture that are enlarged before it is shown
+constexpr int kLargestText = 250000; // enlarging takes about 250 bytes per pixel for a moment, in the addresses of the game
 constexpr uint64_t kReserve = 500ull << 20, kSmallLimit = 512ull << 20;
 
 // --- packs -------------------------------------------------------------------------------------------------------
@@ -319,12 +322,15 @@ std::unordered_map<uint32_t, Figure> g_stacked;     // by address of the stacked
 
 std::unordered_map<uint32_t, uint32_t> g_changed;   // copies with an effect, and the image each was made from
 
+std::unordered_map<uint64_t, std::shared_ptr<HdImage>> g_texts;    // by content
+
 struct Job {
     std::weak_ptr<HdImage> image;
     std::vector<uint32_t> pixels;
     bool floor;
     ComPtr<ID3D11Device> device;
     std::vector<Layer> layers;      // of a figure, else empty
+    bool text = false;
 };
 std::mutex g_lock;
 std::condition_variable g_wake;
@@ -433,9 +439,61 @@ void loadFigure(const Job &job, OwnImage &image) {
     ++g_found;
 }
 
+// Enlarges a text and makes a texture of it.
+void loadText(ID3D11Device *device, const std::vector<uint32_t> &pixels, OwnImage &image) {
+    const std::vector<uint32_t> large = smoothText(pixels, image.width, image.height);
+    const int width = (image.width + 2 * kTextMargin) * kTextScale, height = (image.height + 2 * kTextMargin) * kTextScale;
+    std::vector<uint32_t> smaller[kMips - 1];
+    D3D11_SUBRESOURCE_DATA levels[kMips]{{large.data(), UINT(width) * 4, 0}};
+    const uint32_t *from = large.data();
+    uint32_t bytes = uint32_t(width) * height * 4;
+    for (uint32_t level = 1; level < kMips; ++level) {
+        const int w = width >> level, h = height >> level;
+        std::vector<uint32_t> &to = smaller[level - 1];
+        to.resize(size_t(w) * h);
+        for (int y = 0; y < h; ++y)
+            for (int x = 0; x < w; ++x) {
+                const uint32_t *four = from + size_t(y) * 2 * w * 2 + x * 2;
+                uint32_t mean = 0;
+                for (int shift = 0; shift < 32; shift += 8)
+                    mean |= ((four[0] >> shift & 255) + (four[1] >> shift & 255) + (four[w * 2] >> shift & 255) + (four[w * 2 + 1] >> shift & 255) + 2) / 4 << shift;
+                to[size_t(y) * w + x] = mean;
+            }
+        from = to.data();
+        levels[level] = {from, UINT(w) * 4, 0};
+        bytes += uint32_t(w) * h * 4;
+    }
+    D3D11_TEXTURE2D_DESC d{};
+    d.Width = width;
+    d.Height = height;
+    d.MipLevels = kMips;
+    d.ArraySize = 1;
+    d.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+    d.SampleDesc.Count = 1;
+    d.Usage = D3D11_USAGE_IMMUTABLE;
+    d.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+    ComPtr<ID3D11Texture2D> texture;
+    HRESULT hr = device->CreateTexture2D(&d, levels, &texture);
+    if (SUCCEEDED(hr)) hr = device->CreateShaderResourceView(texture.Get(), nullptr, &image.hd);
+    if (FAILED(hr)) {
+        logSome("creating the texture of a text failed", image.width, image.height);
+        return;
+    }
+    image.count(bytes);
+    image.left = image.top = -kTextMargin;
+    image.hdWidth = width;
+    image.hdHeight = height;
+    image.figure = true;    // colours multiplied by their opacity
+    image.ready.store(true, std::memory_order_release);
+}
+
 void load(Job &job) {
     const auto image = std::static_pointer_cast<OwnImage>(job.image.lock());
     if (!image) return;
+    if (job.text) {
+        loadText(job.device.Get(), job.pixels, *image);
+        return;
+    }
     if (!job.layers.empty()) {
         loadFigure(job, *image);
         return;
@@ -476,8 +534,8 @@ void loadingThread() {
     }
 }
 
-std::shared_ptr<HdImage> addImage(ID3D11Device *device, uint64_t key, uint64_t mark, int width, int height,
-                                  std::vector<uint32_t> pixels, bool floor, std::vector<Layer> layers = {}) {
+// An image with the pixels of the original as its texture.
+std::shared_ptr<OwnImage> originalImage(ID3D11Device *device, int width, int height, const std::vector<uint32_t> &pixels) {
     auto image = std::make_shared<OwnImage>();
     image->width = width;
     image->height = height;
@@ -498,6 +556,13 @@ std::shared_ptr<HdImage> addImage(ID3D11Device *device, uint64_t key, uint64_t m
     }
     image->lastUsed = g_picture;
     image->count(uint32_t(width) * height * 4);
+    return image;
+}
+
+std::shared_ptr<HdImage> addImage(ID3D11Device *device, uint64_t key, uint64_t mark, int width, int height,
+                                  std::vector<uint32_t> pixels, bool floor, std::vector<Layer> layers = {}) {
+    const auto image = originalImage(device, width, height, pixels);
+    if (!image) return nullptr;
     g_images[key] = {mark, image};
     {
         std::lock_guard<std::mutex> lock(g_lock);
@@ -550,6 +615,43 @@ std::shared_ptr<HdImage> spriteImage(ID3D11Device *device, uint32_t address) {
     const bool layered = figure != g_stacked.end() && figure->second.mark == mark;
     return addImage(device, address, mark, width, height, std::move(pixels), false,
                     layered ? figure->second.layers : std::vector<Layer>());
+}
+
+std::shared_ptr<HdImage> textImage(ID3D11Device *device, uint32_t address) {
+    int width, height;
+    uint64_t mark;
+    if (address < 0x10000 || !examineSprite(address, &width, &height, &mark)) return nullptr;
+    std::vector<uint32_t> pixels(size_t(width) * height);
+    if (!decodeSprite(address, pixels.data(), width, width, height)) return nullptr;
+    uint64_t key = 0xcbf29ce484222325 ^ (uint64_t(width) << 32 | uint32_t(height));
+    for (const uint32_t p : pixels) key = (key ^ p) * 0x100000001b3;
+    if (const auto found = g_texts.find(key); found != g_texts.end() && found->second->width == width && found->second->height == height) {
+        found->second->lastUsed = g_picture;
+        return found->second;
+    }
+    const auto image = originalImage(device, width, height, pixels);
+    if (!image) return nullptr;
+    g_texts[key] = image;
+    if (width * height > kLargestText) return image;
+    // Lines at once, otherwise a changing number would flicker. Whole pages take too long for that.
+    static int picture = 0, left = 0;
+    if (picture != g_picture) left = kTextAtOnce;
+    picture = g_picture;
+    if (width * height <= left) {
+        left -= width * height;
+        try {
+            loadText(device, pixels, *image);
+        } catch (const std::bad_alloc &) { // the original stays
+            logSome("no memory for a text", width, height);
+        }
+        return image;
+    }
+    {
+        std::lock_guard<std::mutex> lock(g_lock);
+        g_jobs.push_back({image, std::move(pixels), false, device, {}, true});
+    }
+    g_wake.notify_one();
+    return image;
 }
 
 uint32_t __fastcall applyEffects(void *self, void *, uint32_t image, uint32_t a, uint32_t b, uint32_t c, uint32_t d) {
@@ -636,14 +738,16 @@ void trimImages(bool enabled) {
     ++g_picture;
     g_changed.clear();      // the game applies its effects again for every picture, and memory gets reused
     if (g_picture % 2000 == 0)
-        logLine("HD: %zu images known, %d loaded, %d without HD, %llu MB", g_images.size(), g_found.load(), g_missing.load(),
+        logLine("HD: %zu images and %zu texts known, %d loaded, %d without HD, %llu MB", g_images.size(), g_texts.size(), g_found.load(), g_missing.load(),
                 g_bytes.load() >> 20);
     if (g_picture % 20) return;
     if (!enabled) { // half a minute, so that switching back and forth to compare stays quick
         for (auto i = g_images.begin(); i != g_images.end();)
             i = g_picture - i->second.image->lastUsed > kIdle ? g_images.erase(i) : std::next(i);
     }
-    // The game builds the texts of the interface anew all the time. They must not push out what has an HD version.
+    for (auto i = g_texts.begin(); i != g_texts.end();)
+        i = g_picture - i->second->lastUsed > kPlainIdle ? g_texts.erase(i) : std::next(i);
+    // The game builds some images of the interface anew all the time. They must not push out what has an HD version.
     for (auto i = g_images.begin(); i != g_images.end();) {
         const HdImage &image = *i->second.image;
         const bool plain = !image.ready.load(std::memory_order_acquire) && !image.layersReady.load(std::memory_order_acquire);
@@ -656,6 +760,7 @@ void trimImages(bool enabled) {
     // The game itself needs room to load the next area.
     if (memory.ullAvailVirtual < kReserve) limit = std::min(limit, g_bytes.load() / 2);
     if (g_bytes <= limit) return;
+    for (auto i = g_texts.begin(); i != g_texts.end();) i = g_picture - i->second->lastUsed > 1 ? g_texts.erase(i) : std::next(i);
     const uint64_t before = g_bytes;
     std::vector<std::pair<int, uint64_t>> old;
     for (const auto &[key, entry] : g_images)
@@ -676,4 +781,5 @@ void forgetImages() {
     std::lock_guard<std::mutex> lock(g_lock);
     g_jobs.clear();
     g_images.clear();
+    g_texts.clear();
 }

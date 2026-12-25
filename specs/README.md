@@ -3,7 +3,7 @@
 | Spec | Topic | Status |
 |---|---|---|
 | [01](01-display-and-zoom.md) | Resolution, view, zoom | built, acceptance open |
-| [02](02-hd-textures.md) | Unpacking, upscaling, HD pack | built, fonts and parts of the interface open |
+| [02](02-hd-textures.md) | Unpacking, upscaling, HD pack | built, parts of the interface open |
 | [03](03-effects.md) | Light and effects | started, F1 and F8 built |
 | [04](04-cheats.md) | Cheat window | built |
 
@@ -52,7 +52,7 @@ Every milestone starts only after a go.
   - [x] Items and gold (2026-12-25)
 - [ ] **M6** Interface, fonts, complete settings menu, installation
   - [x] Bar, icons, window parts and menu pictures in HD ([renderer](../renderer/README.md#interface), 2026-12-25)
-  - [ ] Texts in HD
+  - [x] Texts enlarged smoothly, without a model ([renderer](../renderer/README.md#interface), 2026-12-25)
   - [ ] Remaining window frames, buttons and map parts in HD
   - [ ] Our own windows in the look of the game, together with the HD interface (E13)
   - [x] (2026-12-25) ESC closes the topmost open window with each press; if none is open, the menu appears as before. Conversations and trade

@@ -142,7 +142,7 @@ uint32_t __cdecl dispatch(int s, const uint32_t *arguments) {
             for (Instance i : {kWhite, kWorld}) forward(i, s, arguments);
         return result;
     }
-    if (s * 4 == 0x28 && !g_inWorld) noteInterface(arguments);
+    if (s * 4 == 0x28 && !g_inWorld) noteInterface(arguments, arguments[-1]);  // below them lies the return address
     if (!g_split) {     // menus and loading pictures
         const uint32_t result = forward(kMain, s, arguments);
         if (s * 4 == 0x3c) recordInterface({at<int>(kScreenWidth), at<int>(kScreenHeight)});

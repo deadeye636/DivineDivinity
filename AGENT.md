@@ -16,7 +16,7 @@ Fixed requirements:
 ## State
 
 Our own renderer (`renderer/`) shows the picture of the original at monitor resolution; nobody has played it by hand in full screen yet. Zoom and HD textures for
-floor, objects, roofs, animations and player figures are there, in the interface everything except texts and a few window parts. As the first effect, fire and magic glow. The chosen way is the original
+floor, objects, roofs, animations and player figures are there, in the interface everything except a few window parts. As the first effect, fire and magic glow. The chosen way is the original
 engine with our own renderer as a plugin (`docs/adr/0001-technical-approach.md`), accepted on 2026-12-22. Every milestone needs its own go from the maintainer.
 Decisions and roadmap: `specs/README.md`.
 

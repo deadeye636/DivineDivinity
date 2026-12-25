@@ -25,9 +25,9 @@ void setGlowStrength(double strength);
 void recordScene(const uint8_t *container, POINT camera);
 void dropScene();
 // The same for the interface and the menus. First every image, with the arguments of the container method +0x28 (image, x, y,
-// depth, flags), then recordInterface when they are drawn.
+// depth, flags) and the place in the game it comes from, then recordInterface when they are drawn.
 // `picture` is the size of the picture they are drawn into.
-void noteInterface(const uint32_t *arguments);
+void noteInterface(const uint32_t *arguments, uint32_t caller);
 void recordInterface(SIZE picture);
 void dropInterface();
 // Once per picture, also while HD is off: gives memory back.
