@@ -39,6 +39,16 @@ bool replaceStart(uintptr_t function, const uint8_t *expected, int size, void *t
     return matches;
 }
 
+bool writeCode(uintptr_t address, const void *bytes, int size) {
+    auto *code = reinterpret_cast<void *>(address);
+    DWORD old;
+    if (!VirtualProtect(code, size, PAGE_EXECUTE_READWRITE, &old)) return false;
+    memcpy(code, bytes, size);
+    VirtualProtect(code, size, old, &old);
+    FlushInstructionCache(GetCurrentProcess(), code, size);
+    return true;
+}
+
 bool replaceSlot(uintptr_t slot, void *target) {
     DWORD old;
     if (!VirtualProtect(reinterpret_cast<void *>(slot), 4, PAGE_READWRITE, &old)) return false;

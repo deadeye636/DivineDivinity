@@ -533,7 +533,9 @@ The images found come from banks 8 and 12. The addresses are return addresses of
 - `.lzb`: 16 bytes (width and height, twice), then tiles of 64×64 pixels in RGB565, packed with LZO. `.lzi`: the offsets of the
   tiles, 4 bytes each, row by row, and the end.
 - The zoom level is at `+0xd8` of the map object, from 2 (width 1024) to 4 (width 4096). `0x44bc2b` and `0x44bc5b` change it, `0x44b620` loads the
-  level and `0x44f900` opens the file; it knows only these three widths. Closer zoom needs a finer file.
+  level and `0x44f900` opens the file; it knows only these three widths.
+- Closer zoom needs finer files and higher limits: operands at `0x44bc33` (button), `0x44b812` (key) and `0x44b6c3` (state of the button), width at `0x44f93a`.
+  Tried in the game with widths 8192 and 16384: position, explored areas and scrolling follow the size of the file.
 
 ## Light
 

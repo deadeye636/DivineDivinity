@@ -4,6 +4,7 @@
 #include "hd_images.h"
 #include "hd_world.h"
 #include "layers.h"
+#include "map_zoom.h"
 #include "patch.h"
 #include "presenter.h"
 #include "settings.h"
@@ -580,6 +581,7 @@ bool startLayers(HMODULE original, LoadInstance load) {
     startFlames();
     startGameWindows();
     startWindowParts();
+    startMapZoom();
     logLine("zoom available, now %.2f", g_zoom);
     return true;
 }
