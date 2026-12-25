@@ -352,6 +352,38 @@ FloorLight softShadowPixel(float4 position : SV_Position) {
     o.plain = float4(plain / whole, 0);
     return o;
 }
+// --- flicker: the light around a lamp breathes and wanders a little, every lamp at its own pace. Shadows stay where they are: tried
+// out, a shadow that sways looks restless and wrong.
+
+// One lamp. opacity: brighter or darker. Lamps are added up.
+float flickerPixel(Varying v) : SV_Target {
+    float2 from = v.at * 2 - 1;
+    float share = saturate(1 - dot(from, from));
+    return v.opacity * share * share;
+}
+// Only light that comes from lamps may change, and that is coloured. Daylight is white. t0: result of flickerPixel
+float flickerGain(float4 position : SV_Position) : SV_Target {
+    int2 at = int2(position.xy) * 2, last = int2(worldSize) - 1;
+    float3 lit = 0, plain = 0;
+    for (int y = -6; y <= 6; y += 3)
+        for (int x = -6; x <= 6; x += 3) {
+            int3 from = int3(clamp(at + int2(x, y), 0, last), 0);
+            lit += lightLit.Load(from).rgb;
+            plain += lightPlain.Load(from).rgb;
+        }
+    float3 light = lit / max(plain, 0.05);
+    float coloured = max(light.r, max(light.g, light.b)) - min(light.r, min(light.g, light.b));
+    return image.Load(int3(position.xy, 0)).r * smoothstep(0.03, 0.25, coloured);
+}
+// Applied to the finished world. t0: result of flickerGain
+struct Glow { float4 light : SV_Target0; float4 gain : SV_Target1; };
+Glow flickerApply(float4 position : SV_Position) {
+    float2 at = (position.xy - outputOffset) / factor / worldSize;
+    Glow o;
+    o.light = 0;
+    o.gain = float4(max(1 + image.SampleLevel(smooth, at, 0).rrr, 0), 1);
+    return o;
+}
 // The same weights as `spline`, with four filtered accesses instead of sixteen.
 float3 splined(Texture2D from, float2 at) {
     float2 base = floor(at), part = at - base;
@@ -502,7 +534,6 @@ float4 glowStep(float4 position : SV_Position) : SV_Target {    // to the next s
 }
 // Near the source some of its own light is added, further away it mostly brightens what is there. Darkness stays dark that way, and what is
 // bright already, such as the flame itself, keeps its drawing. t3: world of the original.
-struct Glow { float4 light : SV_Target0; float4 gain : SV_Target1; };
 Glow glowPixel(float4 position : SV_Position) {
     float2 at = (position.xy - outputOffset) / factor / worldSize;
     float3 near = image.SampleLevel(smooth, at, 0).rgb, far = drawn.SampleLevel(smooth, at, 0).rgb;
@@ -535,7 +566,7 @@ struct Target {
 struct Graphics {
     ComPtr<ID3D11Device> device;
     ComPtr<ID3D11VertexShader> itemVertex, wholeVertex, shadowVertex;
-    ComPtr<ID3D11PixelShader> originalPixel, sharpPixel, hdPixel, figurePixel, stackPixel, floorDetail, floorPixel, floorLightPixel, shadowPixel, shadowNear, softShadowPixel, groundPixel, lightPixel, glowSource, glowCalm,
+    ComPtr<ID3D11PixelShader> originalPixel, sharpPixel, hdPixel, figurePixel, stackPixel, floorDetail, floorPixel, floorLightPixel, shadowPixel, shadowNear, softShadowPixel, flickerPixel, flickerGain, flickerApply, groundPixel, lightPixel, glowSource, glowCalm,
         glowStep, glowPixel, interfaceSharp, interfaceHd, interfaceFigure, interfacePixel;
     ComPtr<ID3D11InputLayout> layout;
     ComPtr<ID3D11Buffer> constants, figureConstants, instances;
@@ -545,6 +576,7 @@ struct Graphics {
     ComPtr<ID3D11RasterizerState> bothSides;
     Target plain, plainIds, floor, ground, picture, light, added, floorLit, floorPlain;
     Target shadows, shadowsAcross, shadowsNear, softLit, softPlain;
+    Target flicker, flickerGainMap; // half as large as the world
     Target interfacePlain, interfaceImages, interfacePicture;
     Target glow[kGlowSteps];    // each half as large as the one before, the first half as large as the world
     Target calm[2];             // light around fire of this picture and the last one, in turn
@@ -595,6 +627,64 @@ bool ensureTargets(SIZE world, SIZE output) {
            // The additions to the floor are signed, so this one needs a format for negative numbers.
            ensureTarget(g.ground, output, DXGI_FORMAT_R16G16B16A16_FLOAT) &&
            ensureTarget(g.picture, output, DXGI_FORMAT_R16G16B16A16_FLOAT);
+}
+
+// Slow and irregular, between about -1 and 1.
+float flickering(double seconds, double phase) {
+    return float(0.62 * std::sin(seconds * 3.7 + phase) + 0.3 * std::sin(seconds * 8.3 + phase * 1.7) + 0.08 * std::sin(seconds * 17.9 + phase * 2.9));
+}
+
+// A lamp, followed over time. The pictures of a flame differ in size and place, so its light must not depend on the current one.
+struct Lamp {
+    double x, bottom;       // in the world, from the picture seen first; the lower edge hardly moves
+    float height, tallest;  // of its pictures so far; `height` approaches `tallest`
+    double clock = 0;
+    float weight = 0;       // rises when the lamp comes into view and falls when it leaves, so that nothing jumps
+    bool seen = true;
+};
+std::vector<Lamp> g_lamps;
+
+void followLamps() {
+    static ULONGLONG last = 0;
+    const ULONGLONG now = GetTickCount64();
+    const float passed = std::min<ULONGLONG>(now - last, 100) / 1000.f;
+    last = now;
+    for (Lamp &l : g_lamps) l.seen = false;
+    for (const Item &i : g_scene.sprites) {
+        if (i.kind != kLamp) continue;
+        const float height = float(i.image->height);
+        const double x = i.x + g_scene.camera.x + i.image->width / 2.0, bottom = i.y + g_scene.camera.y + height;
+        // Lamps closer together than this share one light.
+        const auto known = std::find_if(g_lamps.begin(), g_lamps.end(), [&](const Lamp &l) { return std::abs(l.x - x) < 24 && std::abs(l.bottom - bottom) < 24; });
+        if (known == g_lamps.end()) {
+            g_lamps.push_back({x, bottom, height, height});
+        } else {
+            known->seen = true;
+            known->tallest = std::max(known->tallest, height);
+        }
+    }
+    for (Lamp &l : g_lamps) {
+        l.height += (l.tallest - l.height) * std::min(passed * 3, 1.f);
+        l.weight = std::clamp(l.weight + (l.seen ? passed : -passed) * 2, 0.f, 1.f);
+        l.clock += passed * (l.height < 40 ? 1.35 : 1);
+    }
+    g_lamps.erase(std::remove_if(g_lamps.begin(), g_lamps.end(), [](const Lamp &l) { return !l.seen && l.weight <= 0; }), g_lamps.end());
+}
+
+// The light around a lamp, with its state at this moment.
+Instance flickerInstance(const Lamp &lamp) {
+    const float candle = std::clamp((44 - lamp.height) / 8, 0.f, 1.f);   // 1 for candles, which are quicker and weaker
+    const double phase = lamp.x * 0.081 + lamp.bottom * 0.113, time = lamp.clock;
+    const float strength = float(lightFlicker()) * (1 - 0.4f * candle) * lamp.weight;
+    const float reach = (170 - 60 * candle) * (1 + 0.08f * strength * flickering(time * 0.8, phase + 1));
+    const float x = float(lamp.x - g_scene.camera.x) + 5 * strength * flickering(time * 0.6, phase * 1.3 + 2);
+    const float y = float(lamp.bottom - g_scene.camera.y) - lamp.height * 2 / 3 + 3 * strength * flickering(time * 0.5, phase * 0.7 + 5);
+    return {{x - reach, y - reach, x + reach, y + reach}, {0, 0, 1, 1}, {}, 0.13f * strength * flickering(time, phase), 0, 0};
+}
+
+bool ensureFlicker(SIZE world) {
+    const SIZE half{(world.cx + 1) / 2, (world.cy + 1) / 2};
+    return ensureTarget(g.flicker, half, DXGI_FORMAT_R16_FLOAT) && ensureTarget(g.flickerGainMap, half, DXGI_FORMAT_R16_FLOAT);
 }
 
 bool ensureShadows(SIZE world) {
@@ -820,6 +910,22 @@ void setShadowSoftness(double softness) {
     saveSetting("shadow_softness", static_cast<int>(std::lround(softness * 100)));
 }
 
+double lightFlicker() { return g_settings.lightFlicker; }
+bool lightFlickers() { return g_settings.flicker && g_settings.lightFlicker > 0; }
+
+void setLightFlickers(bool enabled) {
+    if (enabled == g_settings.flicker) return;
+    g_settings.flicker = enabled;
+    saveSetting("flicker", enabled);
+}
+
+void setLightFlicker(double strength) {
+    strength = std::clamp(std::round(strength * 20) / 20, 0.0, 1.0);
+    if (strength == g_settings.lightFlicker) return;
+    g_settings.lightFlicker = strength;
+    saveSetting("light_flicker", static_cast<int>(std::lround(strength * 100)));
+}
+
 double hdDetail() { return g_settings.hdDetail; }
 
 void setHdDetail(double detail) {
@@ -850,7 +956,8 @@ bool startHdWorld(ID3D11Device *device) {
         !pixelShader("hdPixel", &g.hdPixel) || !pixelShader("floorDetail", &g.floorDetail) ||
         !pixelShader("figurePixel", &g.figurePixel) || !pixelShader("stackPixel", &g.stackPixel) ||
         !pixelShader("floorPixel", &g.floorPixel) || !pixelShader("shadowPixel", &g.shadowPixel) || !pixelShader("shadowNear", &g.shadowNear) ||
-        !pixelShader("softShadowPixel", &g.softShadowPixel) || !pixelShader("floorLightPixel", &g.floorLightPixel) || !pixelShader("groundPixel", &g.groundPixel) || !pixelShader("lightPixel", &g.lightPixel) ||
+        !pixelShader("softShadowPixel", &g.softShadowPixel) || !pixelShader("flickerPixel", &g.flickerPixel) ||
+        !pixelShader("flickerGain", &g.flickerGain) || !pixelShader("flickerApply", &g.flickerApply) || !pixelShader("floorLightPixel", &g.floorLightPixel) || !pixelShader("groundPixel", &g.groundPixel) || !pixelShader("lightPixel", &g.lightPixel) ||
         !pixelShader("glowSource", &g.glowSource) || !pixelShader("glowCalm", &g.glowCalm) || !pixelShader("glowStep", &g.glowStep) || !pixelShader("glowPixel", &g.glowPixel) ||
         !pixelShader("interfaceSharp", &g.interfaceSharp) || !pixelShader("interfaceHd", &g.interfaceHd) ||
         !pixelShader("interfaceFigure", &g.interfaceFigure) || !pixelShader("interfacePixel", &g.interfacePixel))
@@ -921,7 +1028,7 @@ void tidyHdWorld() {
     off = hdEnabled() ? 0 : off + 1;
     if (off == 1200) g.interfacePlain = g.interfaceImages = g.interfacePicture = {};
     if (off == 1200) g.plain = g.plainIds = g.floor = g.ground = g.picture = g.light = g.added = g.floorLit = g.floorPlain = {};
-    if (off == 1200) g.shadows = g.shadowsAcross = g.shadowsNear = g.softLit = g.softPlain = {};
+    if (off == 1200) g.shadows = g.shadowsAcross = g.shadowsNear = g.softLit = g.softPlain = g.flicker = g.flickerGainMap = {};
     if (off == 1200) {
         std::fill(std::begin(g.glow), std::end(g.glow), Target{});
         std::fill(std::begin(g.calm), std::end(g.calm), Target{});
@@ -946,7 +1053,7 @@ void recordScene(const uint8_t *container, POINT camera) {
         for (const Tile &t : floor)
             if (auto image = floorImage(g.device.Get(), t.base, t.overlay)) g_scene.floor.push_back({image, t.x, t.y, false, false, 1});
         static std::unordered_map<uint32_t, bool> objects;
-        if (effectsEnabled() && glowStrength() > 0) collectObjects(&objects);
+        if (effectsEnabled() && (glowStrength() > 0 || lightFlickers())) collectObjects(&objects);
         for (const Drawn &d : sprites) {
             const auto object = objects.find(d.address);
             const Kind kind = object == objects.end() ? kUnknown : object->second ? kLamp : kPlain;
@@ -1167,6 +1274,14 @@ ID3D11ShaderResourceView *drawHdWorld(ID3D11DeviceContext *context, ID3D11Shader
         instances.push_back(i);
         views.push_back(s.image->original.Get());
     }
+    const size_t lamps = instances.size();
+    if (effectsEnabled() && lightFlickers() && !g_settings.hdView) {
+        followLamps();
+        for (const Lamp &l : g_lamps) {
+            instances.push_back(flickerInstance(l));
+            views.push_back(nullptr);
+        }
+    }
     if (instances.empty()) return nullptr;
     if (!uploadInstances(context, instances)) return nullptr;
 
@@ -1205,15 +1320,30 @@ ID3D11ShaderResourceView *drawHdWorld(ID3D11DeviceContext *context, ID3D11Shader
     whole(g.floorLightPixel.Get());
     const Target *floorLit = &g.floorLit, *floorPlain = &g.floorPlain;
     gpuStep(context, "compare");
+    static bool withoutFlicker = false;
+    const bool flickers = instances.size() > lamps && !withoutFlicker && !(withoutFlicker = !ensureFlicker(world));
+    if (flickers) {
+        begin(g.flicker, nullptr, 0.5f, 0, 0);
+        context->ClearRenderTargetView(g.flicker.target.Get(), black);
+        items();
+        context->PSSetShader(g.flickerPixel.Get(), nullptr, 0);
+        context->OMSetBlendState(g.add.Get(), nullptr, 0xffffffff);
+        for (size_t i = lamps; i < instances.size(); ++i) draw(i);
+        begin(g.flickerGainMap, nullptr, 1, 0, 0);
+        context->PSSetShaderResources(8, 3, results);
+        context->PSSetShaderResources(0, 1, g.flicker.view.GetAddressOf());
+        whole(g.flickerGain.Get());
+        gpuStep(context, "flicker");
+    }
     static bool withoutShadows = false;     // no memory for it: the shadows stay hard, and the log short
-    if (instances.size() > shadowed && !withoutShadows && !(withoutShadows = !ensureShadows(world))) {
+    if (lamps > shadowed && !withoutShadows && !(withoutShadows = !ensureShadows(world))) {
         begin(g.shadows, nullptr, 1, 0, 0);
         context->ClearRenderTargetView(g.shadows.target.Get(), black);
         items();
         context->VSSetShader(g.shadowVertex.Get(), nullptr, 0);
         context->PSSetShader(g.shadowPixel.Get(), nullptr, 0);
         context->OMSetBlendState(g.highest.Get(), nullptr, 0xffffffff);
-        for (size_t i = shadowed; i < instances.size(); ++i) draw(i);
+        for (size_t i = shadowed; i < lamps; ++i) draw(i);
         auto collect = [&](const Target &to, const Target &from, float across, float down) {
             begin(to, nullptr, 1, 0, 0);
             const Constants c{{}, {across, down}, {float(world.cx), float(world.cy)}};
@@ -1307,6 +1437,12 @@ ID3D11ShaderResourceView *drawHdWorld(ID3D11DeviceContext *context, ID3D11Shader
     }
 
     gpuStep(context, "glow");
+    if (flickers) {
+        begin(g.picture, nullptr, placement.scale, placement.left, placement.top);
+        context->PSSetShaderResources(0, 1, g.flickerGainMap.view.GetAddressOf());
+        whole(g.flickerApply.Get(), g.shine.Get());
+        gpuStep(context, "flicker");
+    }
     paint.finish();
     return g.picture.view.Get();
 }

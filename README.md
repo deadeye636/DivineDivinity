@@ -20,7 +20,7 @@ The original is on the left, HD on the right, both at 200 % zoom and 1920×1200:
 | Zoom | 50 to 200 % with Ctrl and the mouse wheel, or in the window that opens with Ctrl+Z |
 | HD textures | Floor, objects, roofs, animations, player figures with their equipment, the images and the texts of the interface. Can be switched in the game, with adjustable detail |
 | Interface | Bar, windows and texts from 60 to 125 % of the usual size |
-| Effects | Torches, candles and spells light up their surroundings; shadows have soft edges, the speed of flames is adjustable. Can be switched off |
+| Effects | Torches, candles and spells light up their surroundings, and that light flickers faintly; shadows have soft edges, the speed of flames is adjustable. Can be switched off |
 | Shortcuts | ESC closes the topmost window, the space bar empties an open container |
 | Cheats | Window with Ctrl+H: freeze values, attributes, level, gold, items, teleport. Off by default |
 | Languages | English (GOG), German with the texts and voices of the German CD version |

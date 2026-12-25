@@ -200,7 +200,7 @@ any window size. Without the HD packs the windows are drawn plainly as before.
 
 ## Effects
 
-In the Ctrl+Z window the effects can be switched on and off; when switched off, the world shows the image as before. They need the HD textures. So far there are three:
+In the Ctrl+Z window the effects can be switched on and off; when switched off, the world shows the image as before. They need the HD textures. So far there are four:
 
 **Glow of fire and magic**, adjustable from 0 to 100%, default 50. Torches, candles and spells brighten their surroundings. For this the renderer collects what is
 bright, draws it softly at ever smaller sizes and uses the result to amplify the colors around it. Black
@@ -225,6 +225,12 @@ flags, water, figures and the glitter on items alone ([how it works](../docs/ori
 becomes softer the higher the part is that throws it. The renderer reads which images throw a shadow and draws how high each point is above the floor. The light of the floor is then
 averaged over a disc of matching size, up to 9 world pixels. Place, shape and darkness of the shadows stay as in the original, and 0 % is the original.
 It takes around 0.3 ms at 3840×2400 on the RTX 3050 Ti. Shadows fall on the floor only, as in the original.
+
+**Flicker of the light**, adjustable from 0 to 100 %, default 50, with its own On/Off button. The light around torches, candles, fires and lanterns becomes a little brighter and darker, slowly and
+irregularly, every lamp at its own pace; candles are weaker and quicker. The renderer multiplies the finished world within 170 world pixels around a lamp, 110 for a small one. It follows each
+lamp over time, because the pictures of a flame differ in size and place, and fades its share in and out when the lamp enters or leaves the view. Only coloured
+light changes, because the light of lamps is coloured and daylight is white. Measured on 2026-12-25 next to a torch at 50 %: about 5 % up and down, further away on the floor below 1 %. Switched off, the light
+is steady as in the original. The flame itself has its own slider, see above. Shadows do not move: a version in which they swayed with the light looked restless and wrong.
 
 ## Shortcuts for windows
 
@@ -273,6 +279,9 @@ The addresses are in [original-engine.md](../docs/original-engine.md#values-of-t
 | `effects` | 1 shows the effects (default) |
 | `glow` | strength of the glow in percent, 0 to 100, default 50 |
 | `flame_speed` | speed of flames in percent, 25 to 100, default 50 |
+| `shadow_softness` | softness of shadows in percent, 0 to 100, default 50 |
+| `flicker` | 1 lets the light around lamps flicker (default) |
+| `light_flicker` | strength of that flicker in percent, 0 to 100, default 50 |
 | `hd_memory_mb` | memory for images of the world, from 64, default 1536, at most 2560; without the 4 GB flag the maximum is 512 |
 | `cheats` | 1 allows the cheat window, default 0 |
 | `hd_path` | folder with the packs |

@@ -24,6 +24,10 @@ double glowStrength();      // 0 none, 1 strong
 void setGlowStrength(double strength);
 double shadowSoftness();    // 0 hard as in the original, 1 very soft
 void setShadowSoftness(double softness);
+double lightFlicker();      // 0 steady as in the original, 1 strong
+void setLightFlicker(double strength);
+bool lightFlickers();       // switched on and not zero
+void setLightFlickers(bool enabled);
 
 // Notes what the original renderer has just drawn. `container` is its CSpriteContainer. The images are read here, because the
 // game may free them later.

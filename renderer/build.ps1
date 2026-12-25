@@ -58,7 +58,7 @@ if ($Install) {
         [IO.File]::WriteAllBytes($exe, $bytes)
     }
     # These belong to the player and survive a new installation.
-    $chosen = foreach ($setting in @(@('zoom_percent', 100), @('hd', 1), @('hd_detail', 100), @('effects', 1), @('glow', 50), @('flame_speed', 50), @('shadow_softness', 50), @('hd_memory_mb', 1536), @('cheats', 0))) {
+    $chosen = foreach ($setting in @(@('zoom_percent', 100), @('hd', 1), @('hd_detail', 100), @('effects', 1), @('glow', 50), @('flame_speed', 50), @('shadow_softness', 50), @('flicker', 1), @('light_flicker', 50), @('hd_memory_mb', 1536), @('cheats', 0))) {
         $value = if ($before -match "(?m)^$($setting[0])=(\d+)") { $Matches[1] } else { $setting[1] }
         if ($Cheats -and $setting[0] -eq 'cheats') { $value = 1 }
         "$($setting[0])=$value"
