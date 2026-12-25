@@ -44,6 +44,7 @@ constexpr uint32_t kBaseOffset[kAttributes] = {0xa4, 0xa8, 0xac, 0xb4}, kEffecti
 constexpr int kMaps = 5, kMapWidth = 32768, kMapHeight = 65536;
 constexpr int kHighestLevel = 100, kHighestAttribute = 999;
 constexpr int kPadding = 100'000'000;
+constexpr uintptr_t kGame = 0x658c04, kSetCameraCall = 0x49aa11, kSetCamera = 0x4a3d20, kScreenWidth = 0x64d9b8, kScreenHeight = 0x64d9bc;
 constexpr DWORD kPause = 500;            // ms without a picture of the world, for example while a game is loading
 
 bool g_available = false;
@@ -230,6 +231,7 @@ void startCheats() {
     bool known = at<uint32_t>(kPlayerTable + kAwardSlot) == kAward && at<uint32_t>(kStatsTable + kRecomputeSlot) == kRecompute &&
                  at<uint32_t>(kPlayerTable + kRelocateSlot) == kRelocate;
     for (const uintptr_t site : kWearRolls) known = known && callMatches(site, kRandom);
+    known = known && callMatches(kSetCameraCall, kSetCamera);
     for (int i = 0; i < 3; ++i) known = known && at<uint32_t>(kPlayerTable + kHitSlots[i]) == kHitTargets[i];
     g_available = known && replaceSlot(kStatsTable + kRecomputeSlot, reinterpret_cast<void *>(&onRecompute)) &&
                   replaceSlot(kPlayerTable + kHitSlots[0], reinterpret_cast<void *>(&onHit<0, int, int, int, int>)) &&
@@ -285,6 +287,13 @@ void giveGold(int amount) { g_gifts.push_back({kGoldCoin, amount}); }
 
 void teleport(const Place &place) { g_destination = &place; }
 
+// Moving the hero within the loaded part of the map leaves the camera behind. Same calculation as where the game centers it itself.
+static void centerCamera(uint32_t agent) {
+    const int x = at<int>(agent + 4) + at<int>(agent + 0x1c), y = at<int>(agent + 8) + at<int>(agent + 0x20) - at<int>(agent + 0x14);
+    reinterpret_cast<void(__thiscall *)(uint32_t, int, int)>(kSetCamera)(at<uint32_t>(kGame), x - at<int>(kScreenWidth) / 2,
+                                                                         y - at<int>(kScreenHeight) / 2);
+}
+
 void finishRequests() {
     const Place *const place = std::exchange(g_destination, nullptr);
     const std::vector<Gift> gifts = std::exchange(g_gifts, {});
@@ -298,6 +307,7 @@ void finishRequests() {
     logLine("teleport to %s, map %d, %d,%d", place->name.c_str(), place->map, place->x, place->y);
     // Cells are 32 pixels wide and high, but the columns run diagonally.
     reinterpret_cast<int(__thiscall *)(uint32_t, int, int, int)>(kRelocate)(player.agent, (place->x + place->y) / 32, place->y / 32, place->map);
+    centerCamera(player.agent);
 }
 
 void changeAttribute(Attribute attribute, int by) { g_attributeChange[attribute] += by; }

@@ -289,6 +289,8 @@ Constitution with equipment and maximum stamina are the same field; the game cal
 - **Teleport:** method `+0x0c` of the character (`0x4409b0`) with cell x, cell y and map (0 to 4, −1 for the same one). World pixels convert to cell x = (x + y) / 32 and
   cell y = y / 32. For a different map, `0x57d200` loads it. The current map is at `+0x284`, the position at `+0x04` and `+0x08`
   (plus `+0x1c` and `+0x20`).
+  The camera stays where it was, unless the game has to load another part of the map. `0x4a3d20(x, y)` with `this` = `[0x658c04]` moves it. To center the hero, `0x49aa11` passes
+  x = `[+0x04] + [+0x1c]` minus half the image width and y = `[+0x08] + [+0x20] − [+0x14]` minus half the image height.
 - **Named places** are in `global/location.000` (1,602, story), `.001` (225, stairways up and down) and `.002` (464, enemies). Each entry has four numbers
   (x, y, map, length of the name) and the name.
 - **Items** are put into the inventory by the script command `add # instances of object # to inventory` from `0x434819` (confirmed in the game on 2026-12-25). The character's inventory is a pair
