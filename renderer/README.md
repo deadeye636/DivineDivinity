@@ -134,15 +134,19 @@ Still without HD: the interface.
 
 In the Ctrl+Z window the effects can be switched on and off; when switched off, the world shows the image as before. They need the HD textures. So far there are two:
 
-**Glow of fire and magic**, adjustable from 0 to 100%, default 50. Torches, candles and spells brighten their surroundings. For this the renderer searches the image of the
-original for bright, strongly colored areas, draws them softly at ever smaller sizes and uses the result to amplify the colors around them. Black
-stays black, so unexplored areas stay hidden. Single bright pixels such as leaves in the sun, white text and the red under the
-mouse pointer do not count as light. The decision is based on color alone: other
-large, strongly yellow, green or blue areas may glow as well, and pale spells do not glow. The calculation uses world pixels, so the halo grows with the zoom.
+**Glow of fire and magic**, adjustable from 0 to 100%, default 50. Torches, candles and spells brighten their surroundings. For this the renderer collects what is
+bright, draws it softly at ever smaller sizes and uses the result to amplify the colors around it. Black
+stays black, so unexplored areas stay hidden. What counts as light:
+
+- **Lamps**: the game marks torches, candles, fires, lanterns and glowing crystals itself ([mark](../docs/original-engine.md#animated-objects-verified)). Everything bright on them glows, even the small flame of a candle.
+- **Other objects and the floor** do not glow. Only what is drawn on top of them can, such as a spell.
+- **Everything else**, so spells and figures, glows if it is a bright, strongly colored area. Pale spells do not glow, and colored damage numbers can glow faintly. White text and the red under the mouse pointer do not.
+
+The calculation uses world pixels, so the halo grows with the zoom.
 The light follows a flame slowly, over about a third of a second. Without that it flashed with every new picture of the flame: near a torch the brightness varied by about 3 of 255
 steps, now by 1.1. Where there was no light before, it appears at once, so a flying spell keeps its light.
 
-Viewed on 2026-12-25: house with wall lamps by day, catacombs, castle, spells of a mage, zoom 100 and 200%. A village at night is still missing. The frame rate did not change measurably. At 1920×1200 without VSync
+Viewed on 2026-12-25: house with wall lamps by day, catacombs, castle, spells of a mage, zoom 100 and 200%. At one in the morning: a village street, a shop and an inn with many candles, lanterns and a hearth. The frame rate did not change measurably. At 1920×1200 without VSync
 it was 53 to 56 frames/s in the village with and without the effect, and around 30 at zoom 0.5. More overlaps there than on the meadow from the table above.
 
 **Speed of flames**, adjustable from 25 to 100%, default 50. The original shows a new picture of a flame with every tick of the game, 32 to 34 per second in the test. That was the same at 23

@@ -11,7 +11,7 @@ can be switched off individually; with everything switched off the result is the
 
 | ID | Effect | Needs |
 |---|---|---|
-| F1 | Soft light from torches, candles and spells with bloom, **implemented** | bright, colored areas in the image of the original; the `GlowDraw` calls were not needed |
+| F1 | Soft light from torches, candles and spells with bloom, **implemented** | the lights marked by the game, and bright, colored areas for spells; the `GlowDraw` calls were not needed |
 | F2 | Day and night mood with a finer color gradient | ambient light of the game |
 | F3 | Smoother motion beyond 40 frames per second | matching of the sprites between two ticks |
 | F4 | Soft shadows | shape and position of the objects |

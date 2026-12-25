@@ -92,6 +92,20 @@ void startFlames() {
 }
 
 bool flamesAvailable() { return g_available; }
+
+void collectObjects(std::unordered_map<uint32_t, bool> *images) {
+    images->clear();
+    if (!g_available) return;
+    const uintptr_t world = at<uint32_t>(kWorld), first = at<uint32_t>(world + 0x20);
+    const uintptr_t end = first + uintptr_t(at<uint32_t>(world + 0x28)) * kObjectSize;
+    for (uintptr_t object = first; object < end; object += kObjectSize) {
+        const uintptr_t sprite = at<uint32_t>(object + 0x68);
+        if (!sprite || !at<uint32_t>(sprite + 4)) continue;     // the game clears it before it draws
+        const uint32_t changed = at<uint32_t>(sprite + 0x24);   // copy with an effect, for example under the mouse
+        (*images)[changed ? changed : at<uint32_t>(object + 0x60)] |= isFlame(object);
+    }
+}
+
 double flameSpeed() { return g_settings.flameSpeed; }
 
 void setFlameSpeed(double speed) {

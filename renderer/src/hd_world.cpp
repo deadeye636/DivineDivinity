@@ -1,4 +1,5 @@
 #include "hd_world.h"
+#include "flames.h"
 #include "hd_images.h"
 #include "settings.h"
 
@@ -16,7 +17,8 @@ namespace {
 
 constexpr int kTile = 64;
 
-struct Item { std::shared_ptr<HdImage> image; int x, y; bool mirrored, flipped; float opacity; };
+enum Kind { kPlain, kLamp, kUnknown };    // what may glow: nothing, everything bright, or bright and colorful things
+struct Item { std::shared_ptr<HdImage> image; int x, y; bool mirrored, flipped; float opacity; Kind kind = kPlain; };
 struct Scene { std::vector<Item> floor, sprites; POINT camera; };
 Scene g_scene;
 bool g_recorded = false;
@@ -115,7 +117,7 @@ cbuffer Figure : register(b1) {
 };
 Texture2D image : register(t0);
 Texture2D drawn : register(t1);
-Texture2D<float> drawnIds : register(t2);
+Texture2D<float2> drawnIds : register(t2);  // number of the item and its kind
 Texture2D layers[5] : register(t3);
 Texture2D lightLit : register(t8);      // results of lightPixel
 Texture2D lightPlain : register(t9);
@@ -129,6 +131,7 @@ struct Instance {
     float2 size : SIZE;         // of the texture
     float opacity : OPACITY;
     float id : ID;
+    float kind : KIND;          // 0 plain, 1 lamp, 2 unknown
 };
 struct Varying {
     float4 position : SV_Position;
@@ -138,6 +141,7 @@ struct Varying {
     nointerpolation float2 size : SIZE;
     nointerpolation float opacity : OPACITY;
     nointerpolation float id : ID;
+    nointerpolation float kind : KIND;
 };
 Varying itemVertex(Instance i, uint corner : SV_VertexID) {
     float2 part = float2(corner & 1, corner >> 1);
@@ -149,6 +153,7 @@ Varying itemVertex(Instance i, uint corner : SV_VertexID) {
     v.size = i.size;
     v.opacity = i.opacity;
     v.id = i.id;
+    v.kind = i.kind;
     return v;
 }
 // Colours are multiplied by their opacity. The id only counts where the item covers at least half of the pixel.
@@ -156,7 +161,7 @@ struct Output { float4 colour : SV_Target0; float4 id : SV_Target1; };
 Output finish(float4 colour, Varying v) {
     Output o;
     o.colour = colour * v.opacity;
-    o.id = float4(v.id, 0, 0, colour.a >= 0.5);
+    o.id = float4(v.id, v.kind, 0, colour.a >= 0.5);
     return o;
 }
 float4 spline(float t) {    // weights of four pixels, smooth and never negative
@@ -279,31 +284,43 @@ Light lightPixel(float4 position : SV_Position) {
     static const float close = 1.0 / 255;   // the 16-bit colours are expanded in two slightly different ways
     Light o;
     o.lit = float4(lit >= plain - close ? plain : lit, 1);
-    o.added = float4(lit > plain + close ? lit - plain : 0, drawnIds.Load(at));
+    o.added = float4(lit > plain + close ? lit - plain : 0, drawnIds.Load(at).r);
     return o;
 }
 
 // --- glow: fire and magic light up what is around them. Everything happens in world pixels, so the zoom does not change it.
 
-// Fire and magic are bright and colourful. Texts are white, and what lies under the mouse is pure red: neither must glow.
-float3 glowing(float3 c) {
+// The game knows its lamps, so everything bright on them glows. Its other objects and the floor glow only where something was
+// drawn on top. What is left are spells and figures: fire and magic are bright and colourful. Texts are white, and what lies
+// under the mouse is pure red, neither must glow. a: 1 for a lamp
+float4 glowing(int3 at) {
+    float3 c = image.Load(at).rgb, onTop = drawn.Load(at).rgb;
+    float kind = drawnIds.Load(at).g;
+    bool lamp = kind > 0.5 && kind < 1.5;
+    if (lamp) c = max(c - onTop, 0);    // a text in front of a torch is no fire
     float high = max(c.r, max(c.g, c.b)), low = min(c.r, min(c.g, c.b));
     float colourful = smoothstep(0.35, 0.65, (high - low) / max(high, 0.01));
     float notRed = smoothstep(0.2, 0.45, max(c.g, c.b) / max(c.r, 0.01));
-    return c * smoothstep(0.6, 0.95, high) * colourful * notRed;
+    if (lamp) return float4(c * smoothstep(0.5, 0.85, high) * notRed, 1);
+    if (kind < 0.5) colourful *= smoothstep(0.1, 0.3, max(onTop.r, max(onTop.g, onTop.b)));
+    return float4(c * smoothstep(0.6, 0.95, high) * colourful * notRed, 0);
 }
-float4 glowSource(float4 position : SV_Position) : SV_Target {  // t0: world of the original, half as large here
+float4 glowSource(float4 position : SV_Position) : SV_Target {  // t0: world of the original, t1: additions, t2: ids; half as large here
     int2 at = int2(position.xy) * 2, last = int2(worldSize) - 1;
     float3 sum = 0, around = 0;
+    float lamp = 0;
     for (int y = -3; y < 5; ++y)
         for (int x = -3; x < 5; ++x) {
-            float3 c = glowing(image.Load(int3(clamp(at + int2(x, y), 0, last), 0)).rgb);
-            around += c;
-            if (x >= 0 && x < 2 && y >= 0 && y < 2) sum += c;
+            float4 c = glowing(int3(clamp(at + int2(x, y), 0, last), 0));
+            around += c.rgb;
+            if (x >= 0 && x < 2 && y >= 0 && y < 2) {
+                sum += c.rgb;
+                lamp = max(lamp, c.a);
+            }
         }
-    // Single bright pixels are leaves in the sun, a flame is a closed area.
+    // Single bright pixels are no light, a spell is a closed area. The flame of a candle is small, but known.
     around /= 64;
-    return float4(sum / 4 * smoothstep(0.08, 0.25, max(around.r, max(around.g, around.b))), 1);
+    return float4(sum / 4 * max(lamp, smoothstep(0.08, 0.25, max(around.r, max(around.g, around.b)))), 1);
 }
 // Flames change their picture many times a second, and their light would flash with them. So it follows slowly where light was
 // before, and at once where there was none, as with a spell that flies. t0: light now, t1: kept from the last picture, t3: its
@@ -348,7 +365,7 @@ Glow glowPixel(float4 position : SV_Position) {
 struct Constants { float scale[2], offset[2], worldSize[2], factor, detail, outputOffset[2], view, glow; };
 struct FigureConstants { int place[kFigureLayers][4], perPixel, step, unused[2]; };
 static_assert(sizeof(FigureConstants) == 96);
-struct Instance { float place[4], area[4], size[2], opacity, id; };
+struct Instance { float place[4], area[4], size[2], opacity, id, kind; };
 
 constexpr float kCalmTime = 350;     // ms in which the light around a flame follows it most of the way
 constexpr int kGlowSteps = 6, kFarGlow = 2;   // the light far away starts at this step
@@ -413,7 +430,7 @@ bool ensureTarget(Target &t, SIZE size, DXGI_FORMAT format) {
 }
 
 bool ensureTargets(SIZE world, SIZE output) {
-    return ensureTarget(g.plain, world, DXGI_FORMAT_R8G8B8A8_UNORM) && ensureTarget(g.plainIds, world, DXGI_FORMAT_R16_FLOAT) &&
+    return ensureTarget(g.plain, world, DXGI_FORMAT_R8G8B8A8_UNORM) && ensureTarget(g.plainIds, world, DXGI_FORMAT_R16G16_FLOAT) &&
            ensureTarget(g.floor, world, DXGI_FORMAT_R8G8B8A8_UNORM) &&
            ensureTarget(g.light, world, DXGI_FORMAT_R8G8B8A8_UNORM) &&
            ensureTarget(g.added, world, DXGI_FORMAT_R16G16B16A16_FLOAT) &&
@@ -436,7 +453,7 @@ Instance originalInstance(const Item &item, int id) {
     const float w = float(item.image->width), h = float(item.image->height);
     return {{float(item.x), float(item.y), item.x + w, item.y + h},
             {item.mirrored ? 1.f : 0.f, item.flipped ? 1.f : 0.f, item.mirrored ? 0.f : 1.f, item.flipped ? 0.f : 1.f},
-            {w, h}, item.opacity, float(id)};
+            {w, h}, item.opacity, float(id), float(item.kind)};
 }
 
 Instance hdInstance(const Item &item, int id) {
@@ -563,8 +580,9 @@ bool startHdWorld(ID3D11Device *device) {
                                                {"AREA", 0, DXGI_FORMAT_R32G32B32A32_FLOAT, 0, 16, each, 1},
                                                {"SIZE", 0, DXGI_FORMAT_R32G32_FLOAT, 0, 32, each, 1},
                                                {"OPACITY", 0, DXGI_FORMAT_R32_FLOAT, 0, 40, each, 1},
-                                               {"ID", 0, DXGI_FORMAT_R32_FLOAT, 0, 44, each, 1}};
-    device->CreateInputLayout(layout, 5, items->GetBufferPointer(), items->GetBufferSize(), &g.layout);
+                                               {"ID", 0, DXGI_FORMAT_R32_FLOAT, 0, 44, each, 1},
+                                               {"KIND", 0, DXGI_FORMAT_R32_FLOAT, 0, 48, each, 1}};
+    device->CreateInputLayout(layout, 6, items->GetBufferPointer(), items->GetBufferSize(), &g.layout);
     if (!pixelShader("originalPixel", &g.originalPixel) || !pixelShader("sharpPixel", &g.sharpPixel) ||
         !pixelShader("hdPixel", &g.hdPixel) || !pixelShader("floorDetail", &g.floorDetail) ||
         !pixelShader("figurePixel", &g.figurePixel) || !pixelShader("stackPixel", &g.stackPixel) ||
@@ -646,9 +664,14 @@ void recordScene(const uint8_t *container, POINT camera) {
     try {
         for (const Tile &t : floor)
             if (auto image = floorImage(g.device.Get(), t.base, t.overlay)) g_scene.floor.push_back({image, t.x, t.y, false, false, 1});
-        for (const Drawn &d : sprites)
+        static std::unordered_map<uint32_t, bool> objects;
+        if (effectsEnabled() && glowStrength() > 0) collectObjects(&objects);
+        for (const Drawn &d : sprites) {
+            const auto object = objects.find(d.address);
+            const Kind kind = object == objects.end() ? kUnknown : object->second ? kLamp : kPlain;
             if (auto image = spriteImage(g.device.Get(), d.address))
-                g_scene.sprites.push_back({image, d.x, d.y, (d.flags & kMirrored) != 0, (d.flags & kFlipped) != 0, opacityOf(d.alpha)});
+                g_scene.sprites.push_back({image, d.x, d.y, (d.flags & kMirrored) != 0, (d.flags & kFlipped) != 0, opacityOf(d.alpha), kind});
+        }
         g_recorded = true;
     } catch (const std::bad_alloc &) { // this picture shows the original
         dropScene();
@@ -803,7 +826,8 @@ ID3D11ShaderResourceView *drawHdWorld(ID3D11DeviceContext *context, ID3D11Shader
             whole(g.glowStep.Get(), onTop ? g.add.Get() : nullptr);
         };
         begin(g.glow[0], nullptr, 1, 0, 0);
-        context->PSSetShaderResources(0, 1, &original);
+        ID3D11ShaderResourceView *sources[] = {original, g.added.view.Get(), g.plainIds.view.Get()};
+        context->PSSetShaderResources(0, 3, sources);
         whole(g.glowSource.Get());
         static POINT camera{};
         static ULONGLONG last = 0;

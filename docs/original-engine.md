@@ -330,6 +330,8 @@ Read in `div.exe` 1.0.0.62 on 2026-12-25 and confirmed in the game with `rendere
 
 - The objects of the world are records of 0x6c bytes, reachable through `[0x658bdc] + 0x20`, their number at `+0x28`. A record holds the number of the object in the catalog at `+0x24`,
   flags at `+0x30`, the number of the current picture at `+0x44` (16 bit) and the animation at `+0x48` (−1 for none, index into `APackedi.1`).
+- At `+0x1c` and `+0x20` is the position in the world, at `+0x60` the address of the pixels drawn last (set at `0x59e73b`), before any effect. `+0x68` points to
+  the sprite of the object: `+4` is 0 if it was not drawn in this picture, `+0x24` is the copy with an effect, if there is one. `collectObjects` in `flames.cpp` uses this to tell lamps from other objects.
 - `0x59e39d` picks the picture to draw: with an animation through `0x4e7ab0(animation, picture, 1)`, otherwise the image of the object.
 - `0x582cc0` moves all animations on, called from `0x4a735b` and `0x5a5a23` once per tick. A second main loop gets there from `0x4aa9fc` through `0x49c440`, if `[0x658cfc]` is 1; what it is for is open. An object that loops gets (picture + 1) modulo the number of pictures at
   `0x582f25` to `0x582f36`; the number comes from `0x44d920`. So there is a new picture with every tick, without any speed per object.
