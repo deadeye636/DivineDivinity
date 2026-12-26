@@ -1,6 +1,6 @@
 # Creating the HD textures
 
-The textures are enlarged four times from the graphics of your own copy of the game. Everything runs on your computer. Please keep the result to yourself: the graphics belong to Larian Studios.
+The textures are enlarged four times from the graphics of your own copy of the game. Everything runs on your computer. The graphics belong to Larian Studios. Whether and how a finished texture pack may be distributed is not settled yet. So please keep the result to yourself.
 
 The renderer works without these textures too. Then the game shows its original ones, with zoom and all effects.
 

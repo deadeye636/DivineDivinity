@@ -48,7 +48,7 @@ The setup works in a copy, so the installed game stays as it is ([details](insta
 ### HD textures
 
 The download does not contain the HD textures shown above. Without them the game shows its original textures, with zoom and all effects.
-You can [create them yourself](docs/create-hd-textures.md) from your own copy of the game, about 50 GB in all.
+Whether and how a finished texture pack may be distributed is not settled yet. Until then you can [create them yourself](docs/create-hd-textures.md) from your own copy of the game, about 50 GB in all.
 
 ## For developers
 
