@@ -16,10 +16,11 @@ A window in the game that makes playing easier and allows places to be tested qu
 - [x] **A5** Teleport to named places on all five maps, with search.
 - [x] **A6** Gold and items into the inventory, with search and the names in the game language.
 - [x] **A7** Works with the English and the German copy. With an unknown `div.exe` the cheats stay off, the game still starts.
+- [x] **A8** Weather: rain or storm on demand, without a trace in saved games (2026-12-26).
 
 ## Intentional behaviour
 
-- Freezing only lasts until the game is closed. Attributes, level, gold and items, however, are stored in the savegame.
+- Freezing and the weather only last until the game is closed. Attributes, level, gold and items, however, are stored in the savegame.
 - Weapons and armour come without magical bonuses, containers are missing from the list.
 - A teleport can trigger a conversation because the character lands on a person or a story trigger. This is the normal behaviour of the game.
   Skipped parts of the story are not repaired, so save first.

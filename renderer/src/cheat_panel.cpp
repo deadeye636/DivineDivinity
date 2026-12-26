@@ -1,5 +1,6 @@
 #include "cheats.h"
 #include "panel.h"
+#include "weather.h"
 
 #include <algorithm>
 #include <cstring>
@@ -14,16 +15,16 @@ constexpr const wchar_t *kAttributeNames[kAttributes][2] = {{L"Strength", L"Stä
                                                             {L"Intelligence", L"Intelligenz"}, {L"Constitution", L"Konstitution"}};
 
 constexpr RECT freezeButton(int i) { return {220, 50 + 34 * i, 340, 78 + 34 * i}; }
-constexpr RECT kWearButton = freezeButton(kPools);
-constexpr int attributeTop(int i) { return 202 + 34 * i; }
+constexpr RECT kWearButton = freezeButton(kPools), kWeatherButton = freezeButton(kPools + 1);
+constexpr int attributeTop(int i) { return 236 + 34 * i; }
 constexpr RECT lessButton(int i) { return {196, attributeTop(i), 228, attributeTop(i) + 28}; }
 constexpr RECT moreButton(int i) { return {308, attributeTop(i), 340, attributeTop(i) + 28}; }
-constexpr RECT kGoldButton{94, 354, 214, 382}, kLevelButton{220, 354, 340, 382}, kTeleportButton{24, 388, 179, 416},
-               kItemButton{185, 388, 340, 416};
+constexpr RECT kGoldButton{94, 388, 214, 416}, kLevelButton{220, 388, 340, 416}, kTeleportButton{24, 422, 179, 450},
+               kItemButton{185, 422, 340, 450};
 
 // The list of places or things takes the place of everything else.
-constexpr int kRows = 9;
-constexpr RECT kSearch{24, 50, 340, 78}, kBackButton{220, 402, 340, 430};
+constexpr int kRows = 10;
+constexpr RECT kSearch{24, 50, 340, 78}, kBackButton{220, 436, 340, 464};
 constexpr RECT listRow(int i) { return {24, 88 + 34 * i, 340, 116 + 34 * i}; }
 
 std::wstring wide(const std::string &text) {
@@ -35,7 +36,7 @@ std::wstring wide(const std::string &text) {
 class CheatPanel final : public PanelWindow {
 public:
     // At the side, so it does not cover the player figure.
-    CheatPanel() : PanelWindow(360, 452, 'H', kRight) {}
+    CheatPanel() : PanelWindow(360, 486, 'H', kRight) {}
 
 private:
     bool allowed() const override { return cheatsAvailable(); }
@@ -102,6 +103,7 @@ private:
         for (int i = 0; i < kPools; ++i)
             if (over(freezeButton(i))) setFrozen(Pool(i), !isFrozen(Pool(i)));
         if (over(kWearButton)) setWear(!wearsOut());
+        if (rainAvailable() && over(kWeatherButton)) forceWeather(Weather((forcedWeather() + 1) % kWeathers));
         for (int i = 0; i < kAttributes; ++i) {
             if (over(lessButton(i))) changeAttribute(Attribute(i), -1);
             if (over(moreButton(i))) changeAttribute(Attribute(i), 1);
@@ -147,7 +149,7 @@ private:
     }
 
     void draw() override {
-        text(tr(L"Close: Ctrl+H or Esc", L"Schließen: Strg+H oder Esc"), {24, 428, 210, 448}, 11, DT_LEFT);
+        text(tr(L"Close: Ctrl+H or Esc", L"Schließen: Strg+H oder Esc"), {24, 462, 210, 482}, 11, DT_LEFT);
         if (m_view != kMain) {
             drawList();
             return;
@@ -167,7 +169,12 @@ private:
         }
         text(tr(L"Wear in combat", L"Verschleiß im Kampf"), {24, kWearButton.top, 216, kWearButton.bottom}, 15, DT_LEFT);
         button(kWearButton, wearsOut() ? tr(L"Turn off", L"Abschalten") : tr(L"Off", L"Abgeschaltet"), !wearsOut());
-        line(191);
+        if (rainAvailable()) {
+            const Weather weather = forcedWeather();
+            text(tr(L"Weather", L"Wetter"), {24, kWeatherButton.top, 216, kWeatherButton.bottom}, 15, DT_LEFT);
+            button(kWeatherButton, weather == kRain ? tr(L"Rain", L"Regen") : weather == kStorm ? tr(L"Storm", L"Sturm") : L"Normal", weather != kFromGame);
+        }
+        line(225);
         for (int i = 0; i < kAttributes; ++i) {
             const int top = attributeTop(i), bonus = m_shown.effective[i] - m_shown.attribute[i];
             text(tr(kAttributeNames[i][0], kAttributeNames[i][1]), {24, top, 190, top + 28}, 15, DT_LEFT);
@@ -177,7 +184,7 @@ private:
             button(lessButton(i), L"−");
             button(moreButton(i), L"+");
         }
-        line(343);
+        line(377);
         swprintf(value, 32, tr(L"Level %d", L"Stufe %d"), m_shown.level);
         text(value, {24, kLevelButton.top, 92, kLevelButton.bottom}, 15, DT_LEFT);
         button(kLevelButton, tr(L"Level +1", L"Stufe +1"));

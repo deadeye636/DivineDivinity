@@ -407,7 +407,7 @@ float3 airPixel(float4 position : SV_Position) : SV_Target {
     // As bright as its surroundings. Bright places count more, so that shadows on the floor leave no holes, but the dark of unexplored
     // land stays dark.
     float3 sum = 0, here = 0;
-    float weights = 0.001;
+    float weights = 0.001, weightHere = 0;
     for (int y = -2; y <= 2; ++y)
         for (int x = -2; x <= 2; ++x) {
             float2 from = (at + float2(x, y) * 18) / worldSize;
@@ -417,9 +417,14 @@ float3 airPixel(float4 position : SV_Position) : SV_Target {
             float weight = dot(light, light);
             sum += light * weight;
             weights += weight;
-            if (abs(x) < 2 && abs(y) < 2) here += light / 9;
         }
-    return sum / weights * saturate(dot(here, 2));
+    for (int down = -1; down <= 1; ++down)
+        for (int across = -1; across <= 1; ++across) {
+            float2 from = (at + float2(across, down) * 5) / worldSize;
+            here += lightLit.SampleLevel(smooth, from, 0).rgb;
+            weightHere += dot(lightPlain.SampleLevel(smooth, from, 0).rgb, 1);
+        }
+    return sum / weights * saturate(dot(here, 1) / max(weightHere, 0.02) * 5 - 0.25);
 }
 // t0: result of originalPixel (ids), t1: noise that repeats, t3: density at the corners of the tiles, t4: result of airPixel
 float4 fogPixel(float4 position : SV_Position) : SV_Target {
@@ -1204,7 +1209,8 @@ void followRain(POINT camera, SIZE world) {
     const ULONGLONG now = GetTickCount64();
     const float passed = std::min<ULONGLONG>(now - last, 100) / 1000.f, wanted = ours ? float(rainAmount()) : 0;
     last = now;
-    g_rain = ours ? g_rain + std::clamp(wanted - g_rain, -passed * 0.5f, passed * 0.5f) : 0;
+    const bool above = camera.y < 0x8000;   // the lower half of a map lies underground
+    g_rain = ours && above ? g_rain + std::clamp(wanted - g_rain, -passed * 0.5f, passed * 0.5f) : 0;
     g_indoors.clear();
     if (g_rain <= 0 || !heroIndoors()) return;
     g_indoorsSize = {world.cx / kTile + 4, world.cy / kTile + 4};

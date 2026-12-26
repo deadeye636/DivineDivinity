@@ -240,7 +240,7 @@ surroundings, and unexplored land stays black. It takes 0.2 to 0.7 ms at 1920×1
 
 **Rain**, adjustable from 0 to 100 %, default 50, with its own On/Off button. When it rains, how much, the darker light, thunder and lightning come from the game. The drops of the original are hardly visible in
 HD, so the renderer draws its own: streaks in three distances, which fall at a steeper angle the more it rains, and rings where drops reach the floor. If the hero is in a house, it stays dry
-there. It takes 0.2 ms at 1920×1200. Switched off, the drops of the original are there again.
+there, and always underground. It takes 0.2 ms at 1920×1200. Switched off, the drops of the original are there again.
 
 At 0 % with the switch on, neither ours nor that of the original is drawn. In a storm the original showed no fog at the place of the test, ours stays.
 
@@ -265,6 +265,8 @@ Ctrl+H opens a window at the top right, provided `dd_renderer.ini` contains `che
 - **Freeze** for health, mana and stamina: the value no longer drops; potions and level-ups still raise it. Hits happen as usual
   but do not kill. After a restart of the game everything is unfrozen again.
 - **Wear in combat** switched off: weapons and armor no longer lose durability. Broken things stay broken.
+- **Weather**: each press goes on from normal to rain to storm. Normal leaves the weather to the game, where only the story lets it rain. The choice ends with the game and
+  does not get into saved games.
 - **Teleport** to 1,826 named places on all five maps, with search. The names come from the game data and are in English; for a person's name you arrive at the starting place
   of that person. `up` and `down` denote stairs and ladders. Skipping parts of the story can confuse it, so save first.
 - **Attributes** in steps of one. The game itself recalculates health, mana and the other derived values.

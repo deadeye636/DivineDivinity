@@ -377,11 +377,12 @@ Read in `div.exe` 1.0.0.62 and `slash4.dll` on 2026-12-25 and tried out in the g
 - The renderer keeps these values in the object at container `+0x14`: width and height of the picture at `+0` and `+4`, columns and rows at `+0x10` and `+0x14`, camera modulo 64 at `+0x1c` and
   `+0x20`, the values as floats at `+0x4c`. They are the corners of a grid of 64 pixels. Between them it blends, asks a noise with the time and lets the fog end up to 128 pixels above
   the floor (`0x15230`, `0x150a0`). If all values are 0 when the sprites are finished (`+0x2c`), the original draws no fog.
-- **Rain and storm** hang at `[0x658c4c]`: pointers to the weathers at `+0`, their number at `+4`; 0 is rain, 1 storm. In a weather `+0x28` other than 0 switches it off, `+0x20` is a limit: it rains
-  while a slowly wandering noise is below it (8192 of 32768 at the start), and `+0x14` is the strength (1 rain, 4 storm). `0x5981a0` runs once per tick. Both are off in a new game; the story switches them with
+- **Rain and storm** hang at `[0x658c4c]`: pointers to the weathers at `+0`, their number at `+4`; 0 is rain, 1 storm. In a weather `+0x28` other than 0 switches it off. It has a centre (floats at
+  `+0xc` and `+0x10`) that wanders through the world. It rains while the camera (`+4`, `+8`) is closer to it than `+0x20` (8192 at the start), most in the middle; `+0x14` is the
+  strength (1 rain, 4 storm). The method that shows the lightning (`0x5982b0`, `0x597f00`) checks the same distance again. `0x5981a0` runs once per tick. Both are off in a new game; the story switches them with
   `0x597f50` (on) and `0x597f80` (off), called from `0x511b30`, presumably the calls `StartStoryWeather` and `StopStoryWeather` listed by the StoryEditor. Where the story does so is open.
 - The number of drops is in `0x741f20`, set again with every tick, at most 200 in each of three layers. `0x5012b0` draws them through `+0x28`, additive, from bank 4, and leaves out cells with bit `4`
-  (indoors). The drops are hardly visible in HD. `0x751824` counts up while it rains and darkens the light.
+  (indoors). It would also rain in the cellar at the start, whose cells lack that bit. Underground is the lower half of a map, y from `0x8000` (`0x59db04`). The drops are hardly visible in HD. `0x751824` counts up while it rains and darkens the light.
 
 ## Frame rate and resolution
 
