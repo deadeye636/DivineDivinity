@@ -8,7 +8,7 @@ double PanelWindow::unit() const { return std::max(1.0, m_output.cy / 900.0 * kU
 int PanelWindow::scaled(int value) const { return static_cast<int>(std::lround(value * unit())); }
 RECT PanelWindow::scaled(const RECT &r) const {
     RECT pixels{scaled(r.left), scaled(r.top), scaled(r.right), scaled(r.bottom)};
-    if (m_skinned) OffsetRect(&pixels, scaled(kSide), scaled(kTop));
+    if (framed()) OffsetRect(&pixels, scaled(kSide), scaled(kTop));
     return pixels;
 }
 
@@ -20,9 +20,30 @@ RECT PanelWindow::closeButton() const {
 }
 
 RECT PanelWindow::place() const {
-    const int width = scaled(wholeWidth()), room = m_output.cx - width, top = scaled(40);
-    const int left = m_side == kMiddle ? room / 2 : std::max(0, room - scaled(24));
-    return {left, top, left + width, top + scaled(wholeHeight())};
+    const int width = scaled(wholeWidth()), height = scaled(wholeHeight());
+    const int across = std::max<int>(0, m_output.cx - width), down = std::max<int>(0, m_output.cy - height);
+    POINT at{m_side == kMiddle ? across / 2 : std::max(0, across - scaled(24)), std::min(down, scaled(m_side == kCorner ? 24 : 40))};
+    if (m_moving) at = m_at;
+    else if (m_kept.place && m_kept.place->x >= 0 && m_kept.place->y >= 0) at = {MulDiv(across, m_kept.place->x, 10000), MulDiv(down, m_kept.place->y, 10000)};
+    return {at.x, at.y, at.x + width, at.y + height};
+}
+
+// Moves the window with the mouse. It stays on the output as a whole.
+void PanelWindow::moveTo(POINT mouse) {
+    m_at = {std::clamp<LONG>(mouse.x - m_hold.x, 0, std::max<LONG>(0, m_output.cx - scaled(wholeWidth()))),
+            std::clamp<LONG>(mouse.y - m_hold.y, 0, std::max<LONG>(0, m_output.cy - scaled(wholeHeight())))};
+}
+
+void PanelWindow::endMove() {
+    if (!m_moving) return;
+    const RECT now = place();
+    m_moving = false;
+    const RECT before = place();
+    if (now.left == before.left && now.top == before.top) return;   // only a click
+    const LONG across = m_output.cx - scaled(wholeWidth()), down = m_output.cy - scaled(wholeHeight());
+    *m_kept.place = {across > 0 ? MulDiv(m_at.x, 10000, across) : 0, down > 0 ? MulDiv(m_at.y, 10000, down) : 0};
+    saveSetting(m_kept.x, m_kept.place->x);
+    saveSetting(m_kept.y, m_kept.place->y);
 }
 
 void PanelWindow::fill(const RECT &pixels, COLORREF color) {
@@ -114,6 +135,7 @@ bool PanelWindow::createImage() {
 
 void PanelWindow::toggle() {
     if (!m_open && !allowed()) return;
+    endMove();
     m_open = !m_open;
     release();
     m_dirty = true;
@@ -171,6 +193,10 @@ bool PanelWindow::message(UINT message, WPARAM wParam, LPARAM lParam) {
         return wheel(steps);
     }
     if (message < WM_MOUSEFIRST || message > WM_MBUTTONDBLCLK || !m_output.cx) return false;
+    if (m_moving) {
+        if (message == WM_MOUSEMOVE && (wParam & MK_LBUTTON)) moveTo({static_cast<short>(LOWORD(lParam)), static_cast<short>(HIWORD(lParam))});
+        else if (message == WM_MOUSEMOVE || message == WM_LBUTTONUP) endMove();
+    }
     const RECT area = place();
     const RECT whole{0, 0, area.right - area.left, area.bottom - area.top};
     const bool wasInside = inside(whole);
@@ -205,8 +231,17 @@ bool PanelWindow::message(UINT message, WPARAM wParam, LPARAM lParam) {
     }
     m_ownButtons |= button;
     if (button != MK_LBUTTON) return true;
-    if (over(closeButton())) toggle();
-    else press();
+    const RECT content = scaled(RECT{0, 0, m_width, m_height});
+    if (over(closeButton())) {
+        toggle();
+    } else if (m_kept.place && (!inside(content) || holdable())) {
+        m_hold = m_mouse;
+        m_at = {area.left, area.top};
+        m_moving = true;
+        grabbed();
+    } else {
+        press();
+    }
     return true;
 }
 
@@ -222,7 +257,9 @@ PanelImage PanelWindow::image(SIZE output) {
     }
     if (outdated() || m_dirty) {
         const RECT whole{0, 0, scaled(wholeWidth()), scaled(wholeHeight())};
-        if (m_skinned) {
+        if (m_side == kCorner) {
+            box(whole, kGroove);
+        } else if (m_skinned) {
             GdiFlush();
             const Canvas all = canvas();
             const size_t size = size_t(all.width) * all.height;

@@ -297,6 +297,8 @@ Constitution with equipment and maximum stamina are the same field; the game cal
 - The drain of life (`0x4d7cd0`, write at `0x4d7f08`) takes life without these three methods and leaves at least 1. Methods of the values take life, too (`0x55ae2d` to `0x55ded7`,
   nine places); presumably they are called from the three methods, which was not followed. Mana is taken at `0x415a67`, `0x421f5b` and `0x4d6c9c`,
   stamina at `0x442ea1` and `0x443232` (search for writes in the disassembly, 2026-12-26).
+- **Points for attributes** ("bonus points") are kept outside the character, by its number (16 bit at `+0x214`). `0x52b7e0(number)` returns them, `0x52b820(number, change)` adds or
+  takes. The highlighted button in the bar is set by `0x5207f0`, method of the status window from `0x51f8f0`. When saving they go to `+0x41c` of the character.
 - **Wear** arises in combat at three sites, each of which first calls the random function `0x5e5dec`: `0x55a637` and `0x55cbf3` (attack, 1 in 50 per piece) and
   `0x55a8a3` (hit, 1 in 20). The equipped pieces are in the values from `+0xf0` (eleven pointers), their durability at `+0x1c`, the maximum at `+0x18`.
 - **Teleport:** method `+0x0c` of the character (`0x4409b0`) with cell x, cell y and map (0 to 4, −1 for the same one). World pixels convert to cell x = (x + y) / 32 and
@@ -333,7 +335,7 @@ Read on 2026-12-26 in `div.exe` 1.0.0.62 and confirmed in the game with `rendere
 | Learned | `+0x34` |
 | Bought with points, 20 per rank, at most 100 | `+0x4c` |
 
-- `0x5421f0(count)` gives points. `0x5443c0(id)` raises a skill by one rank or learns it, and takes one point.
+- `0x5421f0(count)` gives points, or takes them if the count is negative. `0x5443c0(id)` raises a skill by one rank or learns it, and takes one point.
 - `0x544140(number, −20)` lowers a skill when equipment is taken off. It does not go below what was bought. After lowering `+0x4c` by 20 first, it also takes back a bought rank and
   forgets the skill at 0. All three are methods of the manager.
 - Some skills change the values of the character, so the game has to calculate them again (`0x55b9b0`).
@@ -343,6 +345,14 @@ Read on 2026-12-26 in `div.exe` 1.0.0.62 and confirmed in the game with `rendere
 Read on 2026-12-25 in `slash4.dll` and `div.exe` 1.0.0.62. The object for the darkness is attached to the renderer's container at `+0x1c`. At `+0x4054` is the
 pointer to the map of discovered places, at `+0x14068` a switch for whether undiscovered areas stay dark at all. The method `+0xac` sets it; the game calls it at
 `0x511f50`, among other places, when a conversation reveals the surroundings.
+
+Read on 2026-12-26 and confirmed in the game with `discover` in `cheats.cpp`: the map of discovered places has 1025 rows of 513 bytes, one for each corner of the cells of 64 pixels. The game
+gets it with method `+0xdc` of the container (`[0x746a58]`).
+
+- Bits 0 to 3 are the darkness, bit 4 is set together with them; both are 0 where the player has been. `0x53f0b0(x, y, 1)` clears both for one corner.
+- From y = 0x4000 on, `0x53f260` keeps a copy of bit 4 in bit 6 and of the darkness in bit 5, and then the game sets bits 0 to 4 and bit 7 for what it hides: everything outside the
+  room of the character (`0x53f2b0`), or in the open 128 rows from y = 0x8000 (`0x53f740`). `0x53f190` restores bits 0 to 4 from the copy. So bits 5 and 6 have to be cleared where
+  bit 7 is set.
 
 Zoom and HD draw the world with a copy of the renderer. The switch applies per copy. In the game it was
 1 for the main instance and 0 for the copies, so HD showed places that were black in the original. Presumably a change of the image size re-creates only the main

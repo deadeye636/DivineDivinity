@@ -1,5 +1,5 @@
 # Builds the renderer and puts it into one file for the player: build/installer/DivineDivinityHD-Setup.exe.
-param([ValidatePattern('^\d+\.\d+\.\d+$')][string]$Version = '0.1.0')
+param([ValidatePattern('^\d+\.\d+\.\d+$')][string]$Version = '0.1.1')
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent

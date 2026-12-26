@@ -58,8 +58,8 @@ if ($Install) {
         [IO.File]::WriteAllBytes($exe, $bytes)
     }
     # These belong to the player and survive a new installation.
-    $chosen = foreach ($setting in @(@('zoom_percent', 100), @('hd', 1), @('hd_detail', 100), @('effects', 1), @('glow', 50), @('flame_speed', 50), @('shadow_softness', 50), @('flicker', 1), @('light_flicker', 50), @('fog', 1), @('fog_strength', 50), @('water', 1), @('water_strength', 50), @('sparks', 1), @('sparks_strength', 50), @('mood', 1), @('mood_strength', 50), @('smooth_motion', 1), @('relief', 1), @('relief_strength', 50), @('rain', 1), @('rain_strength', 50), @('hd_memory_mb', 1536), @('vsync', 1), @('integrated_gpu', 0), @('cheats', 0))) {
-        $value = if ($before -match "(?m)^$($setting[0])=(\d+)") { $Matches[1] } else { $setting[1] }
+    $chosen = foreach ($setting in @(@('zoom_percent', 100), @('hd', 1), @('hd_detail', 100), @('effects', 1), @('glow', 50), @('flame_speed', 50), @('shadow_softness', 50), @('flicker', 1), @('light_flicker', 50), @('fog', 1), @('fog_strength', 50), @('water', 1), @('water_strength', 50), @('sparks', 1), @('sparks_strength', 50), @('mood', 1), @('mood_strength', 50), @('smooth_motion', 1), @('relief', 1), @('relief_strength', 50), @('rain', 1), @('rain_strength', 50), @('hd_memory_mb', 1536), @('vsync', 1), @('integrated_gpu', 0), @('cheats', 0), @('settings_x', -1), @('settings_y', -1), @('cheats_x', -1), @('cheats_y', -1))) {
+        $value = if ($before -match "(?m)^$($setting[0])=(-?\d+)") { $Matches[1] } else { $setting[1] }
         if ($Cheats -and $setting[0] -eq 'cheats') { $value = 1 }
         if ($IntegratedGpu -and $setting[0] -eq 'integrated_gpu') { $value = 1 }
         "$($setting[0])=$value"

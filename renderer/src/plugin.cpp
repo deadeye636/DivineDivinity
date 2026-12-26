@@ -78,7 +78,7 @@ LRESULT CALLBACK windowProcedure(HWND window, UINT message, WPARAM wParam, LPARA
     }
     if (message == WM_MOUSEWHEEL && (LOWORD(wParam) & MK_CONTROL)) {
         changeZoom(static_cast<short>(HIWORD(wParam)) > 0 ? 1 : -1);
-        flashPanel();
+        showZoom();
         return 0;
     }
     if (message == kTestPanel && g_settings.testInput) {

@@ -84,13 +84,14 @@ void giveSkillPoints(int count) { g_points += count; }
 void changeSkill(int id, int by) { g_changes.push_back({id, by}); }
 
 void finishSkills(uint32_t stats) {
-    const int points = std::exchange(g_points, 0);
+    int points = std::exchange(g_points, 0);
     const auto changes = std::exchange(g_changes, {});
     if (!points && changes.empty()) return;
     uint32_t skills[kMostSkills];
     const int count = g_available && stats ? readSkills(skills) : 0;
     if (!count) return;
     const uint32_t manager = at<uint32_t>(kManager);
+    points = std::max(points, -std::max(0, at<int>(manager + 0x20)));
     if (points) reinterpret_cast<void(__thiscall *)(uint32_t, int)>(kGivePoints)(manager, points);
     for (const auto &[id, by] : changes) {
         const auto skill = std::find_if(skills, skills + count, [id = id](uint32_t s) { return s && at<int>(s + kId) == id; });

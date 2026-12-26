@@ -31,6 +31,8 @@ struct Settings {
     double flameSpeed = 0.5;    // of the pictures of fires and lamps, 1 as in the original
     bool escCloses = true;      // ESC closes the topmost window of the game before it opens the menu
     int takeAllKey = VK_SPACE;  // virtual key that empties an open container, 0 for none
+    // Where the player has put our own windows, in 1/10000 of the free room. -1: the usual place.
+    POINT settingsPlace{-1, -1}, cheatsPlace{-1, -1};
     int hdMemory = 1536;        // MB for the images of the world, original and HD; at most 512 if the game has only 2 GB of addresses
     std::string hdPath;         // folder with the packs
     int windowWidth = 0;        // 0: borderless on the whole monitor

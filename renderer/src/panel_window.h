@@ -18,9 +18,11 @@ struct PanelImage {
 // Layout in units; one unit is a pixel at an output height of 900.
 class PanelWindow {
 public:
-    enum Side { kMiddle, kRight };
+    enum Side { kMiddle, kRight, kCorner };     // kCorner: a small sign at the top right that only shows something
+    // Where the player has moved it, and the settings that remember that.
+    struct Kept { POINT *place; const char *x, *y; };
     // Ctrl and the key open and close it.
-    PanelWindow(int width, int height, char key, Side side) : m_width(width), m_height(height), m_key(key), m_side(side) {}
+    PanelWindow(int width, int height, char key, Side side, Kept kept = {}) : m_width(width), m_height(height), m_key(key), m_side(side), m_kept(kept) {}
     PanelWindow(const PanelWindow &) = delete;
     PanelWindow &operator=(const PanelWindow &) = delete;
 
@@ -36,6 +38,8 @@ protected:
     virtual bool visible() { return m_open; }
     virtual void draw() = 0;                               // everything but frame, close button and cursor
     virtual void press() = 0;                              // left button went down inside
+    virtual bool holdable() const { return m_mouse.y < scaled(RECT{0, 0, m_width, 44}).bottom; }   // no control here, so the window can be moved
+    virtual void grabbed() {}                              // the window is about to be moved
     virtual void drag() {}                                 // mouse moved with the left button held
     virtual void release() {}                              // left button is up
     virtual bool typing() const { return false; }          // the window takes all keys while it is open
@@ -67,12 +71,15 @@ private:
     RECT place() const;
     // With the look of the game the frame lies around the content, and the button to close is part of it.
     static constexpr int kSide = 8, kTop = 16, kBottom = 64;
-    int wholeWidth() const { return m_width + (m_skinned ? 2 * kSide : 0); }
-    int wholeHeight() const { return m_height + (m_skinned ? kTop + kBottom : 0); }
+    int wholeWidth() const { return m_width + (framed() ? 2 * kSide : 0); }
+    int wholeHeight() const { return m_height + (framed() ? kTop + kBottom : 0); }
     double skinScale() const { return unit() * 900 / kUsualHeight; }   // as large as the windows of the game
     Canvas canvas() const { return {m_pixels, scaled(wholeWidth()), scaled(wholeHeight())}; }
     RECT closeButton() const;
     void drawSkinBox(const RECT &pixels, SkinPart part);
+    bool framed() const { return m_skinned && m_side != kCorner; }
+    void moveTo(POINT mouse);
+    void endMove();
     bool createImage();
     void drawCursor();
     bool keyMessage(UINT message, WPARAM wParam, LPARAM lParam);
@@ -80,6 +87,9 @@ private:
     const int m_width, m_height;
     const char m_key;
     const Side m_side;
+    const Kept m_kept;
+    bool m_moving = false;
+    POINT m_hold{}, m_at{};     // while it is moved: the mouse in the window, and the window on the output
     bool m_open = false, m_dirty = true, m_skinned = false;
     int m_wheel = 0;        // part of a step
     int m_ownButtons = 0;   // MK_ flags of the buttons pressed on the window

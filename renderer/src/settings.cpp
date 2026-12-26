@@ -62,6 +62,11 @@ void loadSettings() {
     g_settings.flameSpeed = std::clamp(number("display", "flame_speed", 50), 25, 100) / 100.0;
     g_settings.escCloses = number("keys", "esc_closes_windows", 1) != 0;
     g_settings.takeAllKey = std::clamp(number("keys", "take_all", VK_SPACE), 0, 254);
+    auto place = [&](const char *x, const char *y) {
+        return POINT{std::clamp(number("display", x, -1), -1, 10000), std::clamp(number("display", y, -1), -1, 10000)};
+    };
+    g_settings.settingsPlace = place("settings_x", "settings_y");
+    g_settings.cheatsPlace = place("cheats_x", "cheats_y");
     g_settings.hdMemory = std::clamp(number("display", "hd_memory_mb", 1536), 64, 2560);
     char path[MAX_PATH];
     GetPrivateProfileStringA("display", "hd_path", besideDll("hd").c_str(), path, MAX_PATH, file.c_str());

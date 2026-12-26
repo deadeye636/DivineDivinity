@@ -4,8 +4,8 @@
 
 void togglePanel();
 void toggleCheatPanel();
-// Shows the settings for a moment, as feedback for the mouse wheel.
-void flashPanel();
+// Shows the zoom for a moment, as feedback for the mouse wheel. Not while one of the windows is open.
+void showZoom();
 
 // Offers a window message to the windows, before its mouse position is converted. True if the game must not see it.
 bool panelMessage(UINT message, WPARAM wParam, LPARAM lParam);

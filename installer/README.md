@@ -3,7 +3,7 @@
 One program for the player: `DivineDivinityHD-Setup.exe`. It makes a copy of the installed game and puts the renderer into the copy.
 
 ```powershell
-pwsh -NoProfile -File installer/build.ps1 -Version 0.1.0     # builds the renderer and build/installer/DivineDivinityHD-Setup.exe
+pwsh -NoProfile -File installer/build.ps1 -Version 0.1.1     # builds the renderer and build/installer/DivineDivinityHD-Setup.exe
 ```
 
 ## What it does

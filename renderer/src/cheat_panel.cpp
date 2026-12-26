@@ -16,17 +16,24 @@ constexpr const wchar_t *kPoolNames[kPools][2] = {{L"Health", L"Leben"}, {L"Mana
 constexpr const wchar_t *kAttributeNames[kAttributes][2] = {{L"Strength", L"Stärke"}, {L"Agility", L"Geschick"},
                                                             {L"Intelligence", L"Intelligenz"}, {L"Constitution", L"Konstitution"}};
 
-constexpr RECT freezeButton(int i) { return {220, 50 + 34 * i, 340, 78 + 34 * i}; }
+constexpr RECT freezeButton(int i) { return {220, 48 + 32 * i, 340, 76 + 32 * i}; }
 constexpr RECT kWearButton = freezeButton(kPools), kWeatherButton = freezeButton(kPools + 1);
-constexpr int attributeTop(int i) { return 236 + 34 * i; }
+constexpr int attributeTop(int i) { return 218 + 32 * i; }
 constexpr RECT lessButton(int i) { return {196, attributeTop(i), 228, attributeTop(i) + 28}; }
 constexpr RECT moreButton(int i) { return {308, attributeTop(i), 340, attributeTop(i) + 28}; }
-constexpr RECT kGoldButton{94, 388, 214, 416}, kLevelButton{220, 388, 340, 416}, kTeleportButton{24, 422, 179, 450},
-               kItemButton{185, 422, 340, 450}, kPointsButton{24, 456, 179, 484}, kSkillButton{185, 456, 340, 484};
+// Points for attributes and for skills: the lines below the attributes.
+constexpr const wchar_t *kPointNames[2][2] = {{L"Bonus points", L"Bonuspunkte"}, {L"Skill points", L"Lernpunkte"}};
+constexpr int kSteps[] = {-5, -1, 1, 5};
+constexpr RECT pointButton(int i, int step) {
+    constexpr int kLeft[] = {146, 180, 272, 306}, kRight[] = {176, 208, 302, 340};
+    return {kLeft[step], attributeTop(kAttributes + i), kRight[step], attributeTop(kAttributes + i) + 28};
+}
+constexpr RECT kGoldButton{94, 420, 214, 448}, kLevelButton{220, 420, 340, 448}, kTeleportButton{24, 453, 179, 481},
+               kItemButton{185, 453, 340, 481}, kSkillButton{24, 486, 340, 514}, kMapButton{24, 519, 179, 547}, kAroundButton{185, 519, 340, 547};
 
 // The list of places, things or skills takes the place of everything else.
-constexpr int kRows = 11;
-constexpr RECT kSearch{24, 50, 340, 78}, kBackButton{220, 470, 340, 498};
+constexpr int kRows = 13;
+constexpr RECT kSearch{24, 50, 340, 78}, kBackButton{220, 530, 340, 558};
 constexpr RECT listRow(int i) { return {24, 88 + 34 * i, 340, 116 + 34 * i}; }
 // In the line of a skill
 constexpr RECT lowerButton(int i) { return {232, listRow(i).top, 262, listRow(i).bottom}; }
@@ -41,7 +48,7 @@ std::wstring wide(const std::string &text) {
 class CheatPanel final : public PanelWindow {
 public:
     // At the side, so it does not cover the player figure.
-    CheatPanel() : PanelWindow(360, 520, 'H', kRight) {}
+    CheatPanel() : PanelWindow(360, 580, 'H', kRight, {&g_settings.cheatsPlace, "cheats_x", "cheats_y"}) {}
 
 private:
     bool allowed() const override { return cheatsAvailable(); }
@@ -120,13 +127,17 @@ private:
             if (over(lessButton(i))) changeAttribute(Attribute(i), -1);
             if (over(moreButton(i))) changeAttribute(Attribute(i), 1);
         }
+        for (int i = 0; i < 4; ++i) {
+            if (over(pointButton(0, i))) changePoints(kSteps[i]);
+            if (skillsAvailable() && over(pointButton(1, i))) giveSkillPoints(kSteps[i]);
+        }
+        if (over(kMapButton)) reveal(true);
+        if (over(kAroundButton)) reveal(false);
         if (over(kLevelButton)) levelUp();
         if (over(kGoldButton)) giveGold(1000);
         if (over(kTeleportButton)) openList(kPlaces);
         if (over(kItemButton)) openList(kItems);
-        if (!skillsAvailable()) return;
-        if (over(kPointsButton)) giveSkillPoints(5);
-        if (over(kSkillButton)) openList(kSkills);
+        if (skillsAvailable() && over(kSkillButton)) openList(kSkills);
     }
 
     bool outdated() override {
@@ -191,7 +202,7 @@ private:
     }
 
     void draw() override {
-        text(tr(L"Close: Ctrl+H or Esc", L"Schließen: Strg+H oder Esc"), {24, 496, 210, 516}, 11, DT_LEFT);
+        text(tr(L"Close: Ctrl+H or Esc", L"Schließen: Strg+H oder Esc"), {24, 556, 210, 576}, 11, DT_LEFT);
         if (m_view != kMain) {
             drawList();
             return;
@@ -216,7 +227,7 @@ private:
             text(tr(L"Weather", L"Wetter"), {24, kWeatherButton.top, 216, kWeatherButton.bottom}, 15, DT_LEFT);
             button(kWeatherButton, weather == kRain ? tr(L"Rain", L"Regen") : weather == kStorm ? tr(L"Storm", L"Sturm") : L"Normal", weather != kFromGame);
         }
-        line(225);
+        line(210);
         for (int i = 0; i < kAttributes; ++i) {
             const int top = attributeTop(i), bonus = m_shown.effective[i] - m_shown.attribute[i];
             text(tr(kAttributeNames[i][0], kAttributeNames[i][1]), {24, top, 190, top + 28}, 15, DT_LEFT);
@@ -226,17 +237,26 @@ private:
             button(lessButton(i), L"−");
             button(moreButton(i), L"+");
         }
-        line(377);
+        for (int i = 0; i < (skillsAvailable() ? 2 : 1); ++i) {
+            const int top = attributeTop(kAttributes + i), points = i ? m_points : m_shown.points;
+            text(tr(kPointNames[i][0], kPointNames[i][1]), {24, top, 138, top + 28}, 15, DT_LEFT);
+            swprintf(value, 32, L"%d", points);
+            text(value, {208, top, 272, top + 28}, 15, DT_CENTER);
+            for (int step = 0; step < 4; ++step) {
+                static constexpr const wchar_t *kLabels[] = {L"−5", L"−", L"+", L"+5"};
+                if (points > 0 || kSteps[step] > 0) button(pointButton(i, step), kLabels[step]);
+            }
+        }
+        line(412);
         swprintf(value, 32, tr(L"Level %d", L"Stufe %d"), m_shown.level);
         text(value, {24, kLevelButton.top, 92, kLevelButton.bottom}, 15, DT_LEFT);
         button(kLevelButton, tr(L"Level +1", L"Stufe +1"));
         button(kGoldButton, L"Gold +1000");
         button(kTeleportButton, L"Teleport …");
         button(kItemButton, tr(L"Items …", L"Gegenstände …"));
-        if (!skillsAvailable()) return;
-        swprintf(value, 32, tr(L"Points +5 (%d)", L"Punkte +5 (%d)"), m_points);
-        button(kPointsButton, value);
-        button(kSkillButton, tr(L"Skills …", L"Fertigkeiten …"));
+        if (skillsAvailable()) button(kSkillButton, tr(L"Skills and spells …", L"Fertigkeiten und Zauber …"));
+        button(kMapButton, tr(L"Reveal the map", L"Karte aufdecken"));
+        button(kAroundButton, tr(L"Reveal nearby", L"Nähe aufdecken"));
     }
 
     HeroState m_shown;

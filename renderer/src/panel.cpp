@@ -130,23 +130,23 @@ std::wstring keyName(int key) {
 
 class SettingsPanel final : public PanelWindow {
 public:
-    SettingsPanel() : PanelWindow(360, 556, 'Z', kMiddle) {}
+    SettingsPanel() : PanelWindow(360, 556, 'Z', kMiddle, {&g_settings.settingsPlace, "settings_x", "settings_y"}) {}
 
-    // Shows the zoom for a moment.
-    void flash() {
-        if (isOpen()) return;
-        m_page = 0;
-        m_flashUntil = std::max<DWORD>(1, GetTickCount() + 1500);
-        redraw();
-    }
-    void stopFlash() {
-        m_flashUntil = 0;
-        m_waiting = false;
-    }
+    void stopWaiting() { m_waiting = false; }
 
 private:
-    bool visible() override { return isOpen() || (m_flashUntil && static_cast<int>(m_flashUntil - GetTickCount()) > 0); }
     const Page &page() const { return kPages[m_page]; }
+
+    void grabbed() override {
+        m_waiting = false;
+        redraw();
+    }
+
+    bool holdable() const override {
+        for (int i = 0; i < kPageCount; ++i)
+            if (over(tab(i))) return false;
+        return PanelWindow::holdable();
+    }
 
     void drag() override {
         if (m_dragging < 0) return;
@@ -176,7 +176,10 @@ private:
                 if (row.slide) row.slide(row.usualPart);
                 if (row.turn) row.turn(row.usuallyOn);
             }
-            if (m_page == kGamePage) setKey(VK_SPACE);
+            if (m_page == kGamePage) {
+                setKey(VK_SPACE);
+                usualPlaces();
+            }
             return;
         }
         if (m_page == kGamePage && over(kKeyButton)) m_waiting = true;
@@ -209,6 +212,11 @@ private:
     static void setKey(int key) {
         g_settings.takeAllKey = key;
         saveKeySetting("take_all", key);
+    }
+
+    static void usualPlaces() {
+        g_settings.settingsPlace = g_settings.cheatsPlace = {-1, -1};
+        for (const char *key : {"settings_x", "settings_y", "cheats_x", "cheats_y"}) saveSetting(key, -1);
     }
 
     bool outdated() override {
@@ -263,7 +271,7 @@ private:
         if (m_page != 1) text(tr(L"Interface, graphics card and cheats: from the next start", L"Oberfläche, Grafikkarte, Cheats: ab dem nächsten Start"), {24, 494, 340, 514}, 11, DT_LEFT);
         SetTextColor(m_dc, kText);
         text(m_page == 1 && !hdShown() ? tr(L"Effects need HD textures: On", L"Effekte brauchen HD-Texturen: An")
-             : isOpen() ? tr(L"Close: Ctrl+Z or Esc", L"Schließen: Strg+Z / Esc") : tr(L"Settings: Ctrl+Z", L"Einstellen: Strg+Z"), {24, 524, 196, 546}, 11, DT_LEFT);
+             : tr(L"Close: Ctrl+Z or Esc", L"Schließen: Strg+Z / Esc"), {24, 524, 196, 546}, 11, DT_LEFT);
         button(kUsualButton, tr(L"Reset page", L"Zurücksetzen"));
     }
 
@@ -271,16 +279,33 @@ private:
     int m_page = 0, m_dragging = -1;
     double m_part = 0;              // of the slider while it is dragged
     bool m_waiting = false;         // for the key that empties containers
-    DWORD m_flashUntil = 0;
+};
+
+// The zoom for a moment, after the mouse wheel.
+class ZoomSign final : public PanelWindow {
+public:
+    ZoomSign() : PanelWindow(150, 40, 0, kCorner) {}
+    void show() {
+        m_until = std::max<DWORD>(1, GetTickCount() + 1500);
+        redraw();
+    }
+
+private:
+    bool visible() override { return m_until && static_cast<int>(m_until - GetTickCount()) > 0; }
+    void press() override {}
+    void draw() override { text((L"Zoom " + percent(currentZoom())).c_str(), {12, 0, 138, 40}, 18, DT_CENTER); }
+
+    DWORD m_until = 0;
 };
 
 SettingsPanel g_settingsPanel;
+ZoomSign g_zoomSign;
 PanelWindow *g_shownLast = nullptr;
 
 } // namespace
 
 void togglePanel() {
-    g_settingsPanel.stopFlash();
+    g_settingsPanel.stopWaiting();
     g_settingsPanel.toggle();
     if (g_settingsPanel.isOpen() && cheatPanel().isOpen()) cheatPanel().toggle();
 }
@@ -290,14 +315,12 @@ void toggleCheatPanel() {
     if (cheatPanel().isOpen() && g_settingsPanel.isOpen()) g_settingsPanel.toggle();
 }
 
-void flashPanel() {
-    if (!cheatPanel().isOpen()) g_settingsPanel.flash();
-}
+void showZoom() { g_zoomSign.show(); }
 
 bool panelMessage(UINT message, WPARAM wParam, LPARAM lParam) {
     const bool settingsOpen = g_settingsPanel.isOpen(), cheatsOpen = cheatPanel().isOpen();
     const bool first = g_settingsPanel.message(message, wParam, lParam), second = cheatPanel().message(message, wParam, lParam);
-    if (settingsOpen != g_settingsPanel.isOpen()) g_settingsPanel.stopFlash();
+    if (settingsOpen != g_settingsPanel.isOpen()) g_settingsPanel.stopWaiting();
     // One window at a time: opening one closes the other.
     if (!settingsOpen && g_settingsPanel.isOpen() && cheatPanel().isOpen()) cheatPanel().toggle();
     if (!cheatsOpen && cheatPanel().isOpen() && g_settingsPanel.isOpen()) g_settingsPanel.toggle();
@@ -305,7 +328,7 @@ bool panelMessage(UINT message, WPARAM wParam, LPARAM lParam) {
 }
 
 PanelImage panelImage(SIZE output) {
-    PanelWindow *const shown = cheatPanel().isOpen() ? &cheatPanel() : &g_settingsPanel;
+    PanelWindow *const shown = cheatPanel().isOpen() ? &cheatPanel() : g_settingsPanel.isOpen() ? static_cast<PanelWindow *>(&g_settingsPanel) : &g_zoomSign;
     PanelImage image = shown->image(output);
     if (!image.pixels) return image;
     image.changed |= shown != g_shownLast;  // both share one texture

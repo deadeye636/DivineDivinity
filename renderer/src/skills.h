@@ -20,7 +20,7 @@ int skillPoints();          // not spent yet
 std::vector<Skill> findSkills(const std::string &part);
 
 // These happen with the next finishSkills.
-void giveSkillPoints(int count);
+void giveSkillPoints(int count);     // or takes them, down to 0
 void changeSkill(int id, int by);   // by one rank
 // `stats`: address of the values of the player, 0 without a game. Not in the middle of a picture.
 void finishSkills(uint32_t stats);

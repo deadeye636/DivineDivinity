@@ -46,6 +46,14 @@ constexpr int kMaps = 5, kMapWidth = 32768, kMapHeight = 65536;
 constexpr int kHighestLevel = 100, kHighestAttribute = 999;
 constexpr int kPadding = 100'000'000;
 constexpr uintptr_t kGame = 0x658c04, kSetCameraCall = 0x49aa11, kSetCamera = 0x4a3d20, kScreenWidth = 0x64d9b8, kScreenHeight = 0x64d9bc;
+// Points for attributes: functions that take the number of the character.
+constexpr uintptr_t kReadPoints = 0x52b7e0, kReadPointsCall = 0x42a8bd, kAddPoints = 0x52b820, kAddPointsCall = 0x42adb6, kSetHint = 0x5207f0, kSetHintCall = 0x42ae0c;
+constexpr uint32_t kNumberOffset = 0x214;
+constexpr int kMostPoints = 999;
+// What the player has discovered: a byte for every corner of the cells of 64 pixels, in the renderer of the game.
+constexpr uintptr_t kRenderer = 0x746a58;
+constexpr uint32_t kDiscoveredSlot = 0xdc;
+constexpr int kCell = 64, kCornersAcross = 513, kCornersDown = 1025, kRevealRadius = 32;
 constexpr DWORD kPause = 500;            // ms without a picture of the world, for example while a game is loading
 
 bool g_available = false;
@@ -54,6 +62,8 @@ int g_floor[kPools]{};
 uint32_t g_player = 0;      // the floors belong to this one
 int g_attributeChange[kAttributes]{};
 int g_levelUps = 0;
+int g_pointChange = 0;
+enum Discovery { kNothing, kAround, kWholeMap } g_discovery = kNothing;
 bool g_wearsOut = true;
 DWORD g_lastPicture = 0;    // of the world
 std::vector<Place> g_places;
@@ -215,6 +225,38 @@ void applyAttributes(uint32_t stats) {
         reinterpret_cast<void(__thiscall *)(uint32_t, int)>(at<uint32_t>(at<uint32_t>(plate) + 0x34))(plate, 1);
 }
 
+int readPoints(uint32_t agent) { return reinterpret_cast<int(__cdecl *)(int)>(kReadPoints)(at<uint16_t>(agent + kNumberOffset)); }
+
+void applyPoints(uint32_t agent) {
+    const int points = readPoints(agent), change = std::clamp(points + g_pointChange, std::min(points, 0), std::max(points, kMostPoints)) - points;
+    g_pointChange = 0;
+    if (!change) return;
+    reinterpret_cast<void(__cdecl *)(int, int)>(kAddPoints)(at<uint16_t>(agent + kNumberOffset), change);
+    const uint32_t plate = reinterpret_cast<uint32_t(__cdecl *)()>(kStatusPlate)();
+    if (!plate) return;
+    // The button for the status window shines while there are points, as after a level-up (0x42ae0c) and after the last one (0x52bbd1).
+    const bool some = points + change > 0;
+    reinterpret_cast<void(__thiscall *)(uint32_t, int, int, int, int, int, int, int, int, int)>(kSetHint)(
+        plate, 2, some ? 0x12f : 0x81, 8, some ? 0x130 : 0x82, 8, some ? 0x131 : 0xa5, 8, -1, -1);
+    reinterpret_cast<void(__thiscall *)(uint32_t, int)>(at<uint32_t>(at<uint32_t>(plate) + 0x34))(plate, 1);
+}
+
+void discover(uint32_t agent, bool wholeMap) {
+    const uint32_t renderer = at<uint32_t>(kRenderer);
+    uint8_t *const corners = renderer ? reinterpret_cast<uint8_t *(__thiscall *)(uint32_t)>(at<uint32_t>(at<uint32_t>(renderer) + kDiscoveredSlot))(renderer) : nullptr;
+    if (!corners) return;
+    const int x = (at<int>(agent + 4) + at<int>(agent + 0x1c)) / kCell, y = (at<int>(agent + 8) + at<int>(agent + 0x20)) / kCell;
+    for (int row = 0; row < kCornersDown; ++row) {
+        for (int column = 0; column < kCornersAcross; ++column) {
+            if (!wholeMap && (column - x) * (column - x) + (row - y) * (row - y) > kRevealRadius * kRevealRadius) continue;
+            uint8_t &corner = corners[row * kCornersAcross + column];
+            // Bits 0 to 4 are set where the player has not been. Inside a building the game hides everything else (bit 7) and keeps them in
+            // bits 5 and 6 meanwhile. Otherwise the same as 0x53f0b0.
+            corner &= corner & 0x80 ? 0x9f : 0xa0;
+        }
+    }
+}
+
 // Gives the missing experience, so the game itself raises the level with points, message and sound.
 void applyLevelUp(const Player &player) {
     const int64_t next = at<int>(player.stats + kLevelOffset) + 1;
@@ -232,7 +274,8 @@ void startCheats() {
     bool known = at<uint32_t>(kPlayerTable + kAwardSlot) == kAward && at<uint32_t>(kStatsTable + kRecomputeSlot) == kRecompute &&
                  at<uint32_t>(kPlayerTable + kRelocateSlot) == kRelocate;
     for (const uintptr_t site : kWearRolls) known = known && callMatches(site, kRandom);
-    known = known && callMatches(kSetCameraCall, kSetCamera);
+    known = known && callMatches(kSetCameraCall, kSetCamera) && callMatches(kReadPointsCall, kReadPoints) && callMatches(kAddPointsCall, kAddPoints) &&
+            callMatches(kSetHintCall, kSetHint);
     for (int i = 0; i < 3; ++i) known = known && at<uint32_t>(kPlayerTable + kHitSlots[i]) == kHitTargets[i];
     g_available = known && replaceSlot(kStatsTable + kRecomputeSlot, reinterpret_cast<void *>(&onRecompute)) &&
                   replaceSlot(kPlayerTable + kHitSlots[0], reinterpret_cast<void *>(&onHit<0, int, int, int, int>)) &&
@@ -254,6 +297,7 @@ HeroState heroState() {
     const Player player = g_available ? findPlayer() : Player{};
     if (!player.agent) return state;
     state.level = at<int>(player.stats + kLevelOffset);
+    state.points = readPoints(player.agent);
     for (int i = 0; i < kPools; ++i) {
         state.pool[i] = at<int>(player.stats + kPoolOffset[i]);
         state.poolMax[i] = at<int>(player.stats + kPoolMaxOffset[i]);
@@ -297,10 +341,12 @@ static void centerCamera(uint32_t agent) {
 
 void finishRequests() {
     const Place *const place = std::exchange(g_destination, nullptr);
+    const Discovery discovery = std::exchange(g_discovery, kNothing);
     const std::vector<Gift> gifts = std::exchange(g_gifts, {});
     // Not from a menu, the map or while loading.
     const Player player = GetTickCount() - g_lastPicture > kPause ? Player{} : findPlayer();
     finishSkills(player.stats);
+    if (discovery && player.agent) discover(player.agent, discovery == kWholeMap);
     if ((!place && gifts.empty()) || !player.agent) return;
     for (const Gift &gift : gifts)
         if (give(player.agent, gift)) g_given = gift.kind;
@@ -313,6 +359,8 @@ void finishRequests() {
 
 void changeAttribute(Attribute attribute, int by) { g_attributeChange[attribute] += by; }
 void levelUp() { ++g_levelUps; }
+void changePoints(int by) { g_pointChange += by; }
+void reveal(bool wholeMap) { g_discovery = wholeMap ? kWholeMap : kAround; }
 
 void updateCheats() {
     if (!g_available) return;
@@ -322,12 +370,13 @@ void updateCheats() {
     if (player.agent != g_player || now - g_lastPicture > kPause) {
         std::fill(std::begin(g_floor), std::end(g_floor), 0);
         std::fill(std::begin(g_attributeChange), std::end(g_attributeChange), 0);
-        g_levelUps = 0;
+        g_levelUps = g_pointChange = 0;
     }
     g_lastPicture = now;
     g_player = player.agent;
     if (player.agent) {
         applyAttributes(player.stats);
+        applyPoints(player.agent);
         for (; g_levelUps > 0; --g_levelUps) applyLevelUp(player);
         for (int i = 0; i < kPools; ++i) {
             if (!g_frozen[i]) continue;
@@ -337,5 +386,5 @@ void updateCheats() {
         }
     }
     std::fill(std::begin(g_attributeChange), std::end(g_attributeChange), 0);
-    g_levelUps = 0;
+    g_levelUps = g_pointChange = 0;
 }

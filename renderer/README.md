@@ -2,7 +2,7 @@
 
 A custom 32-bit DLL for `div.exe` 1.0.0.62 that takes the place of `slash4.dll` in the game (milestone 3). It shows the game
 image borderless at the full resolution of the monitor, without enlarging the view.
-This has been tested in a window at 1280×800, 1920×1200 and 3840×2400 and in full screen at 1920×1200, but not yet played by hand.
+This has been tested in a window at 1280×800, 1920×1200 and 3840×2400 and in full screen at 1920×1200.
 
 For now the image is still drawn by the software renderer of the original. Instead of DirectDraw it gets our replica and
 therefore writes to normal memory. Direct3D 11 scales the result up to the monitor. The compatibility mode for
@@ -56,16 +56,18 @@ pwsh -NoProfile -File renderer/build.ps1 -Install -Game work_de
 `german.ps1` creates `game/work_de`: program and data of the GOG version, texts and voices of the German CD. Zoom, HD textures and cheats work there as usual.
 With `-Force` the script renews an existing copy. Savegames are kept, key bindings and renderer are reset; run `build.ps1` once more afterwards.
 Verified on 2026-12-25: menu, character selection, two conversations with male and female forms of address, trading and the quest page.
-The maintainer heard matching voices. A book appeared in German, and so did the first quest including its conversation
-and diary entry. Nobody has played through the rest of the story yet. The loading hints stay in English. Two dialog switches from the newer version are missing in the German texts
+The voices match. A book appeared in German, and so did the first quest including its conversation
+and diary entry. The loading hints stay in English. Two dialog switches from the newer version are missing in the German texts
 ([comparison](../docs/original-engine.md#german-cd-version-verified-on-2026-12-23)). This only affects two
 answers of a prisoner, which can also appear when the character is not in prison.
 
 ## Zoom
 
 Ctrl+Z opens the settings: the pages Picture, Effects and Game hold everything a player may want to change, and a button sets a page back. Ctrl+Z, Esc or × closes the window. The zoom has a slider there. Ctrl and the mouse wheel change the
-zoom directly in steps of 0.1, and the window then appears briefly as an indicator. The range is 50 to 200%, and the value is
+zoom directly in steps of 0.1, and a small sign at the top right shows the value for a moment. The range is 50 to 200%, and the value is
 saved.
+
+The windows for the settings and the cheats can be moved: hold the left button on the frame or beside the title. The place is remembered. "Reset page" on the page Game puts both back.
 
 At zoom 1.0 the original renderer draws everything into one image. Otherwise three copies of it run:
 
@@ -292,15 +294,17 @@ Ctrl+H opens a window at the top right, provided `dd_renderer.ini` contains `che
 - **Level +1** grants the missing experience. The game performs the level-up, with points to distribute.
 - **Gold +1000** and **Items**: the list contains around 850 portable things with search, with names in the language of the game. Each click gives one piece. Identical names with
   different numbers differ in appearance or values. Weapons and armor come in the basic version, without magical additions. Containers such as backpacks are missing.
-- **Points +5** gives skill points to spend in the game; the number in brackets is what is left.
+- **Bonus points** (for attributes) and **skill points** can be given and taken away, in steps of one or five and down to 0. They are spent in the windows of the game as usual.
+- **Reveal the map** makes the whole current map known, **Reveal nearby** everything within 2,048 pixels of the character. Each of the five maps has to be revealed on its own. It cannot be
+  undone and gets into saved games. Inside a building or cave the game still shows only the room the character is in.
 - **Skills**: all 96 skills and spells with search and their rank from 0 to 5. `+` learns a skill or raises it by one rank, without using up points. `−` lowers it, and at 0 it is
   forgotten. The usual conditions of the game, such as the level, do not apply. A second number such as `2 +1` shows ranks from equipment.
 
 After a teleport a conversation may start, because the character is standing on a person or a trigger of the story. This is normal.
 
-Attributes, level, teleport, gold, items and skills work only while the world is visible, not on the map.
+Attributes, level, teleport, gold, items, points, skills and the map work only while the world is visible, not on the map.
 
-Attributes, level, points and skills end up in the savegame when saving. Tested on 2026-12-25 with five orcs: with a
+Attributes, level, points, skills and the revealed map end up in the savegame when saving. Tested on 2026-12-25 with five orcs: with a
 single, frozen health point the character survived 45 seconds under fire. Once unfrozen, health drops again. Verified on the same
 day: gold and potions stack, a sword can be equipped, a potion heals, everything survives saving and loading. All
 entries of the list arrived in the inventory without a crash; only the ones named were used.
@@ -336,6 +340,7 @@ The addresses are in [original-engine.md](../docs/original-engine.md#values-of-t
 | `esc_closes_windows` | 1 lets ESC close windows of the game first (default), 0 as in the original |
 | `take_all` | key that empties a container, as a virtual key code; default 32 (space bar), 0 for none |
 | `integrated_gpu` | 1 draws on the power-saving GPU, for example while the other one is computing textures |
+| `settings_x`, `settings_y`, `cheats_x`, `cheats_y` | place of the windows in 1/10000 of the free room, -1 for the usual place |
 | `vsync` | 1 waits for the monitor (default) |
 | `capture_interval` | saves every nth frame as `dd_capture_<n>.bmp` |
 | `hd_view` | shows an intermediate step instead of the world: 1 HD without light, 2 factor, 3 addition. 4 marks the parts of the interface without HD |

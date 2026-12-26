@@ -19,10 +19,12 @@ A window in the game that makes playing easier and allows places to be tested qu
 - [x] **A8** Weather: rain or storm on demand, without a trace in saved games (2026-12-26).
 
 - [x] **A9** Skills and spells: give points, raise, lower and forget single skills, with search and the names in the game language (2026-12-26).
+- [x] **A10** Give and take away bonus points and skill points (2026-12-26).
+- [x] **A11** Reveal the current map as a whole, or the surroundings of the character (2026-12-26).
 
 ## Intentional behaviour
 
-- Freezing and the weather only last until the game is closed. Attributes, level, gold, items, points and skills, however, are stored in the savegame.
+- Freezing and the weather only last until the game is closed. Attributes, level, gold, items, points, skills and the revealed map, however, are stored in the savegame.
 - Weapons and armour come without magical bonuses, containers are missing from the list.
 - A teleport can trigger a conversation because the character lands on a person or a story trigger. This is the normal behaviour of the game.
   Skipped parts of the story are not repaired, so save first.
