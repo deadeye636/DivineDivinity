@@ -1,6 +1,6 @@
 # Spec 03: Modern effects
 
-Status: all effects F1 to F10 are implemented (2026-12-25 and 26, [renderer](../renderer/README.md#effects)). Open: the acceptance below, by the maintainer.
+Status: all effects F1 to F10 are implemented (2026-12-25 and 26, [renderer](../renderer/README.md#effects)).
 
 ## Goal
 
@@ -28,8 +28,7 @@ can be switched off individually; with everything switched off the result is the
 - **A2** Light and bloom affect the world, not the user interface and text.
 - **A3** The menu offers "Original" and "Modern" as presets, plus individual switches. Current state: one On/Off switch for all effects, and a slider for each;
   "Original" corresponds to Off.
-- **A4** Target on a desktop graphics card: 60 frames per second at 3840×2400 with F1 and F2. The laptop with the RTX 3050 Ti is not the measure (2026-12-25). F1 alone has no measurable cost at 1920×1200 and takes 1.1 ms at 3840×2400.
-  On the laptop the target is out of reach because of its [output](../renderer/README.md#hd-textures), not because of the effects.
+- **A4** Target on a desktop graphics card: 60 frames per second at 3840×2400 with F1 and F2. F1 alone has no measurable cost at 1920×1200 and takes 1.1 ms at 3840×2400.
 
 ## Acceptance
 

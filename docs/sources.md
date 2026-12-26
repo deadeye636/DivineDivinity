@@ -46,7 +46,7 @@ Whether the mods work with the German version is open.
 
 ### Checked mods
 
-Checked on 2026-12-23 on the files in `game/mods/`, without starting them in the game; the maintainer copied the description of the Quality of Life mod from the mod page, whose terms of use are still missing. None of the four mods contains a license.
+Checked on 2026-12-23 on the files in `game/mods/`, without starting them in the game. None of the four mods contains a license.
 Their files are therefore not included in the project; anyone who wants to use a mod installs it themselves.
 
 | Mod | Finding | Take over? |

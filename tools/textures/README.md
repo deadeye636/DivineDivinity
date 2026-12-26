@@ -1,5 +1,7 @@
 # Texture tools
 
+To create the textures for playing, follow the [guide](../../docs/create-hd-textures.md). This page describes the tools in detail.
+
 | File | Purpose |
 |---|---|
 | `banks.py` | Reads images and animations from the image banks. It rejects the glow masks with `flags = 9`. |
@@ -22,7 +24,7 @@
 $with = '--with','lzallright','--with','numpy','--with','pillow','--with','scipy'
 uv run --no-project @with python tools/textures/probe.py prepare cellar
 # upload assets/probe/cellar/work/dd_probe_*.png to ComfyUI, run the two workflow_*.json files,
-# copy the outputs per model to assets/probe/cellar/raw/<model>/ (skill texture-upscale)
+# copy the outputs per model to assets/probe/cellar/raw/<model>/
 uv run --no-project @with python tools/textures/probe.py finish cellar
 ```
 

@@ -2,16 +2,14 @@
 
 | Spec | Topic | Status |
 |---|---|---|
-| [01](01-display-and-zoom.md) | Resolution, view, zoom | built, acceptance open |
+| [01](01-display-and-zoom.md) | Resolution, view, zoom | built |
 | [02](02-hd-textures.md) | Unpacking, upscaling, HD pack | built |
-| [03](03-effects.md) | Light and effects | started, F1 and F8 built |
+| [03](03-effects.md) | Light and effects | built |
 | [04](04-cheats.md) | Cheat window | built |
 
 ## Roadmap
 
-Every milestone starts only after a go.
-
-- [x] **M0** Groundwork: rules, documentation, specs, agents, skills
+- [x] **M0** Groundwork: documentation and specs
 - [x] **M1** Feasibility: record the game version, check the formats, trace the renderer calls. Result:
   the way works, [ADR 0001](../docs/adr/0001-technical-approach.md) is accepted.
   - [x] Game version recorded, image banks measured (2026-12-22)
@@ -41,9 +39,7 @@ Every milestone starts only after a go.
     - [x] All six figures viewed with changing equipment, every layer comes from the HD pack (2026-12-25)
   - [x] Melee viewed in HD, 60 frames per second at 1920×1200 (2026-12-24)
   - [x] Spells, caves, catacombs and castle viewed in HD and compared with the original (2026-12-25)
-  - [x] Speed up the light at 3840×2400 (2026-12-25): light of the floor from 2.6 to 0.9 ms. It was not what limits the frame rate; on the laptop the copy to
-    the graphics that drives the screen does. An RTX 3050 Ti
-    reaches 30 to 39 frames per second there, a full 60 at 1920×1200, and 53 to 56 in the village ([measurement](../renderer/README.md#hd-textures))
+  - [x] Speed up the light at 3840×2400 (2026-12-25): light of the floor from 2.6 to 0.9 ms. ([measurement](../renderer/README.md#hd-textures))
 - [ ] **M5** Effects ([Spec 03](03-effects.md))
   - [x] F1 Glow of fire and magic, can be switched off and adjusted in the window with Ctrl+Z (2026-12-25)
   - [x] F8 Speed of flames adjustable, 50 % by default (2026-12-25)
@@ -55,7 +51,7 @@ Every milestone starts only after a go.
   - [x] Freeze health, mana and stamina, change attributes, level +1 ([renderer](../renderer/README.md#cheats), 2026-12-24)
   - [x] Turn off wear, teleport to named places (2026-12-25)
   - [x] Items and gold (2026-12-25)
-  - [x] Weather, skills and spells (2026-12-26)
+  - [x] Weather, skills and spells, points, revealing the map (2026-12-26)
 - [ ] **M6** Interface, fonts, complete settings menu, installation
   - [x] Bar, icons, window parts and menu pictures in HD ([renderer](../renderer/README.md#interface), 2026-12-25)
   - [x] Texts enlarged smoothly, without a model ([renderer](../renderer/README.md#interface), 2026-12-25)
@@ -63,7 +59,7 @@ Every milestone starts only after a go.
   - [x] Size of the interface from 60 to 125 % ([renderer](../renderer/README.md#size-of-the-interface), 2026-12-25)
   - [x] Map in the journal: two more zoom levels, up to 1/2 of the world ([renderer](../renderer/README.md#map-in-the-journal), 2026-12-25)
   - [x] Settings in one window with three pages (2026-12-26)
-  - [x] [Setup program](../installer/README.md) that installs into a copy of the game (2026-12-26). How players get the HD packs is open ([ADR 0002](../docs/adr/0002-distribution-of-the-hd-packs.md))
+  - [x] [Setup program](../installer/README.md) that installs into a copy of the game (2026-12-26). The HD textures are [created by the player](../docs/create-hd-textures.md)
   - [x] Our own windows in the look of the game ([renderer](../renderer/README.md#our-own-windows), 2026-12-25)
   - [x] (2026-12-25) ESC closes the topmost open window with each press; if none is open, the menu appears as before. Conversations and trade
     stay unchanged

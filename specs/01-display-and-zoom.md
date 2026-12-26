@@ -1,6 +1,6 @@
 # Spec 01: Display and zoom
 
-Status: implemented. 16:9 and 4:3 were checked at 1920×1080 and 1600×1200 on 2026-12-25, the maintainer accepted zoom, texts in 4K and full screen; open is only Alt+Tab. It is based on decisions E4 to E6 in [specs/README.md](README.md#decisions). Terms are defined in [AGENT.md](../AGENT.md#terms).
+Status: implemented. 16:9 and 4:3 were checked at 1920×1080 and 1600×1200 on 2026-12-25; open is only Alt+Tab. It is based on decisions E4 to E6 in [specs/README.md](README.md#decisions). Terms are defined in [docs/README.md](../docs/README.md#terms).
 
 ## Goal
 

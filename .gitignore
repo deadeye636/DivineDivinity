@@ -25,5 +25,6 @@ OsirisDLL.dll
 /dist/
 /local/
 /.handoffs/
-.claude/scratchpad/
-.claude/settings.local.json
+/.claude/
+/AGENT.md
+/CLAUDE.md

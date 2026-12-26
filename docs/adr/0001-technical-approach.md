@@ -1,6 +1,6 @@
 # ADR 0001: Technical approach
 
-Status: **accepted** on 2026-12-22. The maintainer had chosen option B on 2026-12-19 on the condition that the
+Status: **accepted** on 2026-12-22. Option B was chosen on 2026-12-19 on the condition that the
 renderer can recognise individual images (E1). The trace confirmed this.
 
 **Evidence:** In the [trace](../original-engine.md#trace-in-the-running-game-measured), all floor tiles and 82 % of the

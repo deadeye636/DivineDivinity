@@ -22,9 +22,9 @@ The original is on the left, HD on the right, both at 200 % zoom and 1920×1200:
 | Interface | Bar, windows and texts from 60 to 125 % of the usual size |
 | Effects | Torches, candles and spells light up their surroundings, and that light flickers faintly; shadows have soft edges, the speed of flames is adjustable; fog drifts and rain is visible; ponds move, fires throw sparks, lamps bring out the relief of what they light, the colours follow the time of day. Each can be switched off |
 | Motion | Pictures between the ticks of the game: 60 per second while walking instead of 40, with the same speed of the game |
-| Settings | Window with Ctrl+Z: picture, effects, keys |
+| Settings | Window with Ctrl+Z: picture, effects, keys. This window and the one for the cheats can be moved with the mouse |
 | Shortcuts | ESC closes the topmost window, the space bar empties an open container |
-| Cheats | Window with Ctrl+H: freeze values, attributes, level, gold, items, skills and spells, teleport, weather. Off by default |
+| Cheats | Window with Ctrl+H: freeze values, attributes, points, level, gold, items, skills and spells, teleport, map, weather. Off by default |
 | Languages | English (GOG), German with the texts and voices of the German CD version |
 
 The settings (Ctrl+Z), with the pages for the picture and the effects:
@@ -35,37 +35,37 @@ The cheats (Ctrl+H), with the list of skills and spells on the right:
 
 ![Cheat window](docs/images/cheats.jpg)
 
-Nobody has played the game through in full screen yet.
-On a laptop with an RTX 3050 Ti (4 GB) it runs at 30 to 39 frames per second in 3840×2400, and at 53 to 60 in 1920×1200, depending on the place.
-In 3840×2400 the copy to the integrated graphics that drives the screen of this laptop is the limit.
-
 ## Setup
 
 You need Windows and your own copy of the game in the GOG version 1.0.0.62. The renderer does not work with other versions.
 
-Download the setup program from the [releases](https://github.com/deadeye636/DivineDivinity/releases). It makes a copy of the installed game and puts the renderer in there
-([details](installer/README.md)). The release does not contain HD textures.
+1. Download `DivineDivinityHD-Setup.exe` from the [releases](https://github.com/deadeye636/DivineDivinity/releases) and start it.
+2. Choose the folder of the installed game and a folder for the copy.
+3. Play. Ctrl+Z opens the settings.
 
-To work on the project, you also need Visual Studio with C++:
+The setup works in a copy, so the installed game stays as it is ([details](installer/README.md)).
+
+### HD textures
+
+The download does not contain the HD textures shown above. Without them the game shows its original textures, with zoom and all effects.
+You can [create them yourself](docs/create-hd-textures.md) from your own copy of the game, about 50 GB in all.
+
+## For developers
+
+You need Visual Studio with C++.
 
 1. Copy the installed game to `game/original`, and make a second copy in `game/work`.
 2. Run `pwsh -NoProfile -File renderer/build.ps1 -Install`; add `-Cheats` for the cheat window.
 3. Start `div.exe` in `game/work`.
 
-Without HD packs the game runs with its original textures and all effects. The packs, about 50 GB together, are calculated from your own copy of the game
-([guide](tools/textures/README.md)); how players could get them more easily is [open](docs/adr/0002-distribution-of-the-hd-packs.md). The German version is described [with the renderer](renderer/README.md#german-version).
-
-## Where to find what
-
 | Place | Content |
 |---|---|
-| [specs/](specs/README.md) | What gets built, roadmap and decisions |
-| [renderer/](renderer/README.md) | The renderer: building, use, settings, measurements |
-| [installer/](installer/README.md) | The setup program for players |
+| [renderer/](renderer/README.md) | The renderer: building, use, settings, measurements, [German version](renderer/README.md#german-version) |
+| [installer/](installer/README.md) | The setup program |
 | [tools/textures/](tools/textures/README.md) | Upscaling textures and building packs |
 | [docs/](docs/README.md) | What is known about the game, its formats and related projects |
+| [specs/](specs/README.md) | Requirements and roadmap |
 | [scripts/](scripts/README.md) | Helper scripts |
-| [AGENT.md](AGENT.md) | Rules for AI agents, useful for people too |
 
 ## License and rights
 

@@ -64,7 +64,7 @@ reproduced. It needs two passes, so twice the time. The table describes the hous
 
 - If the mask is enlarged with one of the models, the pixel steps at the edges remain. Blurring
   (0.7 pixels), bicubic enlargement and raising the contrast gives clean outlines and saves GPU time.
-- The walking animation looks steady (A3), judged by the maintainer on the comparison page on 2026-12-22.
+- The walking animation looks steady on the comparison page (A3, 2026-12-22).
 
 The RTX 3050 Ti manages around 0.05 megapixels of sheet area per second. With a margin of 16 pixels per image and fully packed sheets
 this gives per model: floor 0.2 hours, objects 0.8, roofs 1.0 (without overlap), bank 7 0.5, animations 8.6. For the
