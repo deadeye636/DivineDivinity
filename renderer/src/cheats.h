@@ -48,7 +48,7 @@ void giveGold(int amount);
 // Kind of the last thing that arrived in the inventory since the last call, else -1.
 int takeGiven();
 
-// Carries out teleport and gifts. Another map may get loaded, so this must not happen in the middle of a picture.
+// Carries out teleport, gifts and changes of skills. Another map may get loaded, so this must not happen in the middle of a picture.
 void finishRequests();
 
 // Once per picture of the world, on the thread of the game.

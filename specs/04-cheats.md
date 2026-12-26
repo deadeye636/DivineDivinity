@@ -18,14 +18,19 @@ A window in the game that makes playing easier and allows places to be tested qu
 - [x] **A7** Works with the English and the German copy. With an unknown `div.exe` the cheats stay off, the game still starts.
 - [x] **A8** Weather: rain or storm on demand, without a trace in saved games (2026-12-26).
 
+- [x] **A9** Skills and spells: give points, raise, lower and forget single skills, with search and the names in the game language (2026-12-26).
+
 ## Intentional behaviour
 
-- Freezing and the weather only last until the game is closed. Attributes, level, gold and items, however, are stored in the savegame.
+- Freezing and the weather only last until the game is closed. Attributes, level, gold, items, points and skills, however, are stored in the savegame.
 - Weapons and armour come without magical bonuses, containers are missing from the list.
 - A teleport can trigger a conversation because the character lands on a person or a story trigger. This is the normal behaviour of the game.
   Skipped parts of the story are not repaired, so save first.
 
 ## Not tested
 
-- Mana and stamina frozen in combat
-- Poison and enemy spells with frozen life
+- Stamina used up by an attack while it is frozen
+- Poison and enemy spells with frozen life. In the code of the game no way was found by which they kill past the frozen value
+- Skills other than Bless, Meteorstrike and Augment Damage, and the display of ranks from equipment
+
+Done on 2026-12-26: hits with frozen life in an orc camp, casting with frozen mana.

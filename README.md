@@ -24,8 +24,16 @@ The original is on the left, HD on the right, both at 200 % zoom and 1920×1200:
 | Motion | Pictures between the ticks of the game: 60 per second while walking instead of 40, with the same speed of the game |
 | Settings | Window with Ctrl+Z: picture, effects, keys |
 | Shortcuts | ESC closes the topmost window, the space bar empties an open container |
-| Cheats | Window with Ctrl+H: freeze values, attributes, level, gold, items, teleport, weather. Off by default |
+| Cheats | Window with Ctrl+H: freeze values, attributes, level, gold, items, skills and spells, teleport, weather. Off by default |
 | Languages | English (GOG), German with the texts and voices of the German CD version |
+
+The settings (Ctrl+Z), with the pages for the picture and the effects:
+
+![Settings window](docs/images/settings.jpg)
+
+The cheats (Ctrl+H), with the list of skills and spells on the right:
+
+![Cheat window](docs/images/cheats.jpg)
 
 Nobody has played the game through in full screen yet.
 On a laptop with an RTX 3050 Ti (4 GB) it runs at 30 to 39 frames per second in 3840×2400, and at 53 to 60 in 1920×1200, depending on the place.
@@ -35,7 +43,8 @@ In 3840×2400 the copy to the integrated graphics that drives the screen of this
 
 You need Windows and your own copy of the game in the GOG version 1.0.0.62. The renderer does not work with other versions.
 
-The [setup program](installer/README.md) makes a copy of the installed game and puts the renderer in there. There is no download yet; `pwsh -NoProfile -File installer/build.ps1` builds it.
+Download the setup program from the [releases](https://github.com/deadeye636/DivineDivinity/releases). It makes a copy of the installed game and puts the renderer in there
+([details](installer/README.md)). The release does not contain HD textures.
 
 To work on the project, you also need Visual Studio with C++:
 
@@ -63,4 +72,4 @@ Without HD packs the game runs with its original textures and all effects. The p
 Code and documentation are free to use under the [MIT license](LICENSE).
 
 The game and its graphics belong to Larian Studios. This is an unofficial project without any connection to them. The repository contains no game files and no
-textures. The only exception are the three screenshots above, which the MIT license does not cover.
+textures. The only exception are the screenshots on this page, which the MIT license does not cover.

@@ -1,5 +1,6 @@
 #include "cheats.h"
 #include "patch.h"
+#include "skills.h"
 #include "settings.h"
 
 #include <algorithm>
@@ -298,9 +299,9 @@ void finishRequests() {
     const Place *const place = std::exchange(g_destination, nullptr);
     const std::vector<Gift> gifts = std::exchange(g_gifts, {});
     // Not from a menu, the map or while loading.
-    if ((!place && gifts.empty()) || GetTickCount() - g_lastPicture > kPause) return;
-    const Player player = findPlayer();
-    if (!player.agent) return;
+    const Player player = GetTickCount() - g_lastPicture > kPause ? Player{} : findPlayer();
+    finishSkills(player.stats);
+    if ((!place && gifts.empty()) || !player.agent) return;
     for (const Gift &gift : gifts)
         if (give(player.agent, gift)) g_given = gift.kind;
     if (!place) return;

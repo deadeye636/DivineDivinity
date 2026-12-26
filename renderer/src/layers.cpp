@@ -9,6 +9,7 @@
 #include "patch.h"
 #include "presenter.h"
 #include "settings.h"
+#include "skills.h"
 #include "weather.h"
 #include "window_parts.h"
 
@@ -593,6 +594,7 @@ bool startLayers(HMODULE original, LoadInstance load) {
     for (const Redirect &r : kRedirects) redirectCall(r.site, r.target, reinterpret_cast<void *>(r.replacement));
     g_supported = true;
     startCheats();
+    startSkills();
     startFlames();
     startGameWindows();
     startWeather();

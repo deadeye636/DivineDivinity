@@ -1,10 +1,12 @@
 #include "cheats.h"
 #include "panel.h"
+#include "skills.h"
 #include "weather.h"
 
 #include <algorithm>
 #include <cstring>
 #include <cwchar>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -20,12 +22,15 @@ constexpr int attributeTop(int i) { return 236 + 34 * i; }
 constexpr RECT lessButton(int i) { return {196, attributeTop(i), 228, attributeTop(i) + 28}; }
 constexpr RECT moreButton(int i) { return {308, attributeTop(i), 340, attributeTop(i) + 28}; }
 constexpr RECT kGoldButton{94, 388, 214, 416}, kLevelButton{220, 388, 340, 416}, kTeleportButton{24, 422, 179, 450},
-               kItemButton{185, 422, 340, 450};
+               kItemButton{185, 422, 340, 450}, kPointsButton{24, 456, 179, 484}, kSkillButton{185, 456, 340, 484};
 
-// The list of places or things takes the place of everything else.
-constexpr int kRows = 10;
-constexpr RECT kSearch{24, 50, 340, 78}, kBackButton{220, 436, 340, 464};
+// The list of places, things or skills takes the place of everything else.
+constexpr int kRows = 11;
+constexpr RECT kSearch{24, 50, 340, 78}, kBackButton{220, 470, 340, 498};
 constexpr RECT listRow(int i) { return {24, 88 + 34 * i, 340, 116 + 34 * i}; }
+// In the line of a skill
+constexpr RECT lowerButton(int i) { return {232, listRow(i).top, 262, listRow(i).bottom}; }
+constexpr RECT raiseButton(int i) { return {310, listRow(i).top, 340, listRow(i).bottom}; }
 
 std::wstring wide(const std::string &text) {
     std::wstring out(text.size(), L' ');
@@ -36,11 +41,11 @@ std::wstring wide(const std::string &text) {
 class CheatPanel final : public PanelWindow {
 public:
     // At the side, so it does not cover the player figure.
-    CheatPanel() : PanelWindow(360, 486, 'H', kRight) {}
+    CheatPanel() : PanelWindow(360, 520, 'H', kRight) {}
 
 private:
     bool allowed() const override { return cheatsAvailable(); }
-    enum View { kMain, kPlaces, kItems };
+    enum View { kMain, kPlaces, kItems, kSkills };
 
     bool typing() const override { return m_view != kMain; }
 
@@ -61,10 +66,11 @@ private:
         return true;
     }
 
-    int listSize() const { return static_cast<int>(m_view == kItems ? m_items.size() : m_places.size()); }
+    int listSize() const { return static_cast<int>(m_view == kSkills ? m_skills.size() : m_view == kItems ? m_items.size() : m_places.size()); }
 
     void search() {
-        if (m_view == kItems) m_items = findItems(m_search);
+        if (m_view == kSkills) m_skills = findSkills(m_search);
+        else if (m_view == kItems) m_items = findItems(m_search);
         else m_places = findPlaces(m_search);
         m_first = 0;
         m_given.clear();
@@ -84,6 +90,12 @@ private:
         }
         for (int i = 0; i < kRows && m_first + i < listSize(); ++i) {
             if (!over(listRow(i))) continue;
+            if (m_view == kSkills) {
+                const Skill &skill = m_skills[m_first + i];
+                if (m_shown.level && over(lowerButton(i))) changeSkill(skill.id, -1);
+                if (m_shown.level && over(raiseButton(i))) changeSkill(skill.id, 1);
+                continue;
+            }
             if (m_view == kPlaces) {
                 teleport(*m_places[m_first + i]);
             } else if (m_shown.level) {
@@ -112,6 +124,9 @@ private:
         if (over(kGoldButton)) giveGold(1000);
         if (over(kTeleportButton)) openList(kPlaces);
         if (over(kItemButton)) openList(kItems);
+        if (!skillsAvailable()) return;
+        if (over(kPointsButton)) giveSkillPoints(5);
+        if (over(kSkillButton)) openList(kSkills);
     }
 
     bool outdated() override {
@@ -124,17 +139,44 @@ private:
             changed = true;
         }
         m_shown = now;
+        const int points = skillPoints();
+        changed |= points != m_points;
+        m_points = points;
+        if (isOpen() && m_view == kSkills) {
+            std::vector<Skill> skills = findSkills(m_search);
+            changed |= skills != m_skills;
+            m_skills = std::move(skills);
+            m_first = std::clamp(m_first, 0, std::max(0, listSize() - kRows));
+        }
         return changed;
     }
 
     void line(int y) { fill(scaled(RECT{24, y, 340, y + 1}), kFrame); }
 
+    void drawSkill(int i) {
+        const Skill &skill = m_skills[m_first + i];
+        const RECT r = listRow(i);
+        if (!skill.rank) SetTextColor(m_dc, kFrame);
+        text(wide(skill.name).c_str(), {24, r.top, 230, r.bottom}, 14, DT_LEFT);
+        wchar_t rank[16];
+        if (skill.bonus) swprintf(rank, 16, L"%d +%d", skill.rank, skill.bonus);
+        else swprintf(rank, 16, L"%d", skill.rank);
+        text(rank, {262, r.top, 310, r.bottom}, 14, DT_CENTER);
+        SetTextColor(m_dc, kText);
+        if (skill.rank > 0) button(lowerButton(i), L"−");
+        if (skill.rank < kMostRanks) button(raiseButton(i), L"+");
+    }
+
     void drawList() {
-        text(m_view == kItems ? tr(L"Items", L"Gegenstände") : L"Teleport", {24, 10, 300, 38}, 20, DT_LEFT);
+        text(m_view == kSkills ? tr(L"Skills and spells", L"Fertigkeiten und Zauber") : m_view == kItems ? tr(L"Items", L"Gegenstände") : L"Teleport", {24, 10, 300, 38}, 20, DT_LEFT);
         box(scaled(kSearch), kGroove);
         text(m_search.empty() ? tr(L"Type to search", L"Suchbegriff tippen") : (wide(m_search) + L"|").c_str(), {32, kSearch.top, 332, kSearch.bottom}, 15, DT_LEFT);
         for (int i = 0; i < kRows && m_first + i < listSize(); ++i) {
             const RECT r = listRow(i);
+            if (m_view == kSkills) {
+                drawSkill(i);
+                continue;
+            }
             box(scaled(r), over(r) ? kButtonHot : kRow);
             wchar_t note[16];
             if (m_view == kItems) swprintf(note, 16, tr(L"No. %d", L"Nr. %d"), m_items[m_first + i]->kind);
@@ -149,7 +191,7 @@ private:
     }
 
     void draw() override {
-        text(tr(L"Close: Ctrl+H or Esc", L"Schließen: Strg+H oder Esc"), {24, 462, 210, 482}, 11, DT_LEFT);
+        text(tr(L"Close: Ctrl+H or Esc", L"Schließen: Strg+H oder Esc"), {24, 496, 210, 516}, 11, DT_LEFT);
         if (m_view != kMain) {
             drawList();
             return;
@@ -191,6 +233,10 @@ private:
         button(kGoldButton, L"Gold +1000");
         button(kTeleportButton, L"Teleport …");
         button(kItemButton, tr(L"Items …", L"Gegenstände …"));
+        if (!skillsAvailable()) return;
+        swprintf(value, 32, tr(L"Points +5 (%d)", L"Punkte +5 (%d)"), m_points);
+        button(kPointsButton, value);
+        button(kSkillButton, tr(L"Skills …", L"Fertigkeiten …"));
     }
 
     HeroState m_shown;
@@ -198,7 +244,9 @@ private:
     std::string m_search, m_given;
     std::vector<const Place *> m_places;
     std::vector<const Item *> m_items;
+    std::vector<Skill> m_skills;
     int m_first = 0;
+    int m_points = 0;       // to learn skills
 };
 
 } // namespace

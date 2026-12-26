@@ -294,6 +294,9 @@ Constitution with equipment and maximum stamina are the same field; the game cal
   **and** check for death immediately.
   Refilling life afterwards would be too late for a fatal hit. In the middle of a hit the game can recalculate the values (`0x55b9b0`) and limit
   life to the maximum.
+- The drain of life (`0x4d7cd0`, write at `0x4d7f08`) takes life without these three methods and leaves at least 1. Methods of the values take life, too (`0x55ae2d` to `0x55ded7`,
+  nine places); presumably they are called from the three methods, which was not followed. Mana is taken at `0x415a67`, `0x421f5b` and `0x4d6c9c`,
+  stamina at `0x442ea1` and `0x443232` (search for writes in the disassembly, 2026-12-26).
 - **Wear** arises in combat at three sites, each of which first calls the random function `0x5e5dec`: `0x55a637` and `0x55cbf3` (attack, 1 in 50 per piece) and
   `0x55a8a3` (hit, 1 in 20). The equipped pieces are in the values from `+0xf0` (eleven pointers), their durability at `+0x1c`, the maximum at `+0x18`.
 - **Teleport:** method `+0x0c` of the character (`0x4409b0`) with cell x, cell y and map (0 to 4, −1 for the same one). World pixels convert to cell x = (x + y) / 32 and
@@ -314,6 +317,26 @@ Constitution with equipment and maximum stamina are the same field; the game cal
 - **Gold** is an item with a quantity, for example object 797 with value 1 per piece.
 - **Names of the objects** in the game language are returned by `0x504cf0(10, object)` with `this` = `0x744784`. If a text is missing, the pointer from `0x650fc8` is returned.
 - `set hitpoints # #` and similar texts in `div.exe` belong to the reader of the class files (`agentclass.cpp`), not to a console.
+
+### Skills and spells of the player character (verified)
+
+Read on 2026-12-26 in `div.exe` 1.0.0.62 and confirmed in the game with `renderer/src/skills.cpp`, for three skills. Spells are skills, too.
+
+- `0x7467fc` points to the manager: array of pointers to the skills at `+0x04`, their number (96) at `+0x08`, points not spent yet at `+0x20`.
+
+| Field of a skill | Offset |
+|---|---:|
+| Name in the language of the game | `+0x04` |
+| Value, 20 per rank; a learned skill has rank value / 20 + 1 | `+0x20` |
+| Number, for `0x544140` | `+0x2c` |
+| Id, for `0x5443c0` | `+0x30` |
+| Learned | `+0x34` |
+| Bought with points, 20 per rank, at most 100 | `+0x4c` |
+
+- `0x5421f0(count)` gives points. `0x5443c0(id)` raises a skill by one rank or learns it, and takes one point.
+- `0x544140(number, −20)` lowers a skill when equipment is taken off. It does not go below what was bought. After lowering `+0x4c` by 20 first, it also takes back a bought rank and
+  forgets the skill at 0. All three are methods of the manager.
+- Some skills change the values of the character, so the game has to calculate them again (`0x55b9b0`).
 
 ### Darkness of undiscovered places (verified)
 

@@ -26,6 +26,7 @@ therefore writes to normal memory. Direct3D 11 scales the result up to the monit
 | `src/panel.cpp` | window for the settings: picture, effects, game |
 | `src/cheat_panel.cpp` | window for the cheats |
 | `src/cheats.cpp` | read and change values of the player character, wear, teleport, items |
+| `src/skills.cpp` | skills and spells of the player for the cheats |
 | `src/game_windows.cpp` | shortcuts for the windows of the game: ESC, take everything |
 | `src/flames.cpp` | slow down the pictures of flames |
 | `src/patch.cpp` | redirect calls and methods in the running game |
@@ -291,15 +292,23 @@ Ctrl+H opens a window at the top right, provided `dd_renderer.ini` contains `che
 - **Level +1** grants the missing experience. The game performs the level-up, with points to distribute.
 - **Gold +1000** and **Items**: the list contains around 850 portable things with search, with names in the language of the game. Each click gives one piece. Identical names with
   different numbers differ in appearance or values. Weapons and armor come in the basic version, without magical additions. Containers such as backpacks are missing.
+- **Points +5** gives skill points to spend in the game; the number in brackets is what is left.
+- **Skills**: all 96 skills and spells with search and their rank from 0 to 5. `+` learns a skill or raises it by one rank, without using up points. `−` lowers it, and at 0 it is
+  forgotten. The usual conditions of the game, such as the level, do not apply. A second number such as `2 +1` shows ranks from equipment.
 
 After a teleport a conversation may start, because the character is standing on a person or a trigger of the story. This is normal.
 
-Attributes, level, teleport, gold and items work only while the world is visible, not on the map.
+Attributes, level, teleport, gold, items and skills work only while the world is visible, not on the map.
 
-Attributes and level end up in the savegame when saving. Tested on 2026-12-25 with five orcs: with a
-single, frozen health point the character survived 45 seconds under fire. Once unfrozen, health drops again. Freezing mana and stamina has not been verified in the game, nor have poison and enemy spells. Verified on the same
+Attributes, level, points and skills end up in the savegame when saving. Tested on 2026-12-25 with five orcs: with a
+single, frozen health point the character survived 45 seconds under fire. Once unfrozen, health drops again. Verified on the same
 day: gold and potions stack, a sword can be equipped, a potion heals, everything survives saving and loading. All
 entries of the list arrived in the inventory without a crash; only the ones named were used.
+On 2026-12-26 a character of level 1 stood in an orc camp for 25 seconds with everything frozen: 174 hits, and health stayed at 60. A spell that costs mana left the frozen mana unchanged.
+Learned in the list, Meteorstrike could be cast and was still there after saving and loading. Raising and lowering was tried with Bless,
+Meteorstrike and Augment Damage; the other skills, and ranks from equipment, were not tried. Not seen on their own are poison, spells of enemies and stamina used up by an attack.
+In the code of the game, no way was found by which poison or a spell kills past the frozen health, but not every place that takes health was followed to its caller.
+
 The addresses are in [original-engine.md](../docs/original-engine.md#values-of-the-player-character-verified) and apply only to the GOG version 1.0.0.62.
 
 ## Settings in `dd_renderer.ini`

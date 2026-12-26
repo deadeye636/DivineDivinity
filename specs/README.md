@@ -55,6 +55,7 @@ Every milestone starts only after a go.
   - [x] Freeze health, mana and stamina, change attributes, level +1 ([renderer](../renderer/README.md#cheats), 2026-12-24)
   - [x] Turn off wear, teleport to named places (2026-12-25)
   - [x] Items and gold (2026-12-25)
+  - [x] Weather, skills and spells (2026-12-26)
 - [ ] **M6** Interface, fonts, complete settings menu, installation
   - [x] Bar, icons, window parts and menu pictures in HD ([renderer](../renderer/README.md#interface), 2026-12-25)
   - [x] Texts enlarged smoothly, without a model ([renderer](../renderer/README.md#interface), 2026-12-25)
