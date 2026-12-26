@@ -3,6 +3,7 @@
 #include "gpu_times.h"
 #include "hd_images.h"
 #include "settings.h"
+#include "weather.h"
 #include "window_parts.h"
 
 #include <d3dcompiler.h>
@@ -21,11 +22,18 @@ namespace {
 constexpr int kTile = 64;
 
 enum Kind { kPlain, kLamp, kUnknown };    // what may glow: nothing, everything bright, or bright and colorful things
-struct Item { std::shared_ptr<HdImage> image; int x, y; bool mirrored, flipped; float opacity; Kind kind = kPlain; const RECT *clip = nullptr; };
+struct Item { std::shared_ptr<HdImage> image; int x, y; bool mirrored, flipped; float opacity; Kind kind = kPlain; const RECT *clip = nullptr; float rise = -1; };
 // The shadow of an image on the floor. The original draws the outline once more: upright things at half the height and slanted to the
 // right, the others as they are. `lift` is how high the thing is above the floor.
 struct Shadow { std::shared_ptr<HdImage> image; int x, y, lift; bool upright, mirrored, flipped; };
+// Fog of the game: how dense it is at the corners of the floor tiles, 0 to 1.
+struct Fog { std::vector<float> density; int columns = 0, rows = 0; };
 struct Scene { std::vector<Item> floor, sprites; std::vector<Shadow> shadows; POINT camera; };
+Fog g_fog;
+bool g_noWeather = false;       // no memory for our fog and rain: those of the original stay
+float g_rain = 0;               // follows the amount of rain, without jumps
+std::vector<float> g_indoors;   // per tile, one more on every side than the picture needs; empty if it does not rain
+SIZE g_indoorsSize{};
 Scene g_scene;
 bool g_recorded = false;
 // Return addresses in div.exe 1.0.0.62 of the calls that draw a single letter and a finished line of text.
@@ -48,7 +56,7 @@ template <class T> T field(const void *object, int offset) {
     return value;
 }
 
-struct Drawn { uint32_t address; int x, y; uint32_t flags; int depth, alpha, lift; };
+struct Drawn { uint32_t address; int x, y; uint32_t flags; int depth, alpha, lift; bool lies; };
 
 constexpr uint32_t kMirrored = 0x20, kFlipped = 0x40, kFloorPart = 0x2000, kShadow = 8;
 // Shadows are entries of their own, or an image draws its shadow with it. Either way a flag tells whether it stands upright.
@@ -57,7 +65,7 @@ constexpr uint32_t kIsShadow = 0x10000, kUprightShadow = 0x20000, kOnlyShadow = 
 Drawn drawnFrom(const uint8_t *parameters) {
     return {field<uint32_t>(parameters, 0), field<int>(parameters, 4), field<int>(parameters, 8),
             field<uint32_t>(parameters, 0x10), field<int>(parameters, 0x24), field<int>(parameters, 0x28),
-            field<int>(parameters, 0x20)};
+            field<int>(parameters, 0x20), (field<int>(parameters, 0x14) & 3) == 1};
 }
 
 // The original knows four steps. Below the last one it draws nothing.
@@ -130,6 +138,9 @@ cbuffer Constants : register(b0) {
     float2 outputOffset;
     float view, glow;           // view: hd_view of the settings, glow: strength
     float softness;             // of shadows
+    float clock;                // seconds
+    float2 camera;              // place of the picture in the world, repeats after 8192
+    float4 weather;             // strength of the fog, amount of rain, strength of the drops, 1 if the hero is indoors
 };
 cbuffer Figure : register(b1) {
     int4 layerPlace[5];         // left, top in world pixels, width, height of the layer in texels of the step; none if 0
@@ -137,13 +148,14 @@ cbuffer Figure : register(b1) {
 };
 Texture2D image : register(t0);
 Texture2D drawn : register(t1);
-Texture2D<float2> drawnIds : register(t2);  // number of the item and its kind
+Texture2D<float4> drawnIds : register(t2);  // number of the item, its kind, height above the floor
 Texture2D layers[5] : register(t3);
 Texture2D lightLit : register(t8);      // results of lightPixel
 Texture2D lightPlain : register(t9);
 Texture2D lightAdded : register(t10);
 SamplerState nearest : register(s0);
 SamplerState smooth : register(s1);
+SamplerState repeated : register(s2);
 
 struct Instance {
     float4 place : PLACE;       // left, top, right, bottom in world pixels
@@ -152,6 +164,7 @@ struct Instance {
     float opacity : OPACITY;
     float id : ID;
     float kind : KIND;          // 0 plain, 1 lamp, 2 unknown
+    float rise : RISE;          // height of the lower edge above the floor, -1 - height for things that lie flat, so -1 for the floor
 };
 struct Varying {
     float4 position : SV_Position;
@@ -162,6 +175,7 @@ struct Varying {
     nointerpolation float opacity : OPACITY;
     nointerpolation float id : ID;
     nointerpolation float kind : KIND;
+    nointerpolation float rise : RISE;
 };
 Varying itemVertex(Instance i, uint corner : SV_VertexID) {
     float2 part = float2(corner & 1, corner >> 1);
@@ -174,6 +188,7 @@ Varying itemVertex(Instance i, uint corner : SV_VertexID) {
     v.opacity = i.opacity;
     v.id = i.id;
     v.kind = i.kind;
+    v.rise = i.rise;
     return v;
 }
 // Colours are multiplied by their opacity. The id only counts where the item covers at least half of the pixel.
@@ -181,7 +196,7 @@ struct Output { float4 colour : SV_Target0; float4 id : SV_Target1; };
 Output finish(float4 colour, Varying v) {
     Output o;
     o.colour = colour * v.opacity;
-    o.id = float4(v.id, v.kind, 0, colour.a >= 0.5);
+    o.id = float4(v.id, v.kind, v.rise < 0 ? -1 - v.rise : v.rise + v.extent.y - v.inside.y, colour.a >= 0.5);
     return o;
 }
 float4 spline(float t) {    // weights of four pixels, smooth and never negative
@@ -384,6 +399,99 @@ Glow flickerApply(float4 position : SV_Position) {
     o.gain = float4(max(1 + image.SampleLevel(smooth, at, 0).rrr, 0), 1);
     return o;
 }
+// --- fog: lies in a layer over the floor, so it hides the feet of a thing more than its head.
+
+// The light in the air, for a picture an eighth as large as the world.
+float3 airPixel(float4 position : SV_Position) : SV_Target {
+    float2 at = position.xy * 8;
+    // As bright as its surroundings. Bright places count more, so that shadows on the floor leave no holes, but the dark of unexplored
+    // land stays dark.
+    float3 sum = 0, here = 0;
+    float weights = 0.001;
+    for (int y = -2; y <= 2; ++y)
+        for (int x = -2; x <= 2; ++x) {
+            float2 from = (at + float2(x, y) * 18) / worldSize;
+            float3 lit = lightLit.SampleLevel(smooth, from, 0).rgb, plain = lightPlain.SampleLevel(smooth, from, 0).rgb;
+            if (dot(plain, 1) < 0.03) continue;
+            float3 light = min(lit / max(plain, 0.01), 1);
+            float weight = dot(light, light);
+            sum += light * weight;
+            weights += weight;
+            if (abs(x) < 2 && abs(y) < 2) here += light / 9;
+        }
+    return sum / weights * saturate(dot(here, 2));
+}
+// t0: result of originalPixel (ids), t1: noise that repeats, t3: density at the corners of the tiles, t4: result of airPixel
+float4 fogPixel(float4 position : SV_Position) : SV_Target {
+    float2 at = (position.xy - outputOffset) / factor;
+    float height = image.SampleLevel(smooth, at / worldSize, 0).b;
+    float2 place = at + float2(0, height);      // where the thing stands
+    float2 tile = (place + fmod(camera, 64)) / 64, base = floor(tile), part = tile - base;
+    uint columns, rows;
+    layers[0].GetDimensions(columns, rows);
+    int2 last = int2(columns, rows) - 1;
+    part = part * part * (3 - 2 * part);
+    float density = lerp(lerp(layers[0].Load(int3(clamp(base, 0, last), 0)).r, layers[0].Load(int3(clamp(base + float2(1, 0), 0, last), 0)).r, part.x),
+                         lerp(layers[0].Load(int3(clamp(base + float2(0, 1), 0, last), 0)).r, layers[0].Load(int3(clamp(base + 1, 0, last), 0)).r, part.x), part.y);
+    [branch] if (density < 0.004) return 0;
+    float2 world = (place + camera) / 8192;
+    float slow = drawn.SampleLevel(repeated, world * float2(20, 34) + clock * float2(-0.006, 0.008), 0).r;
+    float cloud = drawn.SampleLevel(repeated, world * float2(11, 19) + (slow - 0.5) * 0.16 + clock * float2(0.011, 0.003), 0).r;
+    cloud = saturate(cloud * 0.7 + slow * 0.3);
+    float top = lerp(30, 130, cloud);
+    float filled = saturate(1 - height / top);
+    float opacity = saturate(density * lerp(0.4, 1, smoothstep(0.25, 0.75, cloud))) * filled * min(weather.x * 1.6, 1);
+    float3 light = layers[1].SampleLevel(smooth, at / worldSize, 0).rgb;
+    return float4(light * float3(0.64, 0.65, 0.66), 1) * opacity;
+}
+// --- rain: streaks in front of everything, and rings where drops reach the floor.
+
+float random(float2 p) {
+    float3 q = frac(p.xyx * 0.1031);
+    q += dot(q, q.yzx + 33.33);
+    return frac((q.x + q.y) * q.z);
+}
+// One layer of drops, `near` from 0 to 1. More rain comes at a steeper angle.
+float drops(float2 world, float near, float seconds) {
+    float amount = weather.y, width = lerp(8, 15, near), stretch = lerp(150, 290, near);
+    float across = (world.x + world.y * lerp(0.10, 0.24, amount)) / width, column = floor(across);
+    float own = random(float2(column, near * 7 + 1));
+    float down = (world.y - seconds * lerp(800, 1250, near) * (0.9 + 0.2 * own)) / stretch + own * 17, row = floor(down);
+    float chance = random(float2(column * 1.7 + near * 31, row));
+    [branch] if (chance > 0.12 + 0.6 * amount) return 0;
+    float aside = abs(across - column - 0.5 + (chance - 0.35) * 0.8) * width;
+    float along = (down - row) / 0.2;
+    float thick = lerp(0.3, 0.55, near), soft = max(0.5 / factor, 0.25);
+    return saturate((thick + soft - aside) / (2 * soft)) * saturate(along) * step(along, 1) * lerp(0.35, 0.8, near);
+}
+float rings(float2 world, float seconds) {
+    float sum = 0;
+    for (int i = 0; i < 2; ++i) {
+        float2 size = float2(38, 24), cell = floor(world / size + i * 0.5);
+        float beat = seconds * 1.7 + random(cell + i * 91) * 9, turn = floor(beat), age = beat - turn;
+        if (random(cell + turn * 3.7 + i * 17) > 0.15 + 0.8 * weather.y) continue;
+        float2 centre = (cell - i * 0.5 + 0.25 + 0.5 * float2(random(cell + turn), random(cell - turn * 1.3))) * size;
+        float distance = length((world - centre) * float2(1, 1.8));
+        sum += saturate(1 - abs(distance - 0.6 - age * 6) * 0.9) * (1 - age);
+    }
+    return sum;
+}
+// t0: result of originalPixel (ids), t3: 1 where a tile lies indoors, t4: result of airPixel
+float4 rainPixel(float4 position : SV_Position) : SV_Target {
+    float2 at = (position.xy - outputOffset) / factor, world = at + camera;
+    float seconds = fmod(clock, 100), open = 1;
+    if (weather.w) {    // no roof is drawn over the hero
+        float2 tile = (at + fmod(camera, 64)) / 64 - 0.5, base = floor(tile), part = tile - base;
+        open = 1 - lerp(lerp(layers[0].Load(int3(base + 1, 0)).r, layers[0].Load(int3(base + int2(2, 1), 0)).r, part.x),
+                        lerp(layers[0].Load(int3(base + int2(1, 2), 0)).r, layers[0].Load(int3(base + 2, 0)).r, part.x), part.y);
+        open = smoothstep(0.4, 0.9, open);
+    }
+    float rain = drops(world, 0, seconds) + drops(world + 311, 0.5, seconds) + drops(world + 733, 1, seconds);
+    float height = image.SampleLevel(smooth, at / worldSize, 0).b;
+    if (height < 1) rain += rings(world, seconds) * 0.75;
+    float opacity = saturate(rain * open * saturate(weather.y * 12) * weather.z);
+    return float4(layers[1].SampleLevel(smooth, at / worldSize, 0).rgb * float3(0.80, 0.86, 0.92), 1) * opacity;
+}
 // The same weights as `spline`, with four filtered accesses instead of sixteen.
 float3 splined(Texture2D from, float2 at) {
     float2 base = floor(at), part = at - base;
@@ -547,11 +655,11 @@ Glow glowPixel(float4 position : SV_Position) {
 }
 )";
 
-struct Constants { float scale[2], offset[2], worldSize[2], factor, detail, outputOffset[2], view, glow, softness, unused[3]; };
+struct Constants { float scale[2], offset[2], worldSize[2], factor, detail, outputOffset[2], view, glow, softness, clock, camera[2], weather[4]; };
 static_assert(sizeof(Constants) % 16 == 0);
 struct FigureConstants { int place[kFigureLayers][4], perPixel, step, unused[2]; };
 static_assert(sizeof(FigureConstants) == 96);
-struct Instance { float place[4], area[4], size[2], opacity, id, kind; };
+struct Instance { float place[4], area[4], size[2], opacity, id, kind, rise = -1; };
 
 constexpr float kCalmTime = 350;     // ms in which the light around a flame follows it most of the way
 constexpr int kGlowSteps = 6, kFarGlow = 2;   // the light far away starts at this step
@@ -566,7 +674,7 @@ struct Target {
 struct Graphics {
     ComPtr<ID3D11Device> device;
     ComPtr<ID3D11VertexShader> itemVertex, wholeVertex, shadowVertex;
-    ComPtr<ID3D11PixelShader> originalPixel, sharpPixel, hdPixel, figurePixel, stackPixel, floorDetail, floorPixel, floorLightPixel, shadowPixel, shadowNear, softShadowPixel, flickerPixel, flickerGain, flickerApply, groundPixel, lightPixel, glowSource, glowCalm,
+    ComPtr<ID3D11PixelShader> originalPixel, sharpPixel, hdPixel, figurePixel, stackPixel, floorDetail, floorPixel, floorLightPixel, shadowPixel, shadowNear, softShadowPixel, flickerPixel, flickerGain, flickerApply, fogPixel, airPixel, rainPixel, groundPixel, lightPixel, glowSource, glowCalm,
         glowStep, glowPixel, interfaceSharp, interfaceHd, interfaceFigure, interfacePixel;
     ComPtr<ID3D11InputLayout> layout;
     ComPtr<ID3D11Buffer> constants, figureConstants, instances;
@@ -577,6 +685,10 @@ struct Graphics {
     Target plain, plainIds, floor, ground, picture, light, added, floorLit, floorPlain;
     Target shadows, shadowsAcross, shadowsNear, softLit, softPlain;
     Target flicker, flickerGainMap; // half as large as the world
+    Target fogDensity, indoors; // one pixel per corner of a tile, one per tile
+    Target air;                 // an eighth as large as the world
+    ComPtr<ID3D11ShaderResourceView> noise;
+    ComPtr<ID3D11SamplerState> repeated;
     Target interfacePlain, interfaceImages, interfacePicture;
     Target glow[kGlowSteps];    // each half as large as the one before, the first half as large as the world
     Target calm[2];             // light around fire of this picture and the last one, in turn
@@ -619,7 +731,7 @@ bool ensureTarget(Target &t, SIZE size, DXGI_FORMAT format) {
 }
 
 bool ensureTargets(SIZE world, SIZE output) {
-    return ensureTarget(g.plain, world, DXGI_FORMAT_R8G8B8A8_UNORM) && ensureTarget(g.plainIds, world, DXGI_FORMAT_R16G16_FLOAT) &&
+    return ensureTarget(g.plain, world, DXGI_FORMAT_R8G8B8A8_UNORM) && ensureTarget(g.plainIds, world, DXGI_FORMAT_R16G16B16A16_FLOAT) &&
            ensureTarget(g.floor, world, DXGI_FORMAT_R8G8B8A8_UNORM) &&
            ensureTarget(g.light, world, DXGI_FORMAT_R8G8B8A8_UNORM) &&
            ensureTarget(g.floorLit, world, DXGI_FORMAT_R8G8B8A8_UNORM) && ensureTarget(g.floorPlain, world, DXGI_FORMAT_R8G8B8A8_UNORM) &&
@@ -687,6 +799,41 @@ bool ensureFlicker(SIZE world) {
     return ensureTarget(g.flicker, half, DXGI_FORMAT_R16_FLOAT) && ensureTarget(g.flickerGainMap, half, DXGI_FORMAT_R16_FLOAT);
 }
 
+// Soft noise that repeats, 0 to 1, for the clouds in the fog.
+bool ensureNoise() {
+    if (g.noise) return true;
+    constexpr int kSize = 256;
+    std::vector<float> sum(kSize * kSize);
+    uint32_t seed = 1;
+    float share = 1;
+    for (int cells = 4; cells <= 64; cells *= 2, share *= 0.55f) {
+        std::vector<float> lattice(cells * cells);
+        for (float &v : lattice) v = float((seed = seed * 1664525 + 1013904223) >> 16) / 65535.f;
+        const int step = kSize / cells;
+        for (int y = 0; y < kSize; ++y)
+            for (int x = 0; x < kSize; ++x) {
+                auto eased = [](float t) { return t * t * t * (t * (t * 6 - 15) + 10); };
+                const int left = x / step, top = y / step, right = (left + 1) % cells, below = (top + 1) % cells;
+                const float u = eased(float(x % step) / step), v = eased(float(y % step) / step);
+                sum[y * kSize + x] += share * ((lattice[top * cells + left] * (1 - u) + lattice[top * cells + right] * u) * (1 - v) +
+                                               (lattice[below * cells + left] * (1 - u) + lattice[below * cells + right] * u) * v);
+            }
+    }
+    const auto [low, high] = std::minmax_element(sum.begin(), sum.end());
+    const float least = *low, range = *high - *low;
+    std::vector<uint8_t> pixels(sum.size());
+    std::transform(sum.begin(), sum.end(), pixels.begin(), [&](float v) { return uint8_t((v - least) / range * 255 + 0.5f); });
+    D3D11_TEXTURE2D_DESC d{kSize, kSize, 1, 1, DXGI_FORMAT_R8_UNORM, {1, 0}, D3D11_USAGE_IMMUTABLE, D3D11_BIND_SHADER_RESOURCE, 0, 0};
+    const D3D11_SUBRESOURCE_DATA data{pixels.data(), kSize, 0};
+    ComPtr<ID3D11Texture2D> texture;
+    D3D11_SAMPLER_DESC s{};
+    s.AddressU = s.AddressV = s.AddressW = D3D11_TEXTURE_ADDRESS_WRAP;
+    s.Filter = D3D11_FILTER_MIN_MAG_MIP_LINEAR;
+    s.MaxLOD = D3D11_FLOAT32_MAX;
+    return SUCCEEDED(g.device->CreateSamplerState(&s, &g.repeated)) && SUCCEEDED(g.device->CreateTexture2D(&d, &data, &texture)) &&
+           SUCCEEDED(g.device->CreateShaderResourceView(texture.Get(), nullptr, &g.noise));
+}
+
 bool ensureShadows(SIZE world) {
     return ensureTarget(g.shadows, world, DXGI_FORMAT_R16G16_FLOAT) && ensureTarget(g.shadowsAcross, world, DXGI_FORMAT_R16G16_FLOAT) &&
            ensureTarget(g.shadowsNear, world, DXGI_FORMAT_R16G16_FLOAT) && ensureTarget(g.softLit, world, DXGI_FORMAT_R16G16B16A16_FLOAT) &&
@@ -723,7 +870,7 @@ Instance originalInstance(const Item &item, int id) {
     const float w = float(item.image->width), h = float(item.image->height);
     return {{float(item.x), float(item.y), item.x + w, item.y + h},
             {item.mirrored ? 1.f : 0.f, item.flipped ? 1.f : 0.f, item.mirrored ? 0.f : 1.f, item.flipped ? 0.f : 1.f},
-            {w, h}, item.opacity, float(id), float(item.kind)};
+            {w, h}, item.opacity, float(id), float(item.kind), item.rise};
 }
 
 Instance hdInstance(const Item &item, int id) {
@@ -840,7 +987,9 @@ struct Painter {
         context->RSSetViewports(1, &viewport);
         const Constants c{{2 * scale / w, -2 * scale / h}, {2 * left / w - 1, 1 - 2 * top / h},
                           {float(source.cx), float(source.cy)}, scale, float(hdDetail()), {left, top}, float(g_settings.hdView), float(glowStrength()),
-                          float(shadowSoftness()), {}};
+                          float(shadowSoftness()), float(GetTickCount64() % 4000000 / 1000.0),
+                          {float(g_scene.camera.x & 8191), float(g_scene.camera.y & 8191)},
+                          {float(g_settings.fogStrength), g_rain, float(g_settings.rainStrength * 1.4), heroIndoors() ? 1.f : 0.f}};
         context->UpdateSubresource(g.constants.Get(), 0, nullptr, &c, 0, 0);
     }
     void items() const {
@@ -913,12 +1062,6 @@ void setShadowSoftness(double softness) {
 double lightFlicker() { return g_settings.lightFlicker; }
 bool lightFlickers() { return g_settings.flicker && g_settings.lightFlicker > 0; }
 
-void setLightFlickers(bool enabled) {
-    if (enabled == g_settings.flicker) return;
-    g_settings.flicker = enabled;
-    saveSetting("flicker", enabled);
-}
-
 void setLightFlicker(double strength) {
     strength = std::clamp(std::round(strength * 20) / 20, 0.0, 1.0);
     if (strength == g_settings.lightFlicker) return;
@@ -950,14 +1093,15 @@ bool startHdWorld(ID3D11Device *device) {
                                                {"SIZE", 0, DXGI_FORMAT_R32G32_FLOAT, 0, 32, each, 1},
                                                {"OPACITY", 0, DXGI_FORMAT_R32_FLOAT, 0, 40, each, 1},
                                                {"ID", 0, DXGI_FORMAT_R32_FLOAT, 0, 44, each, 1},
-                                               {"KIND", 0, DXGI_FORMAT_R32_FLOAT, 0, 48, each, 1}};
-    device->CreateInputLayout(layout, 6, items->GetBufferPointer(), items->GetBufferSize(), &g.layout);
+                                               {"KIND", 0, DXGI_FORMAT_R32_FLOAT, 0, 48, each, 1},
+                                               {"RISE", 0, DXGI_FORMAT_R32_FLOAT, 0, 52, each, 1}};
+    device->CreateInputLayout(layout, 7, items->GetBufferPointer(), items->GetBufferSize(), &g.layout);
     if (!pixelShader("originalPixel", &g.originalPixel) || !pixelShader("sharpPixel", &g.sharpPixel) ||
         !pixelShader("hdPixel", &g.hdPixel) || !pixelShader("floorDetail", &g.floorDetail) ||
         !pixelShader("figurePixel", &g.figurePixel) || !pixelShader("stackPixel", &g.stackPixel) ||
         !pixelShader("floorPixel", &g.floorPixel) || !pixelShader("shadowPixel", &g.shadowPixel) || !pixelShader("shadowNear", &g.shadowNear) ||
         !pixelShader("softShadowPixel", &g.softShadowPixel) || !pixelShader("flickerPixel", &g.flickerPixel) ||
-        !pixelShader("flickerGain", &g.flickerGain) || !pixelShader("flickerApply", &g.flickerApply) || !pixelShader("floorLightPixel", &g.floorLightPixel) || !pixelShader("groundPixel", &g.groundPixel) || !pixelShader("lightPixel", &g.lightPixel) ||
+        !pixelShader("flickerGain", &g.flickerGain) || !pixelShader("flickerApply", &g.flickerApply) || !pixelShader("fogPixel", &g.fogPixel) || !pixelShader("airPixel", &g.airPixel) || !pixelShader("rainPixel", &g.rainPixel) || !pixelShader("floorLightPixel", &g.floorLightPixel) || !pixelShader("groundPixel", &g.groundPixel) || !pixelShader("lightPixel", &g.lightPixel) ||
         !pixelShader("glowSource", &g.glowSource) || !pixelShader("glowCalm", &g.glowCalm) || !pixelShader("glowStep", &g.glowStep) || !pixelShader("glowPixel", &g.glowPixel) ||
         !pixelShader("interfaceSharp", &g.interfaceSharp) || !pixelShader("interfaceHd", &g.interfaceHd) ||
         !pixelShader("interfaceFigure", &g.interfaceFigure) || !pixelShader("interfacePixel", &g.interfacePixel))
@@ -1028,11 +1172,56 @@ void tidyHdWorld() {
     off = hdEnabled() ? 0 : off + 1;
     if (off == 1200) g.interfacePlain = g.interfaceImages = g.interfacePicture = {};
     if (off == 1200) g.plain = g.plainIds = g.floor = g.ground = g.picture = g.light = g.added = g.floorLit = g.floorPlain = {};
-    if (off == 1200) g.shadows = g.shadowsAcross = g.shadowsNear = g.softLit = g.softPlain = g.flicker = g.flickerGainMap = {};
+    if (off == 1200) g.shadows = g.shadowsAcross = g.shadowsNear = g.softLit = g.softPlain = g.flicker = g.flickerGainMap = g.fogDensity = g.indoors = g.air = {};
     if (off == 1200) {
         std::fill(std::begin(g.glow), std::end(g.glow), Target{});
         std::fill(std::begin(g.calm), std::end(g.calm), Target{});
     }
+}
+
+// Offsets in slash4.dll of release 1.0.0.62.
+bool readFog(uint8_t *container, Fog *to) {
+    __try {
+        uint8_t *fog = field<uint8_t *>(container, 0x14);
+        const int width = field<int>(fog, 0), height = field<int>(fog, 4), columns = field<int>(fog, 0x10), rows = field<int>(fog, 0x14);
+        if (width <= 0 || height <= 0 || columns != (width - 1) / kTile + 3 || rows != (height - 1) / kTile + 3 || columns * rows > 4096) return false;
+        auto *density = field<float *>(fog, 0x4c);
+        to->columns = columns;
+        to->rows = rows;
+        memcpy(to->density.data(), density, columns * rows * sizeof(float));
+        memset(density, 0, columns * rows * sizeof(float));
+        return true;
+    } __except (GetExceptionCode() == EXCEPTION_ACCESS_VIOLATION ? EXCEPTION_EXECUTE_HANDLER : EXCEPTION_CONTINUE_SEARCH) {
+        return false;
+    }
+}
+
+// The rain, and which tiles lie indoors if that matters.
+void followRain(POINT camera, SIZE world) {
+    const bool ours = hdEnabled() && effectsEnabled() && g_settings.rain && !g_noWeather;
+    hideOriginalRain(ours);
+    static ULONGLONG last = 0;
+    const ULONGLONG now = GetTickCount64();
+    const float passed = std::min<ULONGLONG>(now - last, 100) / 1000.f, wanted = ours ? float(rainAmount()) : 0;
+    last = now;
+    g_rain = ours ? g_rain + std::clamp(wanted - g_rain, -passed * 0.5f, passed * 0.5f) : 0;
+    g_indoors.clear();
+    if (g_rain <= 0 || !heroIndoors()) return;
+    g_indoorsSize = {world.cx / kTile + 4, world.cy / kTile + 4};
+    for (int y = 0; y < g_indoorsSize.cy; ++y)
+        for (int x = 0; x < g_indoorsSize.cx; ++x)
+            g_indoors.push_back(isIndoors((camera.x / kTile + x - 1) * kTile + kTile / 2, (camera.y / kTile + y - 1) * kTile + kTile / 2));
+}
+
+void takeFog(uint8_t *container) {
+    static bool unknown = false;
+    g_fog.columns = 0;
+    if (unknown || g_noWeather || !hdEnabled() || !effectsEnabled() || !g_settings.fog) return;
+    g_fog.density.resize(4096);
+    if (readFog(container, &g_fog)) return;
+    unknown = true;
+    g_fog.columns = 0;
+    logLine("the fog stays as in the original: its data look different than expected");
 }
 
 void recordScene(const uint8_t *container, POINT camera) {
@@ -1058,7 +1247,8 @@ void recordScene(const uint8_t *container, POINT camera) {
             const auto object = objects.find(d.address);
             const Kind kind = object == objects.end() ? kUnknown : object->second ? kLamp : kPlain;
             if (auto image = spriteImage(g.device.Get(), d.address))
-                g_scene.sprites.push_back({image, d.x, d.y, (d.flags & kMirrored) != 0, (d.flags & kFlipped) != 0, opacityOf(d.alpha), kind});
+                g_scene.sprites.push_back({image, d.x, d.y, (d.flags & kMirrored) != 0, (d.flags & kFlipped) != 0, opacityOf(d.alpha), kind, nullptr,
+                                             d.lies ? -1.f - std::max(d.lift, 0) : float(std::max(d.lift, 0))});
         }
         if (effectsEnabled() && shadowSoftness() > 0)
             for (const Drawn &d : shadows)
@@ -1390,6 +1580,36 @@ ID3D11ShaderResourceView *drawHdWorld(ID3D11DeviceContext *context, ID3D11Shader
     }
 
     gpuStep(context, "sprites");
+
+    const bool foggy = g_fog.columns && !g_settings.hdView &&
+                       std::any_of(g_fog.density.begin(), g_fog.density.begin() + g_fog.columns * g_fog.rows, [](float d) { return d > 0; });
+    const bool rains = g_rain > 0 && g_settings.rainStrength > 0 && !g_settings.hdView;
+    if (foggy || rains)
+        g_noWeather = g_noWeather || !ensureTarget(g.air, {(world.cx + 7) / 8, (world.cy + 7) / 8}, DXGI_FORMAT_R16G16B16A16_FLOAT) ||
+                      (foggy && (!ensureNoise() || !ensureTarget(g.fogDensity, {g_fog.columns, g_fog.rows}, DXGI_FORMAT_R32_FLOAT))) ||
+                      (!g_indoors.empty() && !ensureTarget(g.indoors, g_indoorsSize, DXGI_FORMAT_R32_FLOAT));
+    if ((foggy || rains) && !g_noWeather) {
+        begin(g.air, nullptr, 1, 0, 0);
+        context->PSSetShaderResources(8, 3, light);
+        whole(g.airPixel.Get());
+    }
+    if (foggy && !g_noWeather) {
+        begin(g.picture, nullptr, placement.scale, placement.left, placement.top);
+        context->UpdateSubresource(g.fogDensity.texture.Get(), 0, nullptr, g_fog.density.data(), g_fog.columns * sizeof(float), 0);
+        ID3D11ShaderResourceView *sources[] = {g.plainIds.view.Get(), g.noise.Get(), nullptr, g.fogDensity.view.Get(), g.air.view.Get()};
+        context->PSSetShaderResources(0, 5, sources);
+        context->PSSetSamplers(2, 1, g.repeated.GetAddressOf());
+        whole(g.fogPixel.Get(), g.over.Get());
+        gpuStep(context, "fog");
+    }
+    if (rains && !g_noWeather) {
+        begin(g.picture, nullptr, placement.scale, placement.left, placement.top);
+        if (!g_indoors.empty()) context->UpdateSubresource(g.indoors.texture.Get(), 0, nullptr, g_indoors.data(), g_indoorsSize.cx * sizeof(float), 0);
+        ID3D11ShaderResourceView *sources[] = {g.plainIds.view.Get(), nullptr, nullptr, g_indoors.empty() ? nullptr : g.indoors.view.Get(), g.air.view.Get()};
+        context->PSSetShaderResources(0, 5, sources);
+        whole(g.rainPixel.Get(), g.over.Get());
+        gpuStep(context, "rain");
+    }
 
     // 5. Light around fire and magic.
     static bool failed = false;     // no memory for it: the picture stays without, and the log short

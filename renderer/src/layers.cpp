@@ -8,6 +8,7 @@
 #include "patch.h"
 #include "presenter.h"
 #include "settings.h"
+#include "weather.h"
 #include "window_parts.h"
 
 #include <algorithm>
@@ -163,6 +164,7 @@ uint32_t __cdecl dispatch(int s, const uint32_t *arguments) {
         return forward(kWorld, s, arguments);
     case 0x2c:   // all sprites are submitted
         for (Instance i : {kMain, kWhite}) spritesOnly(i, kFinishSprites, nullptr);
+        takeFog(static_cast<uint8_t *>(g_copies[kWorld].container()));
         return forward(kWorld, s, arguments);
     case 0x3c: { // draw into the given video memory
         for (Instance i : {kMain, kWhite}) {
@@ -176,6 +178,8 @@ uint32_t __cdecl dispatch(int s, const uint32_t *arguments) {
         const bool outside = !g_inWorld;
         if (outside) enterWorld();
         const uint32_t result = forward(kWorld, s, &target);
+        const SurfaceView whole = surfaceOf(kWorld);
+        followRain({cameraX(), cameraY()}, {whole.width, whole.height});
         recordScene(g_copies[kWorld].container(), {cameraX(), cameraY()});
         if (outside) leaveWorld();
         return result;
@@ -540,6 +544,7 @@ void __cdecl drawWorld() {
     // The HD textures belong to the world only, so they need it apart from the interface as well.
     if ((g_zoom == 1.0 && !hdEnabled()) || width != view.cx || height != view.cy || !g_copies[kWorld].module ||
         !resizeCopy(kWhite, width, height) || !prepareWorld(width, height)) {
+        hideOriginalRain(false);    // nobody else draws it now
         original();
         return;
     }
@@ -587,6 +592,7 @@ bool startLayers(HMODULE original, LoadInstance load) {
     startCheats();
     startFlames();
     startGameWindows();
+    startWeather();
     startWindowParts();
     startMapZoom();
     logLine("zoom available, now %.2f", g_playerZoom);

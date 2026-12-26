@@ -14,6 +14,7 @@ therefore writes to normal memory. Direct3D 11 scales the result up to the monit
 | `src/ddraw_shim.cpp` | the part of DirectDraw that `slash4.dll` uses |
 | `src/layers.cpp` | zoom: draw world and interface separately |
 | `src/text_images.cpp` | enlarge texts smoothly |
+| `src/weather.cpp` | rain of the game: how much, and where the hero has a roof |
 | `src/gpu_times.cpp` | test runs: time of the graphics card per step |
 | `src/skin.cpp` | frames, buttons and letters of the game for our own windows |
 | `src/map_zoom.cpp` | more zoom levels for the map in the journal |
@@ -200,7 +201,7 @@ any window size. Without the HD packs the windows are drawn plainly as before.
 
 ## Effects
 
-In the Ctrl+Z window the effects can be switched on and off; when switched off, the world shows the image as before. They need the HD textures. So far there are four:
+In the Ctrl+Z window the effects can be switched on and off; when switched off, the world shows the image as before. They need the HD textures. So far there are six:
 
 **Glow of fire and magic**, adjustable from 0 to 100%, default 50. Torches, candles and spells brighten their surroundings. For this the renderer collects what is
 bright, draws it softly at ever smaller sizes and uses the result to amplify the colors around it. Black
@@ -231,6 +232,19 @@ irregularly, every lamp at its own pace; candles are weaker and quicker. The ren
 lamp over time, because the pictures of a flame differ in size and place, and fades its share in and out when the lamp enters or leaves the view. Only coloured
 light changes, because the light of lamps is coloured and daylight is white. Measured on 2026-12-25 next to a torch at 50 %: about 5 % up and down, further away on the floor below 1 %. Switched off, the light
 is steady as in the original. The flame itself has its own slider, see above. Shadows do not move: a version in which they swayed with the light looked restless and wrong.
+
+**Fog**, adjustable from 0 to 100 %, default 50, with its own On/Off button. Where fog lies, how dense it is and at which hours is still up to the game: there is none between 9 and 19 o'clock
+([how it works](../docs/original-engine.md#weather-and-fog-verified)). The renderer takes the values per floor tile out of the original before it draws, sets them to 0 there and draws its own
+fog in the resolution of the output: a layer of slowly drifting clouds, 30 to 130 world pixels high, so that legs disappear in it and treetops do not. It is as bright as its
+surroundings, and unexplored land stays black. It takes 0.2 to 0.7 ms at 1920×1200. Switched off, the fog of the original is there again.
+
+**Rain**, adjustable from 0 to 100 %, default 50, with its own On/Off button. When it rains, how much, the darker light, thunder and lightning come from the game. The drops of the original are hardly visible in
+HD, so the renderer draws its own: streaks in three distances, which fall at a steeper angle the more it rains, and rings where drops reach the floor. If the hero is in a house, it stays dry
+there. It takes 0.2 ms at 1920×1200. Switched off, the drops of the original are there again.
+
+At 0 % with the switch on, neither ours nor that of the original is drawn. In a storm the original showed no fog at the place of the test, ours stays.
+
+Fog and rain were viewed on 2026-12-25 in the village at the start, with zoom 50 to 130 %; for the rain the weather of the game was switched on in memory.
 
 ## Shortcuts for windows
 
@@ -282,6 +296,8 @@ The addresses are in [original-engine.md](../docs/original-engine.md#values-of-t
 | `shadow_softness` | softness of shadows in percent, 0 to 100, default 50 |
 | `flicker` | 1 lets the light around lamps flicker (default) |
 | `light_flicker` | strength of that flicker in percent, 0 to 100, default 50 |
+| `fog`, `rain` | 1 draws our own fog and rain (default), 0 leaves those of the original |
+| `fog_strength`, `rain_strength` | how thick the fog and how visible the drops are in percent, 0 to 100, default 50 |
 | `hd_memory_mb` | memory for images of the world, from 64, default 1536, at most 2560; without the 4 GB flag the maximum is 512 |
 | `cheats` | 1 allows the cheat window, default 0 |
 | `hd_path` | folder with the packs |

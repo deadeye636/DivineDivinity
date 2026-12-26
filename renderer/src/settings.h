@@ -15,6 +15,10 @@ struct Settings {
     double shadowSoftness = 0.5; // of the edges of shadows, 0 as in the original
     bool flicker = true;         // the light around lamps and fires moves
     double lightFlicker = 0.5;   // of the light around lamps and fires, 0 steady as in the original
+    bool fog = true;            // our own fog and rain instead of those of the original
+    double fogStrength = 0.5;
+    bool rain = true;
+    double rainStrength = 0.5;
     double flameSpeed = 0.5;    // of the pictures of fires and lamps, 1 as in the original
     bool escCloses = true;      // ESC closes the topmost window of the game before it opens the menu
     int takeAllKey = VK_SPACE;  // virtual key that empties an open container, 0 for none

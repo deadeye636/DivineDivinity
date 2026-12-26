@@ -1,6 +1,6 @@
 # Spec 03: Modern effects
 
-Status: F1, F4, F8 and F9 implemented on 2026-12-25 ([renderer](../renderer/README.md#effects)), the rest is a draft.
+Status: F1, F4, F6, F8 and F9 implemented on 2026-12-25 ([renderer](../renderer/README.md#effects)), the rest is a draft.
 
 ## Goal
 
@@ -16,7 +16,7 @@ can be switched off individually; with everything switched off the result is the
 | F3 | Smoother motion beyond 40 frames per second | matching of the sprites between two ticks |
 | F4 | Soft shadows, **implemented** | the shadow entries of the original renderer |
 | F5 | Moving water | list of the water tiles |
-| F6 | Fog, rain and particles | weather state of the game |
+| F6 | Fog and rain, **implemented**. Further particles are open | fog values per floor tile and the weather of the game |
 | F7 | Light with a spatial effect on sprites | generated normal maps, increases memory use considerably |
 | F8 | Calmer flames, speed adjustable, **implemented** | the place where the game moves animations on |
 | F9 | Faint flicker of the light around lamps, adjustable and with its own switch, **implemented**. Shadows stay still; swaying ones were tried and rejected (2026-12-25) | the lights marked by the game, as F1 |

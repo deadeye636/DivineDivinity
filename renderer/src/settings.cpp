@@ -44,6 +44,10 @@ void loadSettings() {
     g_settings.effects = number("display", "effects", 1) != 0;
     g_settings.glow = std::clamp(number("display", "glow", 50), 0, 100) / 100.0;
     g_settings.shadowSoftness = std::clamp(number("display", "shadow_softness", 50), 0, 100) / 100.0;
+    g_settings.fog = number("display", "fog", 1) != 0;
+    g_settings.fogStrength = std::clamp(number("display", "fog_strength", 50), 0, 100) / 100.0;
+    g_settings.rain = number("display", "rain", 1) != 0;
+    g_settings.rainStrength = std::clamp(number("display", "rain_strength", 50), 0, 100) / 100.0;
     g_settings.flicker = number("display", "flicker", 1) != 0;
     g_settings.lightFlicker = std::clamp(number("display", "light_flicker", 50), 0, 100) / 100.0;
     g_settings.flameSpeed = std::clamp(number("display", "flame_speed", 50), 25, 100) / 100.0;

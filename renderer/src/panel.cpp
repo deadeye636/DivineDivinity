@@ -3,24 +3,61 @@
 #include "hd_images.h"
 #include "hd_world.h"
 #include "layers.h"
+#include "weather.h"
 
 #include <algorithm>
 #include <cmath>
 #include <cwchar>
+#include <iterator>
+#include <vector>
 
 namespace {
 
 constexpr RECT kReset{270, 78, 340, 106}, kZoomTrack{24, 88, 246, 96}, kSwitch{270, 124, 340, 152}, kDetailTrack{24, 192, 246, 200},
-    kEffectsSwitch{270, 220, 340, 248}, kGlowTrack{24, 288, 246, 296},
-    kFlameTrack{24, 334, 246, 342}, kFlickerTrack{24, 380, 246, 388}, kFlickerSwitch{270, 370, 340, 398}, kShadowTrack{24, 426, 246, 434}, kSizeTrack{24, 488, 246, 496};
+    kEffectsSwitch{270, 220, 340, 248}, kSizeTrack{24, 508, 246, 516};
 constexpr double kSlowest = 0.25;
 constexpr double kMinimum = 0.5, kMaximum = 2.0;
 
 bool hdPossible() { return hdAvailable() && zoomAvailable(); }
 
+// Steps of five percent.
+void change(double *setting, double part, const char *name) {
+    part = std::round(part * 20) / 20;
+    if (part == *setting) return;
+    *setting = part;
+    saveSetting(name, static_cast<int>(std::lround(part * 100)));
+}
+
+// One line per effect: a slider, and a switch for some.
+struct Effect {
+    const wchar_t *english, *german;
+    double least;               // what the left end of the slider stands for
+    double (*part)();           // of the slider, 0 to 1
+    void (*set)(double);
+    bool (*available)();
+    bool *enabled = nullptr;
+    const char *name = nullptr; // of the switch in the settings
+};
+bool always() { return true; }
+const Effect kEffects[] = {
+    {L"Glow of fire and magic", L"Leuchten von Feuer und Magie", 0, glowStrength, setGlowStrength, always},
+    {L"Speed of flames", L"Tempo der Flammen", kSlowest, [] { return (flameSpeed() - kSlowest) / (1 - kSlowest); },
+     [](double part) { setFlameSpeed(kSlowest + part * (1 - kSlowest)); }, flamesAvailable},
+    {L"Flicker of the light", L"Flackern des Lichts", 0, lightFlicker, setLightFlicker, flamesAvailable, &g_settings.flicker, "flicker"},
+    {L"Fog", L"Nebel", 0, [] { return g_settings.fogStrength; }, [](double part) { change(&g_settings.fogStrength, part, "fog_strength"); }, always,
+     &g_settings.fog, "fog"},
+    {L"Rain", L"Regen", 0, [] { return g_settings.rainStrength; }, [](double part) { change(&g_settings.rainStrength, part, "rain_strength"); },
+     rainAvailable, &g_settings.rain, "rain"},
+    {L"Softness of shadows", L"Weichheit der Schatten", 0, shadowSoftness, setShadowSoftness, always},
+};
+constexpr int kRows = static_cast<int>(std::size(kEffects));
+constexpr int rowTop(int row) { return 252 + 36 * row; }
+constexpr RECT rowTrack(int row) { return {24, rowTop(row) + 22, 246, rowTop(row) + 28}; }
+constexpr RECT rowSwitch(int row) { return {270, rowTop(row) + 5, 340, rowTop(row) + 31}; }
+
 class SettingsPanel final : public PanelWindow {
 public:
-    SettingsPanel() : PanelWindow(360, 548, 'Z', kMiddle) {}
+    SettingsPanel() : PanelWindow(360, 568, 'Z', kMiddle) {}
 
     void flash() {
         if (isOpen()) return;
@@ -30,7 +67,7 @@ public:
     void stopFlash() { m_flashUntil = 0; }
 
 private:
-    enum Slider { kNone, kZoom, kDetail, kGlow, kFlame, kFlicker, kShadow, kSize };
+    enum Slider { kNone, kZoom, kDetail, kSize, kFirstRow };    // then one per effect
 
     bool visible() override { return isOpen() || (m_flashUntil && static_cast<int>(m_flashUntil - GetTickCount()) > 0); }
 
@@ -39,14 +76,11 @@ private:
 
     void drag() override {
         if (m_dragging == kNone) return;
-        const RECT track = scaled(m_dragging == kZoom ? kZoomTrack : m_dragging == kDetail ? kDetailTrack : m_dragging == kGlow ? kGlowTrack : m_dragging == kFlame ? kFlameTrack : m_dragging == kFlicker ? kFlickerTrack : m_dragging == kShadow ? kShadowTrack : kSizeTrack);
+        const RECT track = scaled(m_dragging == kZoom ? kZoomTrack : m_dragging == kDetail ? kDetailTrack : m_dragging == kSize ? kSizeTrack : rowTrack(m_dragging - kFirstRow));
         const double part = std::clamp(double(m_mouse.x - track.left) / (track.right - track.left), 0.0, 1.0);
         if (m_dragging == kZoom) setZoom(kMinimum * std::pow(kMaximum / kMinimum, part));
         else if (m_dragging == kDetail) setHdDetail(part);
-        else if (m_dragging == kGlow) setGlowStrength(part);
-        else if (m_dragging == kFlame) setFlameSpeed(kSlowest + part * (1 - kSlowest));
-        else if (m_dragging == kFlicker) setLightFlicker(part);
-        else if (m_dragging == kShadow) setShadowSoftness(part);
+        else if (m_dragging >= kFirstRow) kEffects[m_dragging - kFirstRow].set(part);
         else m_size = static_cast<int>(std::lround((kSmallestInterface + part * (kLargestInterface - kSmallestInterface)) / 5)) * 5;
         redraw();
     }
@@ -75,40 +109,44 @@ private:
             drag();
         } else if (hdPossible() && hdEnabled() && over(kEffectsSwitch)) {
             setEffectsEnabled(!effectsEnabled());
-        } else if (hdPossible() && hdEnabled() && effectsEnabled() && onSlider(kGlowTrack)) {
-            m_dragging = kGlow;
-            drag();
-        } else if (hdPossible() && hdEnabled() && effectsEnabled() && flamesAvailable() && onSlider(kFlameTrack)) {
-            m_dragging = kFlame;
-            drag();
-        } else if (hdPossible() && hdEnabled() && effectsEnabled() && flamesAvailable() && over(kFlickerSwitch)) {
-            setLightFlickers(!g_settings.flicker);
-        } else if (hdPossible() && hdEnabled() && effectsEnabled() && flamesAvailable() && onSlider(kFlickerTrack)) {
-            m_dragging = kFlicker;
-            drag();
-        } else if (hdPossible() && hdEnabled() && effectsEnabled() && onSlider(kShadowTrack)) {
-            m_dragging = kShadow;
-            drag();
         } else if (zoomAvailable() && onSlider(kSizeTrack)) {
             m_dragging = kSize;
             drag();
         }
+        if (m_dragging != kNone || !hdPossible() || !hdEnabled() || !effectsEnabled()) return;
+        for (int i = 0; i < kRows; ++i) {
+            const Effect &e = kEffects[i];
+            if (!e.available()) continue;
+            if (e.enabled && over(rowSwitch(i))) {
+                *e.enabled = !*e.enabled;
+                saveSetting(e.name, *e.enabled);
+                return;
+            }
+            RECT r = scaled(rowTrack(i));
+            InflateRect(&r, scaled(10), scaled(10));
+            if (!inside(r)) continue;
+            m_dragging = kFirstRow + i;
+            drag();
+            return;
+        }
     }
 
     bool outdated() override {
-        const Shown now{currentZoom(), hdDetail(), glowStrength(), hdEnabled(), hdAvailable(), effectsEnabled(), flameSpeed(), shadowSoftness(), lightFlicker(), g_settings.flicker};
-        const bool changed = now.zoom != m_shown.zoom || now.detail != m_shown.detail || now.hd != m_shown.hd ||
-                             now.available != m_shown.available || now.glow != m_shown.glow || now.effects != m_shown.effects || now.flames != m_shown.flames ||
-                             now.shadows != m_shown.shadows || now.flicker != m_shown.flicker || now.flickers != m_shown.flickers;
+        std::vector<double> now{currentZoom(), hdDetail(), double(hdEnabled()), double(hdAvailable()), double(effectsEnabled())};
+        for (const Effect &e : kEffects) {
+            now.push_back(e.part());
+            now.push_back(e.enabled && *e.enabled);
+        }
+        const bool changed = now != m_shown;
         m_shown = now;
         return changed;
     }
 
-    void drawSlider(const RECT &units, double part, Slider which) {
+    void drawSlider(const RECT &units, double part, int which) {
         const RECT track = scaled(units);
         box(track, kGroove);
         const int knob = track.left + static_cast<int>(std::lround(part * (track.right - track.left)));
-        const RECT grip{knob - scaled(6), track.top - scaled(8), knob + scaled(6), track.bottom + scaled(8)};
+        const RECT grip{knob - scaled(6), track.top - scaled(6), knob + scaled(6), track.bottom + scaled(6)};
         box(grip, m_dragging == which || (m_dragging == kNone && inside(grip)) ? kButtonHot : kButton);
     }
 
@@ -137,43 +175,30 @@ private:
             return;
         }
         button(kEffectsSwitch, effectsEnabled() ? tr(L"On", L"An") : tr(L"Off", L"Aus"));
-        if (!effectsEnabled()) SetTextColor(m_dc, kFrame);
-        wchar_t value[16];
-        swprintf(value, 16, L"%d %%", static_cast<int>(std::lround(glowStrength() * 100)));
-        text(tr(L"Glow of fire and magic", L"Leuchten von Feuer und Magie"), {24, 254, 200, 276}, 13, DT_LEFT);
-        text(value, {180, 254, 246, 276}, 13, DT_RIGHT);
-        if (flamesAvailable()) {
-            swprintf(value, 16, L"%d %%", static_cast<int>(std::lround(flameSpeed() * 100)));
-            text(tr(L"Speed of flames", L"Tempo der Flammen"), {24, 300, 200, 322}, 13, DT_LEFT);
-            text(value, {180, 300, 246, 322}, 13, DT_RIGHT);
-            if (!g_settings.flicker) SetTextColor(m_dc, kFrame);
-            swprintf(value, 16, L"%d %%", static_cast<int>(std::lround(lightFlicker() * 100)));
-            text(tr(L"Flicker of the light", L"Flackern des Lichts"), {24, 346, 200, 368}, 13, DT_LEFT);
-            text(value, {180, 346, 246, 368}, 13, DT_RIGHT);
-            if (effectsEnabled()) SetTextColor(m_dc, kText);
+        for (int i = 0; i < kRows; ++i) {
+            const Effect &e = kEffects[i];
+            if (!e.available()) continue;
+            const bool on = effectsEnabled() && (!e.enabled || *e.enabled);
+            SetTextColor(m_dc, on ? kText : kFrame);
+            wchar_t value[16];
+            swprintf(value, 16, L"%d %%", static_cast<int>(std::lround(e.least * 100 + e.part() * (100 - e.least * 100))));
+            text(tr(e.english, e.german), {24, rowTop(i), 200, rowTop(i) + 18}, 13, DT_LEFT);
+            text(value, {180, rowTop(i), 246, rowTop(i) + 18}, 13, DT_RIGHT);
+            drawSlider(rowTrack(i), e.part(), kFirstRow + i);
+            if (e.enabled && effectsEnabled()) button(rowSwitch(i), *e.enabled ? tr(L"On", L"An") : tr(L"Off", L"Aus"));
         }
-        swprintf(value, 16, L"%d %%", static_cast<int>(std::lround(shadowSoftness() * 100)));
-        text(tr(L"Softness of shadows", L"Weichheit der Schatten"), {24, 392, 200, 414}, 13, DT_LEFT);
-        text(value, {180, 392, 246, 414}, 13, DT_RIGHT);
         SetTextColor(m_dc, kText);
-        drawSlider(kGlowTrack, glowStrength(), kGlow);
-        drawSlider(kShadowTrack, shadowSoftness(), kShadow);
-        if (flamesAvailable()) drawSlider(kFlameTrack, (flameSpeed() - kSlowest) / (1 - kSlowest), kFlame);
-        if (flamesAvailable()) {
-            drawSlider(kFlickerTrack, lightFlicker(), kFlicker);
-            if (effectsEnabled()) button(kFlickerSwitch, g_settings.flicker ? tr(L"On", L"An") : tr(L"Off", L"Aus"));
-        }
     }
 
     void drawSize() {
         const int size = m_dragging == kSize ? m_size : wantedInterfaceSize();
-        text(tr(L"Interface", L"Oberfläche"), {24, 450, 200, 478}, 20, DT_LEFT);
+        text(tr(L"Interface", L"Oberfläche"), {24, 470, 200, 498}, 20, DT_LEFT);
         wchar_t value[16];
         swprintf(value, 16, L"%d %%", size);
-        text(value, {180, 452, 246, 478}, 13, DT_RIGHT);
+        text(value, {180, 472, 246, 498}, 13, DT_RIGHT);
         drawSlider(kSizeTrack, double(size - kSmallestInterface) / (kLargestInterface - kSmallestInterface), kSize);
         if (size != interfaceSize())
-            text(tr(L"Takes effect when the game starts again", L"Gilt ab dem nächsten Start des Spiels"), {24, 502, 340, 522}, 12, DT_LEFT);
+            text(tr(L"Takes effect when the game starts again", L"Gilt ab dem nächsten Start des Spiels"), {24, 522, 340, 542}, 12, DT_LEFT);
     }
 
     void draw() override {
@@ -194,11 +219,11 @@ private:
         }
         drawHd();
         if (zoomAvailable()) drawSize();
-        text(isOpen() ? tr(L"Close: Ctrl+Z or Esc", L"Schließen: Strg+Z oder Esc") : tr(L"Settings: Ctrl+Z", L"Einstellen: Strg+Z"), {24, 522, 340, 544}, 11, DT_LEFT);
+        text(isOpen() ? tr(L"Close: Ctrl+Z or Esc", L"Schließen: Strg+Z oder Esc") : tr(L"Settings: Ctrl+Z", L"Einstellen: Strg+Z"), {24, 542, 340, 564}, 11, DT_LEFT);
     }
 
-    struct Shown { double zoom = 0, detail = -1, glow = -1; bool hd = false, available = false, effects = false; double flames = -1, shadows = -1, flicker = -1; bool flickers = false; } m_shown;
-    Slider m_dragging = kNone;
+    std::vector<double> m_shown;    // all values, to notice changes
+    int m_dragging = kNone;
     int m_size = 100;       // while its slider is dragged
     DWORD m_flashUntil = 0;
 };

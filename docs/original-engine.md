@@ -368,11 +368,28 @@ Read in `div.exe` 1.0.0.62 on 2026-12-25 and confirmed in the game with `rendere
 - `0x40cd4c` treats a pressed key. It first asks the full-screen pages at `[0x659f44]` (shown if the byte at `+0x30` is set) and `[0x659f18]` (`+0x28`), then the main menu at `[0x659f50]` (`+0x2c`).
   At the end ESC opens the menu.
 
+## Weather and fog (verified)
+
+Read in `div.exe` 1.0.0.62 and `slash4.dll` on 2026-12-25 and tried out in the game. Names of the classes according to OpenDivine (`weather.md`).
+
+- **Fog on the floor** belongs to the tiles: bit `8` at `+7` of a cell of the world. Its strength follows the hour (`0x59da40`): none between 9 and 19 o'clock, with an hour of transition on
+  both sides. Before each floor tile the game passes the strength for this tile to `+0x44` of `CSpriteContainer`, 0 for no fog.
+- The renderer keeps these values in the object at container `+0x14`: width and height of the picture at `+0` and `+4`, columns and rows at `+0x10` and `+0x14`, camera modulo 64 at `+0x1c` and
+  `+0x20`, the values as floats at `+0x4c`. They are the corners of a grid of 64 pixels. Between them it blends, asks a noise with the time and lets the fog end up to 128 pixels above
+  the floor (`0x15230`, `0x150a0`). If all values are 0 when the sprites are finished (`+0x2c`), the original draws no fog.
+- **Rain and storm** hang at `[0x658c4c]`: pointers to the weathers at `+0`, their number at `+4`; 0 is rain, 1 storm. In a weather `+0x28` other than 0 switches it off, `+0x20` is a limit: it rains
+  while a slowly wandering noise is below it (8192 of 32768 at the start), and `+0x14` is the strength (1 rain, 4 storm). `0x5981a0` runs once per tick. Both are off in a new game; the story switches them with
+  `0x597f50` (on) and `0x597f80` (off), called from `0x511b30`, presumably the calls `StartStoryWeather` and `StopStoryWeather` listed by the StoryEditor. Where the story does so is open.
+- The number of drops is in `0x741f20`, set again with every tick, at most 200 in each of three layers. `0x5012b0` draws them through `+0x28`, additive, from bank 4, and leaves out cells with bit `4`
+  (indoors). The drops are hardly visible in HD. `0x751824` counts up while it rains and darkens the light.
+
 ## Frame rate and resolution
 
-- `config.lcl` contains `game rate 40 fps`. The game clock presumably depends on the tick rate: 2880 ticks are one
-  game hour. More frames per second then need intermediate frames; faster ticks would speed up the
-  game.
+- `config.lcl` contains `game rate 40 fps`. The game clock counts ticks, 2880 for one game hour: `[0x658c1c]` has the ticks of the hour
+  at `+0`, those left at `+4`, the hour at `+0xc` and 2880 at `+0x10`. Measured on 2026-12-25 over 15 to 20 seconds: 29.4 to 29.8 ticks per second at 60 pictures
+  per second with VSync and at 64 without, 23.7 when the computer reached only 32 pictures. So a game hour takes about 97 seconds instead of the 72
+  that 40 ticks would give. The reason is probably the clock of Windows, which moves in steps of 15.6 ms. The main loop did not get beyond 64 pictures per second in this test.
+  More pictures than ticks need intermediate frames; faster ticks would speed up the game.
 - The game reads `config.div` before it loads the renderer. `0x48c6f0` writes it with the size read at the start, apparently when options are confirmed.
   It also writes `slashed-software.cfg` with the size it runs at.
 - Pages such as menu and journal exist in three widths; `0x4ae230` (screen width, height) returns 640, 800 or 1024. They are centered, but three headings of the journal

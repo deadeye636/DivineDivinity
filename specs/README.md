@@ -49,6 +49,7 @@ Every milestone starts only after a go.
   - [x] F8 Speed of flames adjustable, 50 % by default (2026-12-25)
   - [x] F4 Soft shadows, softer with the height of what throws them, 50 % by default (2026-12-25)
   - [x] F9 Faint flicker of the light around lamps, with its own switch (2026-12-25)
+  - [x] F6 Fog and rain drawn by us, each with its own switch; place, time and amount come from the game (2026-12-25)
 - [x] **Cheats** for playing and testing, off by default (E11, [Spec 04](04-cheats.md))
   - [x] Freeze health, mana and stamina, change attributes, level +1 ([renderer](../renderer/README.md#cheats), 2026-12-24)
   - [x] Turn off wear, teleport to named places (2026-12-25)

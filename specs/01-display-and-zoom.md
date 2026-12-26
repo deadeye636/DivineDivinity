@@ -1,6 +1,6 @@
 # Spec 01: Display and zoom
 
-Status: implemented. Still open are the test in full screen with a real mouse, 16:9 and 4:3, the legibility of the text in 4K and the game hour at 60 and 120 Hz. It is based on decisions E4 to E6 in [specs/README.md](README.md#decisions). Terms are defined in [AGENT.md](../AGENT.md#terms).
+Status: implemented. 16:9 and 4:3 were checked at 1920×1080 and 1600×1200 on 2026-12-25, the maintainer accepted zoom, texts in 4K and full screen; open is only Alt+Tab. It is based on decisions E4 to E6 in [specs/README.md](README.md#decisions). Terms are defined in [AGENT.md](../AGENT.md#terms).
 
 ## Goal
 
@@ -35,7 +35,7 @@ Textures with factor 4 are sufficient up to about zoom 1.4 at 3840×2160 and up 
 - **A3** Mouse clicks hit the object under the mouse pointer at every zoom and every resolution.
 - **A4** The user interface scales independently of the zoom. Text remains legible at 4K.
 - **A5** Borderless full screen without changing the monitor mode; 16:9, 16:10 and 4:3 are supported.
-- **A6** The game logic keeps running at 40 ticks. More frames per second do not change the game speed.
+- **A6** The game logic keeps its own ticks, nominally 40 per second, measured about 30 ([measurement](../docs/original-engine.md#frame-rate-and-resolution)). More frames per second do not change the game speed.
 - **A7** Sprites do not jitter while scrolling, and no seams appear between floor tiles
   (method in [Spec 02](02-hd-textures.md#floor)).
 
@@ -44,12 +44,13 @@ Textures with factor 4 are sufficient up to about zoom 1.4 at 3840×2160 and up 
 - Reference images of the same place in 1080p and 2160p show the same objects at the image edge (A1).
 - Change the zoom, restart the game: the value is kept (A2).
 - Click test at the four corners and in the centre at the smallest and largest zoom (A3).
-- A game hour takes the same time at 60 and 120 Hz, 72 seconds by calculation (A6).
+- A game hour takes the same time whatever the frame rate (A6). Measured on 2026-12-25: the same ticks per second at 60 and 64 pictures, about 97 seconds per hour. A monitor with 120 Hz
+  was not at hand.
 
 ## Unresolved
 
 - ~~Whether the game can handle more than 1600×1200 internally.~~ Answered on 2026-12-23: the world image runs at 2472×1540, which is zoom 0.5 at
-  16:10. Not tested at 16:9. Earlier state: up to that size it fills the whole view with floor and sprites. This
+  16:10, and at 2744×1540 at 16:9 and 2056×1540 at 4:3 (2026-12-25). Earlier state: up to that size it fills the whole view with floor and sprites. This
   corresponds to zoom 0.64 at 4:3, 0.77 at 16:10 and 0.85 at 16:9. For 0.5 at 16:9, 2731×1536 would be needed.
 - Whether enemies outside the original view react differently because they can be seen and clicked earlier
 - ~~Whether the zoom can be added to the existing options menu or needs its own menu~~ Decided on 2026-12-23:
