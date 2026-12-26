@@ -40,6 +40,7 @@ protected:
     virtual void release() {}                              // left button is up
     virtual bool typing() const { return false; }          // the window takes all keys while it is open
     virtual void type(char) {}
+    virtual bool takeKey(int) { return false; }            // while typing: a virtual key, before it becomes a character
     virtual bool wheel(int) { return false; }              // steps, positive is up; true if the game must not see them
     virtual bool outdated() { return false; }              // shown values have changed; remembers the new ones
 
@@ -82,6 +83,7 @@ private:
     bool m_open = false, m_dirty = true, m_skinned = false;
     int m_wheel = 0;        // part of a step
     int m_ownButtons = 0;   // MK_ flags of the buttons pressed on the window
+    bool m_dropCharacter = false;   // of a key that takeKey has used
     WPARAM m_ownKey = 0;    // key pressed for the window and not released yet
     bool m_swallowed[256]{};    // keys pressed while typing and not released yet
     SIZE m_output{};

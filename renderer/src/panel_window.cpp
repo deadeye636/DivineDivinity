@@ -122,7 +122,8 @@ void PanelWindow::toggle() {
 // Whoever got a button or key going down also gets its release, otherwise the game would keep it pressed or see a click that
 // never began.
 bool PanelWindow::keyMessage(UINT message, WPARAM wParam, LPARAM lParam) {
-    if (message == WM_CHAR && m_open && typing()) return true;
+    if (message != WM_CHAR) m_dropCharacter = false;
+    else if (m_dropCharacter || (m_open && typing())) return true;
     if (message == WM_CHAR) return m_ownKey && (wParam == WPARAM(m_key - 'A' + 1) || wParam == 0x1B); // with Ctrl, escape
     if (message == WM_KEYDOWN && !(lParam & (1 << 30))) {   // not a repetition
         const bool ours = (wParam == WPARAM(m_key) && GetKeyState(VK_CONTROL) < 0 && allowed()) || (wParam == VK_ESCAPE && m_open);
@@ -147,6 +148,10 @@ bool PanelWindow::keyMessage(UINT message, WPARAM wParam, LPARAM lParam) {
         return swallowed;                   // still held since typing
     }
     if (!repeated) swallowed = true;        // the release of a key the game knows as pressed still goes there
+    if (!repeated && takeKey(static_cast<int>(wParam))) {
+        m_dropCharacter = true;
+        return true;
+    }
     // The game does not turn all keys into WM_CHAR, so we do it ourselves.
     BYTE keys[256];
     WORD characters[2]{};
