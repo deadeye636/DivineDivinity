@@ -1,4 +1,7 @@
-"""What the probe and the full run share: game images, their margins, and masks."""
+"""What the probe and the full run share: game images, their margins, and masks.
+
+DD_GAME_DIR and DD_HD_DIR name another folder for the game and for the results."""
+import os
 import pathlib
 
 import numpy as np
@@ -11,7 +14,8 @@ import scene
 import walls
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-GAME = ROOT / 'game' / 'original'
+GAME = pathlib.Path(os.environ.get('DD_GAME_DIR') or ROOT / 'game' / 'original')
+HD = pathlib.Path(os.environ.get('DD_HD_DIR') or ROOT / 'assets' / 'hd')
 # The result is the average of both: invented detail differs and fades, detail from the original stays.
 MODELS = {'remacri': '4x_foolhardy_Remacri.pth', 'nmkd': '4x_NMKD-Superscale-SP_178000_G.pth'}
 SCALE = 4

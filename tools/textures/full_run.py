@@ -33,7 +33,7 @@ import roofs
 import walls
 import world
 
-HD = images.ROOT / 'assets' / 'hd'
+HD = images.HD
 SHEETS = HD / 'sheets'
 STOP = HD / 'STOP'
 URL = os.environ.get('COMFY_URL', 'http://127.0.0.1:8188')

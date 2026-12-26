@@ -12,6 +12,27 @@ The original is on the left, HD on the right, both at 200 % zoom and 1920×1200:
 ![Bed in a cellar](docs/images/bed.jpg)
 ![Figure next to a bare tree](docs/images/tree.jpg)
 
+## Installing
+
+You need Windows 11, a graphics card for Direct3D 11 and your own copy of the game from GOG, version 1.0.0.62. The renderer does not work with other versions.
+
+1. Download `DivineDivinityHD-Setup.exe` from the [releases](https://github.com/deadeye636/DivineDivinity/releases) and start it. It is not signed, so Windows may warn.
+2. Press Install. If the setup does not find the game by itself, choose its folder.
+3. Play. Ctrl+Z opens the settings.
+
+![Setup with the folder of the game and the button Install](docs/images/setup.png)
+
+Your saved games stay. Start the setup again to update or to remove the renderer; Remove puts the game back as it was ([details](installer/README.md)).
+
+## HD textures
+
+The download does not contain the HD textures shown above. Without them the game shows its original textures, with zoom and all effects.
+
+Whether and how a finished texture pack may be distributed is not settled yet. Until then you can create the textures yourself from your own copy of the game, about 50 GB in all.
+This takes many hours and can be paused at any time. The [guide](docs/create-hd-textures.md) explains the window step by step.
+
+![Window for creating the textures while it works](docs/images/create-textures.png)
+
 ## What works
 
 | Area | State on 2026-12-26 |
@@ -34,21 +55,6 @@ The settings (Ctrl+Z), with the pages for the picture and the effects:
 The cheats (Ctrl+H), with the list of skills and spells on the right:
 
 ![Cheat window](docs/images/cheats.jpg)
-
-## Setup
-
-You need Windows and your own copy of the game in the GOG version 1.0.0.62. The renderer does not work with other versions.
-
-1. Download `DivineDivinityHD-Setup.exe` from the [releases](https://github.com/deadeye636/DivineDivinity/releases) and start it.
-2. Press Install. If the setup does not find the game by itself, choose its folder.
-3. Play. Ctrl+Z opens the settings.
-
-Your saved games stay. Start the setup again to update or to remove the renderer; Remove puts the game back as it was ([details](installer/README.md)).
-
-### HD textures
-
-The download does not contain the HD textures shown above. Without them the game shows its original textures, with zoom and all effects.
-Whether and how a finished texture pack may be distributed is not settled yet. Until then you can [create them yourself](docs/create-hd-textures.md) from your own copy of the game, about 50 GB in all.
 
 ## For developers
 

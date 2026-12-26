@@ -2,6 +2,8 @@
 
 One program for the player: `DivineDivinityHD-Setup.exe`. It puts the renderer into the installed game, brings a new version, and takes the renderer out again.
 
+![Setup with the folder of the game and the button Install](../docs/images/setup.png)
+
 ```powershell
 pwsh -NoProfile -File installer/build.ps1 -Version 0.1.2     # builds the renderer and build/installer/DivineDivinityHD-Setup.exe
 ```

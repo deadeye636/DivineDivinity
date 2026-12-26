@@ -1,6 +1,7 @@
 # Texture tools
 
 To create the textures for playing, follow the [guide](../../docs/create-hd-textures.md). This page describes the tools in detail.
+`DD_GAME_DIR` and `DD_HD_DIR` name another folder for the game (instead of `game/original`) and for the results (instead of `assets/hd`).
 
 | File | Purpose |
 |---|---|
@@ -14,6 +15,7 @@ To create the textures for playing, follow the [guide](../../docs/create-hd-text
 | `check_packs.py` | Checks finished packs: table, position and image content of a sample |
 | `samples.py` | Samples: original next to the result from the pack |
 | `resume.ps1` | Starts the full run or resumes it |
+| `window.py` | Window for players that runs all steps, started by `create-hd-textures.cmd` in the main folder |
 | `scene.py` | Rebuilds a traced frame from floor tiles and sprites |
 | `world.py` | Reads the floor of the game world and finds the most typical surroundings for each floor piece |
 | `walls.py` | Finds usual neighbors of wall parts and straightens slanted surfaces |

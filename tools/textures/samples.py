@@ -21,7 +21,7 @@ import scene
 from images import SCALE, enlarge
 from pack import PACKS, Pack
 
-OUT = images.ROOT / 'assets' / 'hd' / 'samples'
+OUT = images.HD / 'samples'
 TRACES = images.ROOT / 'local' / 'traces' / '2026-12-22-gog-1600x1200'
 CELL = 480          # largest side of a picture on the sheet
 GREY = 96

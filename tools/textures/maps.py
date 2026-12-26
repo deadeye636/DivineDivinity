@@ -26,7 +26,7 @@ MAPS, WIDTH, HEIGHT = 5, 4096, 8192
 TILE = 64
 BLOCK, MARGIN = 320, 32     # pixels of the map of the game; both margins included a block is one PIECE of full_run.py
 FACTORS = (2, 4)
-OUT = images.ROOT / 'assets' / 'hd' / 'maps'
+OUT = images.HD / 'maps'
 UNSEEN = 24                 # where nothing is brighter, the map is empty
 
 
