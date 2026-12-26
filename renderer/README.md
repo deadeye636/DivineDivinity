@@ -310,8 +310,13 @@ day: gold and potions stack, a sword can be equipped, a potion heals, everything
 entries of the list arrived in the inventory without a crash; only the ones named were used.
 On 2026-12-26 a character of level 1 stood in an orc camp for 25 seconds with everything frozen: 174 hits, and health stayed at 60. A spell that costs mana left the frozen mana unchanged.
 Learned in the list, Meteorstrike could be cast and was still there after saving and loading. Raising and lowering was tried with Bless,
-Meteorstrike and Augment Damage; the other skills, and ranks from equipment, were not tried. Not seen on their own are poison, spells of enemies and stamina used up by an attack.
-In the code of the game, no way was found by which poison or a spell kills past the frozen health, but not every place that takes health was followed to its caller.
+Meteorstrike and Augment Damage; the other skills, and ranks from equipment, were not tried. On the same day, each time with a check without freezing:
+
+| Case | free | frozen |
+|---|---|---|
+| Poison (the poison cloud cast on the own character) | 4 health per hit, four times | stays at 5 health after five hits |
+| Spell of an enemy (necromancer) | 5 health, killed by one spell | stays at 5 |
+| Stamina (special attack, 5 points each) | falls to 1 | back at 10 with the next picture |
 
 The addresses are in [original-engine.md](../docs/original-engine.md#values-of-the-player-character-verified) and apply only to the GOG version 1.0.0.62.
 

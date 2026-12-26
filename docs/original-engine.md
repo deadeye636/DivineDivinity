@@ -44,6 +44,9 @@ Three CDs, `div.exe` file version 0.9.9.989 of 2002-07-05. The unmodified copies
 - **Patches** (`DivPatch_English.exe` and `DivPatch_French.exe`, unpacked on 2026-12-25, not started): There is no German one. Both contain
   the same `div.exe` 1.0.0.34 of 2003-05-02 (`e5664343da564bf015cd0136e50fd1a79fc1af1b84eafe4d9a8760c17e427639`) without copy protection, plus dialogues and
   start data in their language. Our addresses do not apply to this file either.
+- **The quest logic of GOG is older than that patch** (read on 2026-12-26): the program of GOG was built in 2013, but its `main/startup/story.000` dates from 2002-08-19, that of the patch from 2003-04-16, and
+  that of the CD from 2002-07-04. 20 parts of the logic differ, see [quest-fixes.md](quest-fixes.md). `tar` of Windows unpacks the archive in the patch wrongly without saying so for each file
+  (zeros after 640 KB); 7-Zip unpacks it with correct checksums.
 - **German with the GOG version:** It understands `language 2` in `config.lcl` and accepts `localizations/german` and `dat/German` from the CD. If `dat/German` is missing, it exits
   at startup with `0xC0000417`. All 490 speakers and 1,453 of 1,455 dialogue switches match, including their numbers; the CD lacks `player_in_prison` and
   `mpenzak_wants_to_trade`. The start data is language-neutral in both versions; the CD also has English books there.

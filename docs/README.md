@@ -5,6 +5,7 @@
 | [create-hd-textures.md](create-hd-textures.md) | Guide: create the HD textures from your own copy of the game |
 | [sources.md](sources.md) | Third-party projects, wrappers and mods with license and use |
 | [original-engine.md](original-engine.md) | Renderer, graphics formats and lighting of the original |
+| [quest-fixes.md](quest-fixes.md) | Quest fixes of the patch from 2003 that the GOG version does not have |
 | [hd-pack-format.md](hd-pack-format.md) | File format of the HD packs |
 | [images/](images/) | Screenshots for the README |
 | [adr/0001-technical-approach.md](adr/0001-technical-approach.md) | Decision: original engine with our own renderer |

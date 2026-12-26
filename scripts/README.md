@@ -8,6 +8,7 @@
 | `analysis/count_floor_pairs.py` | Counts the different floor pieces of the game world |
 | `analysis/pe_inspect.py` | Disassembles functions and searches for references in `div.exe` or the `slash*.dll` files |
 | `analysis/count_renderer_calls.py` | Counts the vtable calls from `div.exe` to the renderer objects |
+| `analysis/read_story.py` | Reads the compiled quest logic (`story.000`), shows its rules or compares two versions (standard library only) |
 | `analysis/DumpDecompiled.java` | Ghidra script: writes the decompiled code of all functions to a file, usage in the file header |
 
 The test DLL for the renderer is in [tools/renderer-trace](../tools/renderer-trace/README.md).

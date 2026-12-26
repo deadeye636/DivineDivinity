@@ -31,8 +31,6 @@ A window in the game that makes playing easier and allows places to be tested qu
 
 ## Not tested
 
-- Stamina used up by an attack while it is frozen
-- Poison and enemy spells with frozen life. In the code of the game no way was found by which they kill past the frozen value
 - Skills other than Bless, Meteorstrike and Augment Damage, and the display of ranks from equipment
 
-Done on 2026-12-26: hits with frozen life in an orc camp, casting with frozen mana.
+Done on 2026-12-26: hits, poison and a spell of an enemy with frozen life, casting with frozen mana, special attacks with frozen stamina ([results](../renderer/README.md#cheats)).
