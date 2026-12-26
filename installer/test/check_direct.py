@@ -1,0 +1,83 @@
+"""Installs into a throwaway copy of the game, updates, removes, and compares every file with the one before.
+
+uv run --no-project python installer/test/check_direct.py <unchanged game> <empty folder for the test>
+The setup has to be built already. The folder for the test stays and can be deleted afterwards."""
+import hashlib
+import pathlib
+import shutil
+import subprocess
+import sys
+
+SETUP = pathlib.Path(__file__).resolve().parents[2] / 'build' / 'installer' / 'DivineDivinityHD-Setup.exe'
+CHANGED = {'div.exe', 'slash4.dll', 'config.div', 'slashed.cfg', 'slashed-software.cfg', 'init.cfg'}
+STATE = 'sinfo.000'     # whether the last run ended well; the setup sets it
+
+
+def hashes(folder):
+    return {str(f.relative_to(folder)).lower(): hashlib.sha256(f.read_bytes()).hexdigest() for f in folder.rglob('*') if f.is_file()}
+
+
+def setup(*arguments):
+    return subprocess.run([SETUP, *map(str, arguments)]).returncode
+
+
+def check(what, good):
+    print('ok  ' if good else 'BAD ', what)
+    check.failed |= not good
+
+
+check.failed = False
+
+
+def main():
+    source, game = (pathlib.Path(p).resolve() for p in sys.argv[1:3])
+    if not game.exists():
+        shutil.copytree(source, game)
+    before = hashes(game)
+    check('removing without an installation is refused', setup('/remove', game) == 1)
+    check('install', setup('/into', game) == 0)
+    after = hashes(game)
+    check('only the expected files changed', {f for f in before if before[f] != after.get(f)} <= CHANGED | {STATE})
+    check('the backup holds the old files', all(after.get(f'dd_backup\\{f}') == before[f] for f in CHANGED if f in before))
+    save = game / 'savegames' / 'test.sav'
+    save.parent.mkdir(exist_ok=True)
+    save.write_bytes(b'saved')
+    settings = game / 'dd_renderer.ini'
+    settings.write_text('[display]\nzoom_percent=130\n')
+    check('update', setup('/into', game) == 0 and 'zoom_percent=130' in settings.read_text())
+    check('the backup is still the old one', hashes(game / 'dd_backup') == {f: before[f] for f in CHANGED if f in before})
+    check('a copy of a changed game is refused', setup('/from', game, '/to', game.with_name(game.name + '_copy'), '/noshortcut') == 1)
+    with open(game / 'div.exe', 'rb+'):     # stands for a running game
+        check('refused while the game is in use', setup('/remove', game) == 1 and settings.exists())
+    # An installation that stopped in the middle: our renderer is there, the settings are not.
+    settings.unlink()
+    check('going on after a stop', setup('/into', game) == 0 and hashes(game / 'dd_backup')['slash4.dll'] == before['slash4.dll'])
+    # What a virus scanner or a stop may leave behind.
+    (game / 'dd_backup' / 'div.exe').unlink()
+    (game / 'dd_backup' / 'slash4.dll').write_bytes(b'')
+    (game / 'dd_backup.old').mkdir()
+    (game / 'dd_backup.old' / 'div.exe').write_bytes(b'half')
+    (game / 'dd_backup.old' / 'of others.txt').write_bytes(b'stays')
+    (game / 'dd_backup' / 'init.cfg').unlink()
+    (game / 'config.div').unlink()
+    check('remove, with a damaged backup and without config.div', setup('/remove', game) == 0)
+    check('the programs are the old ones', all(hashlib.sha256((game / f).read_bytes()).hexdigest() == before[f] for f in ('div.exe', 'slash4.dll')))
+    check('a copy onto the game itself is refused', setup('/from', game, '/to', game, '/noshortcut') == 1 and not (game / 'dd_backup').exists())
+    (game / 'dd_backup.old' / 'of others.txt').unlink()
+    (game / 'dd_backup.old').rmdir()
+    shutil.copy(source / 'init.cfg', game)
+    (game / 'config.div').rename(game / 'config.away')
+    now = hashes(game)
+    check('refused without config.div, nothing changed', setup('/into', game) == 1 and hashes(game) == now)
+    (game / 'config.away').rename(game / 'config.div')
+    check('install and remove once more', setup('/into', game) == 0 and setup('/remove', game) == 0)
+    check('the saved game is still there', save.exists())
+    save.unlink()
+    last = hashes(game) | {STATE: before.get(STATE)}
+    check('every file as before', last == before)
+    for f in sorted(set(last) ^ set(before) | {f for f in before if before[f] != last.get(f)}):
+        print('     differs:', f)
+    sys.exit(check.failed)
+
+
+main()

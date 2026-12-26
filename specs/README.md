@@ -59,7 +59,7 @@
   - [x] Size of the interface from 60 to 125 % ([renderer](../renderer/README.md#size-of-the-interface), 2026-12-25)
   - [x] Map in the journal: two more zoom levels, up to 1/2 of the world ([renderer](../renderer/README.md#map-in-the-journal), 2026-12-25)
   - [x] Settings in one window with three pages (2026-12-26)
-  - [x] [Setup program](../installer/README.md) that installs into a copy of the game (2026-12-26). The HD textures are [created by the player](../docs/create-hd-textures.md)
+  - [x] [Setup program](../installer/README.md) that installs into the game or a copy of it, and removes the renderer again (2026-12-26). The HD textures are [created by the player](../docs/create-hd-textures.md)
   - [x] Our own windows in the look of the game ([renderer](../renderer/README.md#our-own-windows), 2026-12-25)
   - [x] (2026-12-25) ESC closes the topmost open window with each press; if none is open, the menu appears as before. Conversations and trade
     stay unchanged

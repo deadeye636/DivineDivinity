@@ -14,11 +14,14 @@ namespace fs = std::filesystem;
 
 namespace {
 
-enum Control { kGame = 100, kGameBrowse, kTarget, kTargetBrowse, kPacks, kPacksBrowse, kShortcut, kInstall, kState };
+enum Control { kGame = 100, kGameBrowse, kTarget, kTargetBrowse, kPacks, kPacksBrowse, kShortcut, kInstall, kState, kMore, kCopy, kRemove };
+constexpr int kWidth = 600, kSmall = 240, kLarge = 420;
 HWND g_window;
 HFONT g_font, g_large;
 
-int scaled(int value) { return MulDiv(value, GetDpiForWindow(g_window), 96); }
+UINT g_dpi = 96;     // of the monitor where the window was opened; it keeps this size on others
+
+int scaled(int value) { return MulDiv(value, g_dpi, 96); }
 
 HWND add(const wchar_t *kind, const wchar_t *text, DWORD style, int x, int y, int width, int height, int id = 0, HFONT font = nullptr) {
     const HWND control = CreateWindowExW(!wcscmp(kind, L"EDIT") ? WS_EX_CLIENTEDGE : 0, kind, text, WS_CHILD | WS_VISIBLE | style, scaled(x), scaled(y), scaled(width),
@@ -36,17 +39,46 @@ fs::path field(int id) {
     return path;
 }
 
-Request request() { return {field(kGame), field(kTarget), field(kPacks), IsDlgButtonChecked(g_window, kShortcut) == BST_CHECKED}; }
+bool checked(int id) { return IsDlgButtonChecked(g_window, id) == BST_CHECKED; }
+
+Request request() {
+    const bool copy = checked(kCopy);
+    return {field(kGame), field(copy ? kTarget : kGame), field(kPacks), copy, copy && checked(kShortcut)};
+}
+
+void resize(int height) {
+    constexpr DWORD style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX;
+    RECT r{0, 0, scaled(kWidth), scaled(height)};
+    AdjustWindowRectExForDpi(&r, style, FALSE, 0, g_dpi);
+    SetWindowPos(g_window, nullptr, 0, 0, r.right - r.left, r.bottom - r.top, SWP_NOMOVE | SWP_NOZORDER);
+}
+
+// The options below the buttons. Hidden ones must not be reached with the keyboard.
+void showOptions(bool shown) {
+    for (HWND child = GetWindow(g_window, GW_CHILD); child; child = GetWindow(child, GW_HWNDNEXT)) {
+        RECT r;
+        GetWindowRect(child, &r);
+        MapWindowPoints(nullptr, g_window, reinterpret_cast<POINT *>(&r), 2);
+        if (r.top >= scaled(kSmall)) ShowWindow(child, shown ? SW_SHOW : SW_HIDE);
+    }
+    SetDlgItemTextW(g_window, kMore, shown ? tr(L"Fewer options", L"Weniger Optionen") : tr(L"More options", L"Mehr Optionen"));
+    resize(shown ? kLarge : kSmall);
+}
+
 
 void showState() {
     const Request r = request();
     const std::wstring wrong = problem(r);
-    const wchar_t *good = isOurs(r.target) ? tr(L"The copy in this folder gets the new version. Settings and saved games stay.",
-                                                L"Die Kopie in diesem Ordner bekommt die neue Version. Einstellungen und Spielstände bleiben.")
-                                           : tr(L"Ready. Copying needs about 2.5 GB. The installed game is not changed.",
-                                                L"Bereit. Die Kopie braucht etwa 2,5 GB. Das installierte Spiel wird nicht verändert.");
+    const wchar_t *good = isOurs(r.target) ? tr(L"Already installed. Update brings the version of this setup. Settings and saved games stay.",
+                                                L"Schon installiert. Aktualisieren bringt die Version dieses Setups. Einstellungen und Spielstände bleiben.")
+                          : checked(kCopy) ? tr(L"Ready. Copying needs about 2.5 GB. The installed game is not changed.",
+                                                L"Bereit. Die Kopie braucht etwa 2,5 GB. Das installierte Spiel wird nicht verändert.")
+                                           : tr(L"Ready. Your saved games stay, and Remove puts the game back as it was.",
+                                                L"Bereit. Deine Spielstände bleiben, und mit Entfernen wird das Spiel wieder wie vorher.");
     SetDlgItemTextW(g_window, kState, wrong.empty() ? good : wrong.c_str());
     EnableWindow(GetDlgItem(g_window, kInstall), wrong.empty());
+    ShowWindow(GetDlgItem(g_window, kRemove), isInstalled(field(kGame)) ? SW_SHOW : SW_HIDE);
+    for (const int id : {kTarget, kTargetBrowse, kShortcut}) EnableWindow(GetDlgItem(g_window, id), checked(kCopy));
     SetDlgItemTextW(g_window, kInstall, isOurs(r.target) ? tr(L"Update", L"Aktualisieren") : tr(L"Install", L"Installieren"));
 }
 
@@ -62,8 +94,9 @@ void browse(int id) {
 }
 
 void create() {
+    g_dpi = GetDpiForWindow(g_window);
     NONCLIENTMETRICSW metrics{sizeof metrics};
-    SystemParametersInfoForDpi(SPI_GETNONCLIENTMETRICS, sizeof metrics, &metrics, 0, GetDpiForWindow(g_window));
+    SystemParametersInfoForDpi(SPI_GETNONCLIENTMETRICS, sizeof metrics, &metrics, 0, g_dpi);
     g_font = CreateFontIndirectW(&metrics.lfMessageFont);
     metrics.lfMessageFont.lfHeight = metrics.lfMessageFont.lfHeight * 3 / 2;
     g_large = CreateFontIndirectW(&metrics.lfMessageFont);
@@ -72,19 +105,27 @@ void create() {
     add(L"STATIC", tr(L"An unofficial renderer. You need the game from GOG, version 1.0.0.62.", L"Ein inoffizieller Renderer. Du brauchst das Spiel von GOG, Version 1.0.0.62."), 0, 20, 48, 560, 20);
     const struct { int id, y; const wchar_t *label; } rows[] = {
         {kGame, 82, tr(L"Installed game", L"Installiertes Spiel")},
-        {kTarget, 138, tr(L"Folder for the copy with the new renderer", L"Ordner für die Kopie mit dem neuen Renderer")},
-        {kPacks, 194, tr(L"Folder with the HD packs (optional)", L"Ordner mit den HD-Paketen (freiwillig)")}};
+        {kTarget, 270, tr(L"Folder for the copy", L"Ordner für die Kopie")},
+        {kPacks, 356, tr(L"Folder with the HD packs, if you have created them", L"Ordner mit den HD-Paketen, falls du sie erstellt hast")}};
     for (const auto &row : rows) {
         add(L"STATIC", row.label, 0, 20, row.y, 560, 18);
         add(L"EDIT", L"", WS_TABSTOP | ES_AUTOHSCROLL, 20, row.y + 20, 450, 24, row.id);
         add(L"BUTTON", tr(L"Browse…", L"Wählen…"), WS_TABSTOP, 480, row.y + 19, 100, 26, row.id + 1);
     }
-    add(L"BUTTON", tr(L"Shortcut on the desktop", L"Verknüpfung auf dem Desktop"), WS_TABSTOP | BS_AUTOCHECKBOX, 20, 252, 400, 22, kShortcut);
+    add(L"STATIC", L"", 0, 20, 140, 560, 40, kState);
+    add(L"BUTTON", L"", WS_TABSTOP, 20, 190, 140, 32, kMore);
+    add(L"BUTTON", tr(L"Remove", L"Entfernen"), WS_TABSTOP, 290, 190, 140, 32, kRemove);
+    add(L"BUTTON", L"", WS_TABSTOP | BS_DEFPUSHBUTTON, 440, 190, 140, 32, kInstall);
+    add(L"BUTTON", tr(L"Leave the installed game as it is and use a copy", L"Installiertes Spiel nicht ändern, sondern eine Kopie nehmen"), WS_TABSTOP | BS_AUTOCHECKBOX, 20, 242, 560, 22,
+        kCopy);
+    add(L"BUTTON", tr(L"Shortcut to the copy on the desktop", L"Verknüpfung zur Kopie auf dem Desktop"), WS_TABSTOP | BS_AUTOCHECKBOX, 20, 322, 560, 22, kShortcut);
     CheckDlgButton(g_window, kShortcut, BST_CHECKED);
-    add(L"STATIC", L"", 0, 20, 286, 560, 40, kState);
-    add(L"BUTTON", L"", WS_TABSTOP | BS_DEFPUSHBUTTON, 440, 336, 140, 32, kInstall);
     SetDlgItemTextW(g_window, kGame, findGame().c_str());
     SetDlgItemTextW(g_window, kTarget, usualTarget().c_str());
+    // Who has a copy from an earlier version goes on with it.
+    const bool copy = isOurs(usualTarget());
+    CheckDlgButton(g_window, kCopy, copy ? BST_CHECKED : BST_UNCHECKED);
+    showOptions(copy);
     showState();
 }
 
@@ -105,6 +146,17 @@ void run() {
     DestroyWindow(g_window);
 }
 
+void removeRenderer() {
+    const fs::path game = field(kGame);
+    const wchar_t *question = tr(L"Put the game back as it was before? Your saved games stay. The settings of the renderer are deleted.",
+                                 L"Das Spiel wieder in den Zustand von vorher bringen? Deine Spielstände bleiben. Die Einstellungen des Renderers werden gelöscht.");
+    if (MessageBoxW(g_window, question, L"Divine Divinity HD", MB_YESNO | MB_ICONQUESTION) != IDYES) return;
+    const std::wstring wrong = removeFrom(game);
+    showState();
+    MessageBoxW(g_window, wrong.empty() ? tr(L"Removed. The game is as it was before.", L"Entfernt. Das Spiel ist wieder wie vorher.") : wrong.c_str(), L"Divine Divinity HD",
+                wrong.empty() ? MB_ICONINFORMATION : MB_ICONWARNING);
+}
+
 LRESULT CALLBACK procedure(HWND window, UINT message, WPARAM wParam, LPARAM lParam) {
     switch (message) {
     case WM_COMMAND: {
@@ -113,6 +165,9 @@ LRESULT CALLBACK procedure(HWND window, UINT message, WPARAM wParam, LPARAM lPar
         // Checking reads two files, so not with every key.
         if (HIWORD(wParam) == EN_CHANGE) SetTimer(window, 1, 300, nullptr);
         if (id == kInstall) run();
+        if (id == kRemove) removeRenderer();
+        if (id == kCopy) showState();
+        if (id == kMore) showOptions(!IsWindowVisible(GetDlgItem(window, kPacks)));
         return 0;
     }
     case WM_TIMER:
@@ -125,20 +180,28 @@ LRESULT CALLBACK procedure(HWND window, UINT message, WPARAM wParam, LPARAM lPar
     return DefWindowProcW(window, message, wParam, lParam);
 }
 
-// /from <game> /to <copy> [/packs <folder>] [/noshortcut]: without a window, 0 if all went well
+// Without a window, 0 if all went well:
+// /into <game> [/packs <folder>]                                into the installed game
+// /from <game> /to <copy> [/packs <folder>] [/noshortcut]       into a copy
+// /remove <game>                                                out of the installed game
 int quiet(int count, wchar_t **words) {
     Request r;
-    r.quiet = true;
+    r.quiet = r.shortcut = r.copy = true;
+    fs::path removal;
     for (int i = 1; i < count; ++i) {
         const std::wstring word = words[i];
         const bool more = i + 1 < count;
-        if (word == L"/from" && more) r.game = words[++i];
+        if (word == L"/into" && more) {
+            r.game = r.target = words[++i];
+            r.shortcut = r.copy = false;
+        } else if (word == L"/remove" && more) removal = words[++i];
+        else if (word == L"/from" && more) r.game = words[++i];
         else if (word == L"/to" && more) r.target = words[++i];
         else if (word == L"/packs" && more) r.packs = words[++i];
         else if (word == L"/noshortcut") r.shortcut = false;
         else return 2;
     }
-    const std::wstring wrong = install(r);
+    const std::wstring wrong = removal.empty() ? install(r) : removeFrom(removal);
     if (wrong.empty()) return 0;
     if (AttachConsole(ATTACH_PARENT_PROCESS)) {
         FILE *out;
@@ -166,9 +229,6 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show) {
     RegisterClassW(&c);
     constexpr DWORD style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX;
     g_window = CreateWindowW(c.lpszClassName, L"Divine Divinity HD", style, CW_USEDEFAULT, CW_USEDEFAULT, 100, 100, nullptr, nullptr, instance, nullptr);
-    RECT r{0, 0, scaled(600), scaled(384)};
-    AdjustWindowRectExForDpi(&r, style, FALSE, 0, GetDpiForWindow(g_window));
-    SetWindowPos(g_window, nullptr, 0, 0, r.right - r.left, r.bottom - r.top, SWP_NOMOVE | SWP_NOZORDER);
     create();
     ShowWindow(g_window, show);
     MSG message;

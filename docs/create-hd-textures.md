@@ -47,7 +47,7 @@ It takes long. On a small card such as an RTX 3050 Ti the world runs for many ho
 
    The packs are in `assets/hd/packs`.
 
-5. Start the [setup program](../installer/README.md) and choose the folder `assets/hd/packs` as folder for the HD packs. If the game is already set up, choose the same copy again: settings and saved games stay.
+5. Start the [setup program](../installer/README.md), open "More options" and choose the folder `assets/hd/packs` as folder for the HD packs. This also works if the renderer is already installed: settings and saved games stay.
 
 In the game, Ctrl+Z switches between the original and the HD textures. A pack that is missing does no harm, those pictures stay original.
 

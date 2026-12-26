@@ -25,19 +25,44 @@ constexpr char kRendererHash[] = "88bc3af009f37f3f0ac9994da18cf1d92a4244560928cd
 constexpr uint8_t kLargeAddresses = 0x20;   // flag of a program that can use 4 GB
 constexpr wchar_t kOriginal[] = L"slash_original.dll", kSettings[] = L"dd_renderer.ini";
 constexpr wchar_t kUnfinished[] = L"dd_setup.unfinished";   // lies in the copy until everything is done
+constexpr wchar_t kBackup[] = L"dd_backup";     // in the game itself: the files as they were before
+constexpr const wchar_t *kChanged[] = {L"div.exe", L"slash4.dll", L"config.div", L"slashed.cfg", L"slashed-software.cfg", L"init.cfg"};
+constexpr wchar_t kAbsent[] = L".absent";      // in the backup, in place of a file that was not there
 
-std::vector<uint8_t> read(const fs::path &file) {
-    std::ifstream in(file, std::ios::binary);
-    return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+// False if the file is there but cannot be read, for example because a virus scanner holds it.
+bool readAll(const fs::path &file, std::vector<uint8_t> &data) {
+    data.clear();
+    std::ifstream in(file, std::ios::binary | std::ios::ate);
+    if (!in) return false;
+    data.resize(static_cast<size_t>(in.tellg()));
+    in.seekg(0);
+    in.read(reinterpret_cast<char *>(data.data()), static_cast<std::streamsize>(data.size()));
+    if (in) return true;
+    data.clear();
+    return false;
 }
 
+std::vector<uint8_t> read(const fs::path &file) {
+    std::vector<uint8_t> data;
+    readAll(file, data);
+    return data;
+}
+
+// Complete or not at all: the old file stays until the new one is on the disk.
 bool write(const fs::path &file, const void *data, size_t size) {
+    const fs::path fresh = file.wstring() + L".dd_new";
+    const HANDLE out = CreateFileW(fresh.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (out == INVALID_HANDLE_VALUE) return false;
+    DWORD written = 0;
+    const bool good = WriteFile(out, data, static_cast<DWORD>(size), &written, nullptr) && written == size && FlushFileBuffers(out);
+    CloseHandle(out);
     // Files of GOG may be read-only.
-    SetFileAttributesW(file.c_str(), FILE_ATTRIBUTE_NORMAL);
-    std::ofstream out(file, std::ios::binary | std::ios::trunc);
-    out.write(static_cast<const char *>(data), static_cast<std::streamsize>(size));
-    out.close();
-    return !out.fail();
+    const DWORD attributes = GetFileAttributesW(file.c_str());
+    if (attributes != INVALID_FILE_ATTRIBUTES) SetFileAttributesW(file.c_str(), attributes & ~FILE_ATTRIBUTE_READONLY);
+    if (good && MoveFileExW(fresh.c_str(), file.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) return true;
+    if (attributes != INVALID_FILE_ATTRIBUTES) SetFileAttributesW(file.c_str(), attributes);
+    DeleteFileW(fresh.c_str());
+    return false;
 }
 
 std::string hashOf(const std::vector<uint8_t> &data) {
@@ -125,6 +150,92 @@ void setNumber(std::string &text, const std::string &key, int value) {
     text.replace(at, std::min(text.find_first_not_of("0123456789", at), text.size()) - at, std::to_string(value));
 }
 
+int numberOf(const std::string &text, const std::string &key) {
+    const size_t at = text.compare(0, key.size(), key) ? text.find("\n" + key) : 0;
+    return at == std::string::npos ? 0 : atoi(text.c_str() + text.find(key, at) + key.size());
+}
+
+bool sameFolder(const fs::path &a, const fs::path &b) { return contains(a, b) && contains(b, a); }
+
+// What keeps us from changing the files in a folder, empty if nothing.
+std::wstring locked(const fs::path &folder) {
+    const fs::path trial = folder / L"dd_setup.trial";
+    const HANDLE file = CreateFileW(trial.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_FLAG_DELETE_ON_CLOSE, nullptr);
+    if (file == INVALID_HANDLE_VALUE)
+        return tr(L"Windows does not allow changes in the folder of the game. Under More options you can use a copy instead.",
+                  L"Windows erlaubt im Ordner des Spiels keine Änderungen. Unter Mehr Optionen kannst du stattdessen eine Kopie nehmen.");
+    CloseHandle(file);
+    const HANDLE program = CreateFileW((folder / L"div.exe").c_str(), GENERIC_WRITE, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
+    if (program == INVALID_HANDLE_VALUE && GetLastError() == ERROR_SHARING_VIOLATION) return tr(L"The game is running. Close it first.", L"Das Spiel läuft noch. Beende es zuerst.");
+    if (program != INVALID_HANDLE_VALUE) CloseHandle(program);
+    return {};
+}
+
+// Whether this is the known game, with or without our change.
+bool checkProgram(std::vector<uint8_t> program) {
+    uint8_t *flag = addressFlag(program);
+    if (!flag) return false;
+    *flag &= ~kLargeAddresses;
+    return hashOf(program) == kGameHash;
+}
+
+// The program and the renderer of the game are known by their hashes, so they are only ever put back if they are right. Both empty if there is none.
+std::vector<uint8_t> originalProgram(const fs::path &folder) {
+    for (const fs::path &file : {folder / kBackup / L"div.exe", folder / L"div.exe"}) {
+        std::vector<uint8_t> data = read(file);
+        uint8_t *flag = addressFlag(data);
+        if (!flag) continue;
+        *flag &= ~kLargeAddresses;
+        if (hashOf(data) == kGameHash) return data;
+    }
+    return {};
+}
+
+std::vector<uint8_t> originalRenderer(const fs::path &folder) {
+    for (const fs::path &file : {folder / kBackup / L"slash4.dll", folder / kOriginal, folder / L"slash4.dll"}) {
+        std::vector<uint8_t> data = read(file);
+        if (hashOf(data) == kRendererHash) return data;
+    }
+    return {};
+}
+
+// Removes a folder with a backup, and nothing else that may lie in there.
+void dropBackup(const fs::path &folder) {
+    std::error_code error;
+    for (const wchar_t *name : kChanged) {
+        fs::remove(folder / name, error);
+        fs::remove(folder / (std::wstring(name) + kAbsent), error);
+    }
+    fs::remove(folder, error);
+}
+
+// The folder gets its name when everything is in it, so it is complete or not there.
+bool backUp(const fs::path &folder) {
+    if (isInstalled(folder)) return true;
+    const fs::path fresh = folder / (std::wstring(kBackup) + L".new");
+    dropBackup(fresh);
+    std::error_code error;
+    fs::create_directories(fresh, error);
+    for (const wchar_t *name : kChanged) {
+        const bool there = fs::exists(folder / name, error);
+        if (error) return false;
+        if (!there) {
+            if (!write(fresh / (std::wstring(name) + kAbsent), "", 0)) return false;
+            continue;
+        }
+        std::vector<uint8_t> data, copy;
+        if (!readAll(folder / name, data) || !write(fresh / name, data.data(), data.size()) || !readAll(fresh / name, copy) || copy != data) return false;
+    }
+    fs::rename(fresh, folder / kBackup, error);
+    return !error;
+}
+
+// Every version of our renderer names its settings file.
+bool isOurRenderer(const std::vector<uint8_t> &data) {
+    constexpr char kMark[] = "dd_renderer.ini";
+    return std::search(data.begin(), data.end(), std::begin(kMark), std::end(kMark) - 1) != data.end();
+}
+
 // Size of the picture of the game, the same calculation as viewSize() in the renderer.
 SIZE pictureSize(const fs::path &settings) {
     const auto number = [&](const wchar_t *key, int usual) { return static_cast<int>(GetPrivateProfileIntW(L"display", key, usual, settings.c_str())); };
@@ -147,7 +258,7 @@ bool createShortcut(const fs::path &program) {
 }
 
 std::wstring notWritten(const fs::path &file) {
-    return tr(L"This file cannot be written. Is the game running?\n", L"Diese Datei lässt sich nicht schreiben. Läuft das Spiel noch?\n") + file.wstring();
+    return tr(L"There is a problem with this file. Is the game running, or the disk full? Then try again.\n", L"Mit dieser Datei gibt es ein Problem. Läuft das Spiel noch, oder ist der Datenträger voll? Danach noch einmal versuchen.\n") + file.wstring();
 }
 
 } // namespace
@@ -176,25 +287,40 @@ bool isOurs(const fs::path &folder) {
     return !fs::exists(folder / kUnfinished, error) && fs::exists(folder / kOriginal, error) && fs::exists(folder / kSettings, error);
 }
 
+bool isInstalled(const fs::path &folder) {
+    std::error_code error;
+    return fs::is_directory(folder / kBackup, error);
+}
+
 GameState checkGame(const fs::path &folder) {
-    std::vector<uint8_t> program = read(folder / L"div.exe");
-    uint8_t *flag = addressFlag(program);
-    if (!flag) return GameState::kMissing;
-    *flag &= ~kLargeAddresses;
-    const fs::path renderer = folder / (isOurs(folder) ? kOriginal : L"slash4.dll");
-    return hashOf(program) == kGameHash && hashOf(read(renderer)) == kRendererHash ? GameState::kGood : GameState::kUnknownVersion;
+    const std::vector<uint8_t> program = read(folder / L"div.exe");
+    if (program.empty()) return GameState::kMissing;
+    return checkProgram(program) && !originalRenderer(folder).empty() ? GameState::kGood : GameState::kUnknownVersion;
 }
 
 std::wstring problem(const Request &r) {
     std::error_code error;
-    const bool update = isOurs(r.target);
-    if (r.target.empty() || !r.target.is_absolute()) return tr(L"Choose a folder for the copy.", L"Wähle einen Ordner für die Kopie.");
+    const bool update = isOurs(r.target), direct = !r.copy && !r.target.empty() && sameFolder(r.game, r.target);
+    if (direct && fs::exists(r.target / kUnfinished, error))
+        return tr(L"This is a copy that is not finished. Go on with it under More options.", L"Das ist eine unfertige Kopie. Unter Mehr Optionen geht es damit weiter.");
+    if (direct && read(r.target / L"config.div").empty() && checkGame(r.game) != GameState::kMissing)
+        return tr(L"The file config.div of the game is missing. Repair the game with GOG first.", L"Die Datei config.div des Spiels fehlt. Repariere das Spiel zuerst mit GOG.");
+    if (direct && !update) {
+        const GameState state = checkGame(r.game);
+        if (state == GameState::kMissing) return tr(L"There is no div.exe in the folder of the game.", L"Im Ordner des Spiels gibt es keine div.exe.");
+        // Without a backup nothing changed may be taken for the original.
+        if (state == GameState::kUnknownVersion || (!isInstalled(r.game) && hashOf(read(r.game / L"slash4.dll")) != kRendererHash))
+            return tr(L"This is not the unchanged version 1.0.0.62 of GOG. Other versions do not work.", L"Das ist nicht die unveränderte Version 1.0.0.62 von GOG. Andere Versionen funktionieren nicht.");
+    }
+    if (r.target.empty() || !r.target.is_absolute()) return r.game.empty() ? tr(L"Choose the folder of the installed game.", L"Wähle den Ordner des installierten Spiels.")
+                                                                          : tr(L"Choose a folder for the copy.", L"Wähle einen Ordner für die Kopie.");
     if (!plainPath(r.target) || !plainPath(r.packs))
         return tr(L"A folder has characters in its name that the old game does not know.", L"Ein Ordnername enthält Zeichen, die das alte Spiel nicht kennt.");
     if (update) {
-        if (checkGame(r.target) != GameState::kGood) return tr(L"The copy in this folder is damaged. Choose a new folder.", L"Die Kopie in diesem Ordner ist beschädigt. Wähle einen neuen Ordner.");
-    } else {
-        if (isOurs(r.game) || fs::exists(r.game / kUnfinished, error)) return tr(L"This is already a copy with our renderer. Choose the game as GOG installed it.", L"Das ist schon eine Kopie mit unserem Renderer. Wähle das Spiel, wie GOG es installiert hat.");
+        if (checkGame(r.target) != GameState::kGood) return tr(L"The game in this folder is damaged or has another version.", L"Das Spiel in diesem Ordner ist beschädigt oder hat eine andere Version.");
+    } else if (!direct) {
+        if (r.game.empty()) return tr(L"Choose the folder of the installed game.", L"Wähle den Ordner des installierten Spiels.");
+        if (isOurs(r.game) || isInstalled(r.game) || fs::exists(r.game / kUnfinished, error)) return tr(L"This game already has our renderer. A copy needs the game as GOG installed it.", L"Dieses Spiel hat unseren Renderer schon. Für eine Kopie muss es so sein, wie GOG es installiert hat.");
         const GameState state = checkGame(r.game);
         if (state == GameState::kMissing) return tr(L"There is no div.exe in the folder of the game.", L"Im Ordner des Spiels gibt es keine div.exe.");
         if (state == GameState::kUnknownVersion)
@@ -213,15 +339,18 @@ std::wstring problem(const Request &r) {
 
 std::wstring install(const Request &r) {
     if (const std::wstring wrong = problem(r); !wrong.empty()) return wrong;
-    const bool update = isOurs(r.target);
-    if (!update)
+    const bool update = isOurs(r.target), direct = !r.copy && sameFolder(r.game, r.target);
+    if (update || direct)
+        if (const std::wstring wrong = locked(r.target); !wrong.empty()) return wrong;
+    if (direct && !update && !backUp(r.target)) return notWritten(r.target / kBackup);
+    if (!update && !direct)
         if (const std::wstring wrong = copyGame(r.game, r.target, r.quiet); !wrong.empty()) return wrong;
     const fs::path settings = r.target / kSettings;
 
     // Our renderer takes the place of the original one, which it needs under its new name.
-    const std::vector<uint8_t> original = read(r.target / (update ? kOriginal : L"slash4.dll"));
-    if (hashOf(original) != kRendererHash) return notWritten(r.target / L"slash4.dll");
-    if (!update && !write(r.target / kOriginal, original.data(), original.size())) return notWritten(r.target / kOriginal);
+    const std::vector<uint8_t> original = originalRenderer(r.target);
+    if (original.empty()) return notWritten(r.target / L"slash4.dll");
+    if (!write(r.target / kOriginal, original.data(), original.size())) return notWritten(r.target / kOriginal);
     const HRSRC resource = FindResourceW(nullptr, MAKEINTRESOURCEW(IDR_RENDERER), RT_RCDATA);
     const HGLOBAL loaded = resource ? LoadResource(nullptr, resource) : nullptr;
     if (!loaded || !write(r.target / L"slash4.dll", LockResource(loaded), SizeofResource(nullptr, resource))) return notWritten(r.target / L"slash4.dll");
@@ -256,5 +385,58 @@ std::wstring install(const Request &r) {
     fs::remove(r.target / kUnfinished, error);
     if (error) return notWritten(r.target / kUnfinished);
     if (r.shortcut && !createShortcut(r.target / L"div.exe")) return tr(L"All done, only the shortcut could not be created.", L"Alles fertig, nur die Verknüpfung ließ sich nicht anlegen.");
+    return {};
+}
+
+std::wstring removeFrom(const fs::path &game) {
+    if (!game.is_absolute() || !isInstalled(game)) return tr(L"The renderer is not installed in this game.", L"In diesem Spiel ist der Renderer nicht installiert.");
+    if (const std::wstring wrong = locked(game); !wrong.empty()) return wrong;
+    const fs::path backup = game / kBackup;
+    std::error_code error;
+
+    // GOG may have updated the game since. Then its new files stay.
+    const std::vector<uint8_t> current = read(game / L"slash4.dll");
+    if (current.empty() || isOurRenderer(current)) {
+        const std::vector<uint8_t> renderer = originalRenderer(game);
+        if (renderer.empty() || !write(game / L"slash4.dll", renderer.data(), renderer.size())) return notWritten(game / L"slash4.dll");
+    }
+    if (checkProgram(read(game / L"div.exe")) || !fs::exists(game / L"div.exe", error)) {
+        // Exactly the old file if it is there, else the same without our change.
+        std::vector<uint8_t> program = read(backup / L"div.exe");
+        if (!checkProgram(program)) program = originalProgram(game);
+        if (program.empty() || !write(game / L"div.exe", program.data(), program.size())) return notWritten(game / L"div.exe");
+    }
+
+    // Other settings in this file may be newer than the backup, so only the size of the picture goes back.
+    std::vector<uint8_t> old, now;
+    if (!readAll(backup / L"config.div", old) && fs::exists(backup / L"config.div", error)) return notWritten(backup / L"config.div");
+    if (fs::exists(game / L"config.div", error) && !readAll(game / L"config.div", now)) return notWritten(game / L"config.div");
+    const std::string before(old.begin(), old.end());
+    std::string config = now.empty() ? before : std::string(now.begin(), now.end());
+    for (const char *key : {"width ", "height "})
+        if (const int value = numberOf(before, key)) setNumber(config, key, value);
+    if (!config.empty() && !write(game / L"config.div", config.data(), config.size())) return notWritten(game / L"config.div");
+    for (const wchar_t *name : {L"slashed.cfg", L"slashed-software.cfg", L"init.cfg"}) {
+        if (readAll(backup / name, old)) {
+            if (!write(game / name, old.data(), old.size())) return notWritten(game / name);
+        } else if (fs::exists(backup / (std::wstring(name) + kAbsent), error)) {
+            fs::remove(game / name, error);     // it was not there before
+        } else if (fs::exists(backup / name, error)) {
+            return notWritten(backup / name);   // there, but it cannot be read at the moment
+        }
+    }
+
+    for (const wchar_t *name : {kOriginal, L"slash_copy_world.dll", L"slash_copy_white.dll", L"dd_renderer.log", kSettings}) {
+        fs::remove(game / name, error);
+        if (error) return notWritten(game / name);
+    }
+    // Until here everything can be done again. The backup loses its name in one step, so there is never half of one.
+    fs::path done = game / (std::wstring(kBackup) + L".old");
+    dropBackup(done);
+    // Something of others may lie in there. Then it stays.
+    for (int i = 2; fs::exists(done, error); ++i) done = game / (std::wstring(kBackup) + L".old" + std::to_wstring(i));
+    fs::rename(backup, done, error);
+    if (error) return notWritten(backup);
+    dropBackup(done);
     return {};
 }

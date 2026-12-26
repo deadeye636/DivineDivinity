@@ -4,7 +4,7 @@ This project runs *Divine Divinity* (Larian Studios, 2002) on current computers 
 adjustable zoom. The original program still runs the game. Only the part that puts the picture on the screen is replaced.
 
 > **Hobby and test project, no liability.** Everything here is provided as is, without any warranty. Nobody is liable for damage, lost savegames or anything
-> else that comes from using it. Work on a copy of the game. The code and the documentation were written with Claude Opus 5.6.
+> else that comes from using it. Keep a copy of your saved games. The code and the documentation were written with Claude Opus 5.6.
 
 The original is on the left, HD on the right, both at 200 % zoom and 1920×1200:
 
@@ -40,10 +40,10 @@ The cheats (Ctrl+H), with the list of skills and spells on the right:
 You need Windows and your own copy of the game in the GOG version 1.0.0.62. The renderer does not work with other versions.
 
 1. Download `DivineDivinityHD-Setup.exe` from the [releases](https://github.com/deadeye636/DivineDivinity/releases) and start it.
-2. Choose the folder of the installed game and a folder for the copy.
+2. Press Install. If the setup does not find the game by itself, choose its folder.
 3. Play. Ctrl+Z opens the settings.
 
-The setup works in a copy, so the installed game stays as it is ([details](installer/README.md)).
+Your saved games stay. Start the setup again to update or to remove the renderer; Remove puts the game back as it was ([details](installer/README.md)).
 
 ### HD textures
 
