@@ -23,6 +23,9 @@ class Story:
         self.key = 0xAD
         self.objects = [(self.text(), self.skip(17))[0] for _ in range(self.number())]
         self.functions = [self.function() for _ in range(self.number())]
+        self.arity = {}
+        for name, types in self.functions:
+            self.arity[name] = max(len(types), self.arity.get(name, 0))
         self.nodes = {i + 1: self.node() for i in range(self.number())}
         self.adaptors = dict(self.adaptor() for _ in range(self.number()))
         self.facts = [self.base() for _ in range(self.number())]
@@ -152,8 +155,9 @@ class Story:
         if node['kind'] == 6:
             sides = [f'v{v}' if v != 255 else value for v, value in zip(node['variables'], node['values'])]
             return self.condition(node['left'], node['left_adaptor']) + [f"{sides[0]} {OPERATORS[node['operator']]} {sides[1]}"]
-        arguments = self.adaptors[adaptor]
-        while arguments and arguments[-1] == '_':       # saving fills up the list
+        # Saved games fill up the list to five.
+        arguments = self.adaptors[adaptor][:self.arity.get(node['name'], 99)]
+        while arguments and arguments[-1] == '_':
             arguments = arguments[:-1]
         return [f"{node['name']}({', '.join(arguments)})"]
 

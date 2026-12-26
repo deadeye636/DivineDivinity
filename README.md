@@ -45,6 +45,7 @@ This takes many hours and can be paused at any time. The [guide](docs/create-hd-
 | Motion | Pictures between the ticks of the game: 60 per second while walking instead of 40, with the same speed of the game |
 | Settings | Window with Ctrl+Z: picture, effects, keys. This window and the one for the cheats can be moved with the mouse |
 | Shortcuts | ESC closes the topmost window, the space bar empties an open container |
+| Quests | Fixes of the last official patch that the GOG version does not have, such as for the final fight and the Merchants Guild ([list](docs/quest-fixes.md)) |
 | Cheats | Window with Ctrl+H: freeze values, attributes, points, level, gold, items, skills and spells, teleport, map, weather. Off by default |
 | Languages | English (GOG), German with the texts and voices of the German CD version |
 

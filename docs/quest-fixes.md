@@ -1,6 +1,7 @@
 # Quest fixes missing in the GOG version
 
-The GOG version has the newest program, but not the newest quest logic. Its compiled story is older than the last patch for the CD version. Read on 2026-12-26 from the files, not yet tried in the game.
+The GOG version has the newest program, but not the newest quest logic. Its compiled story is older than the last patch for the CD version. The [setup](../installer/README.md) puts the newer logic in, unless the
+player takes the mark away.
 
 | Version | Program | Story compiled on |
 |---|---|---|
@@ -12,7 +13,7 @@ The readme of GOG says that the latest patch is included. For the program and it
 
 ## What the patch changes
 
-All objects of the story are the same in both, and two databases are new (`EndFightRunning`, `HeroKilledInEndFight`). 20 of the 478 goals differ. The effect in the third column is read from the rules.
+All objects of the story are the same in both, and two databases are new (`EndFightRunning`, `HeroKilledInEndFight`). 20 of the 478 goals differ. The effect in the third column is read from the rules; the quests themselves were not played.
 
 | Goal | Change in the patch | Likely effect |
 |---|---|---|
@@ -35,6 +36,20 @@ All objects of the story are the same in both, and two databases are new (`EndFi
 
 The texts of the dialogues are the same. One link in the dialogue tree and eight bytes of the first map differ as well. The start data of characters, items and regions differ in many places; what of it matters is
 not known.
+
+## How it gets into the game
+
+Only `main/startup/story.000` is needed. It is the same for every language. `story.001` beside it is a log that the game writes when saving and never reads.
+
+- **New games** start with the file.
+- **Saved games** carry the quest logic with them. When the game loads one whose story has a lower version than the installed file, it merges both (`0x516ff0`, `PrepareMerge` and `Merge` in `OsirisDLL.dll`): the rules come from
+  the installed file, the state from the saved game. The patch has the version 2.0.26 and GOG 2.7.68, so the merged file is given 2.7.69. What a rule does only at the start of the game, such as hiding the key
+  of Elrath, does not happen again in such a game.
+- `installer/quest-fixes.py` makes the change from both files (40 KB, 164 bytes of it new). The setup applies it to the file of the player and checks the result by its SHA-256. The old file is kept beside it as
+  `story.dd_original`, and Remove puts it back; if it is missing, a second change file leads back. A game that was saved with the new logic keeps it and still loads after that (tried).
+
+Tried on 2026-12-26 with the English and the German game: a new game starts and has the new rules; an old saved game in each language has them after loading and saving, and its 19,894 facts (English) are all there
+unchanged. A game whose story was changed by a mod is left alone.
 
 ## Read it again
 

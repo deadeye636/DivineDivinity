@@ -14,8 +14,8 @@ namespace fs = std::filesystem;
 
 namespace {
 
-enum Control { kGame = 100, kGameBrowse, kTarget, kTargetBrowse, kPacks, kPacksBrowse, kShortcut, kInstall, kState, kMore, kCopy, kRemove };
-constexpr int kWidth = 600, kSmall = 240, kLarge = 420;
+enum Control { kGame = 100, kGameBrowse, kTarget, kTargetBrowse, kPacks, kPacksBrowse, kShortcut, kInstall, kState, kMore, kCopy, kRemove, kQuests };
+constexpr int kWidth = 600, kSmall = 268, kLarge = 448;
 HWND g_window;
 HFONT g_font, g_large;
 
@@ -43,7 +43,7 @@ bool checked(int id) { return IsDlgButtonChecked(g_window, id) == BST_CHECKED; }
 
 Request request() {
     const bool copy = checked(kCopy);
-    return {field(kGame), field(copy ? kTarget : kGame), field(kPacks), copy, copy && checked(kShortcut)};
+    return {field(kGame), field(copy ? kTarget : kGame), field(kPacks), copy, checked(kQuests), copy && checked(kShortcut)};
 }
 
 void resize(int height) {
@@ -66,7 +66,21 @@ void showOptions(bool shown) {
 }
 
 
+bool g_questsChosen = false;      // by the player, in this window
+
+// The choice of the last time, when another folder is shown.
+void recallQuests() {
+    static fs::path shown;
+    static bool first = true;
+    const fs::path folder = request().target;
+    if (!first && folder == shown) return;
+    first = false;
+    shown = folder;
+    if (!g_questsChosen) CheckDlgButton(g_window, kQuests, !isOurs(folder) || wantsQuests(folder) ? BST_CHECKED : BST_UNCHECKED);
+}
+
 void showState() {
+    recallQuests();
     const Request r = request();
     const std::wstring wrong = problem(r);
     const wchar_t *good = isOurs(r.target) ? tr(L"Already installed. Update brings the version of this setup. Settings and saved games stay.",
@@ -78,6 +92,9 @@ void showState() {
     SetDlgItemTextW(g_window, kState, wrong.empty() ? good : wrong.c_str());
     EnableWindow(GetDlgItem(g_window, kInstall), wrong.empty());
     ShowWindow(GetDlgItem(g_window, kRemove), isInstalled(field(kGame)) ? SW_SHOW : SW_HIDE);
+    // Quests changed by a mod or missing stay as they are.
+    const fs::path source = isOurs(r.target) ? r.target : r.game;
+    EnableWindow(GetDlgItem(g_window, kQuests), source.empty() || checkGame(source) != GameState::kGood || knownQuests(source));
     for (const int id : {kTarget, kTargetBrowse, kShortcut}) EnableWindow(GetDlgItem(g_window, id), checked(kCopy));
     SetDlgItemTextW(g_window, kInstall, isOurs(r.target) ? tr(L"Update", L"Aktualisieren") : tr(L"Install", L"Installieren"));
 }
@@ -105,20 +122,22 @@ void create() {
     add(L"STATIC", tr(L"An unofficial renderer. You need the game from GOG, version 1.0.0.62.", L"Ein inoffizieller Renderer. Du brauchst das Spiel von GOG, Version 1.0.0.62."), 0, 20, 48, 560, 20);
     const struct { int id, y; const wchar_t *label; } rows[] = {
         {kGame, 82, tr(L"Installed game", L"Installiertes Spiel")},
-        {kTarget, 270, tr(L"Folder for the copy", L"Ordner für die Kopie")},
-        {kPacks, 356, tr(L"Folder with the HD packs, if you have created them", L"Ordner mit den HD-Paketen, falls du sie erstellt hast")}};
+        {kTarget, 298, tr(L"Folder for the copy", L"Ordner für die Kopie")},
+        {kPacks, 384, tr(L"Folder with the HD packs, if you have created them", L"Ordner mit den HD-Paketen, falls du sie erstellt hast")}};
     for (const auto &row : rows) {
         add(L"STATIC", row.label, 0, 20, row.y, 560, 18);
         add(L"EDIT", L"", WS_TABSTOP | ES_AUTOHSCROLL, 20, row.y + 20, 450, 24, row.id);
         add(L"BUTTON", tr(L"Browse…", L"Wählen…"), WS_TABSTOP, 480, row.y + 19, 100, 26, row.id + 1);
     }
     add(L"STATIC", L"", 0, 20, 140, 560, 40, kState);
-    add(L"BUTTON", L"", WS_TABSTOP, 20, 190, 140, 32, kMore);
-    add(L"BUTTON", tr(L"Remove", L"Entfernen"), WS_TABSTOP, 290, 190, 140, 32, kRemove);
-    add(L"BUTTON", L"", WS_TABSTOP | BS_DEFPUSHBUTTON, 440, 190, 140, 32, kInstall);
-    add(L"BUTTON", tr(L"Leave the installed game as it is and use a copy", L"Installiertes Spiel nicht ändern, sondern eine Kopie nehmen"), WS_TABSTOP | BS_AUTOCHECKBOX, 20, 242, 560, 22,
+    add(L"BUTTON", tr(L"Quest fixes of the last official patch, missing in the GOG version", L"Questkorrekturen des letzten offiziellen Patches, die bei GOG fehlen"),
+        WS_TABSTOP | BS_AUTOCHECKBOX, 20, 182, 560, 22, kQuests);
+    add(L"BUTTON", L"", WS_TABSTOP, 20, 218, 140, 32, kMore);
+    add(L"BUTTON", tr(L"Remove", L"Entfernen"), WS_TABSTOP, 290, 218, 140, 32, kRemove);
+    add(L"BUTTON", L"", WS_TABSTOP | BS_DEFPUSHBUTTON, 440, 218, 140, 32, kInstall);
+    add(L"BUTTON", tr(L"Leave the installed game as it is and use a copy", L"Installiertes Spiel nicht ändern, sondern eine Kopie nehmen"), WS_TABSTOP | BS_AUTOCHECKBOX, 20, 270, 560, 22,
         kCopy);
-    add(L"BUTTON", tr(L"Shortcut to the copy on the desktop", L"Verknüpfung zur Kopie auf dem Desktop"), WS_TABSTOP | BS_AUTOCHECKBOX, 20, 322, 560, 22, kShortcut);
+    add(L"BUTTON", tr(L"Shortcut to the copy on the desktop", L"Verknüpfung zur Kopie auf dem Desktop"), WS_TABSTOP | BS_AUTOCHECKBOX, 20, 350, 560, 22, kShortcut);
     CheckDlgButton(g_window, kShortcut, BST_CHECKED);
     SetDlgItemTextW(g_window, kGame, findGame().c_str());
     SetDlgItemTextW(g_window, kTarget, usualTarget().c_str());
@@ -166,6 +185,7 @@ LRESULT CALLBACK procedure(HWND window, UINT message, WPARAM wParam, LPARAM lPar
         if (HIWORD(wParam) == EN_CHANGE) SetTimer(window, 1, 300, nullptr);
         if (id == kInstall) run();
         if (id == kRemove) removeRenderer();
+        if (id == kQuests) g_questsChosen = true;
         if (id == kCopy) showState();
         if (id == kMore) showOptions(!IsWindowVisible(GetDlgItem(window, kPacks)));
         return 0;
@@ -181,13 +201,14 @@ LRESULT CALLBACK procedure(HWND window, UINT message, WPARAM wParam, LPARAM lPar
 }
 
 // Without a window, 0 if all went well:
-// /into <game> [/packs <folder>]                                into the installed game
-// /from <game> /to <copy> [/packs <folder>] [/noshortcut]       into a copy
-// /remove <game>                                                out of the installed game
+// /into <game> [/packs <folder>] [/quests | /noquests]                            into the installed game
+// /from <game> /to <copy> [/packs <folder>] [/quests | /noquests] [/noshortcut]   into a copy
+// /remove <game>                                                                  out of the installed game
 int quiet(int count, wchar_t **words) {
     Request r;
     r.quiet = r.shortcut = r.copy = true;
     fs::path removal;
+    bool chosen = false;
     for (int i = 1; i < count; ++i) {
         const std::wstring word = words[i];
         const bool more = i + 1 < count;
@@ -199,8 +220,13 @@ int quiet(int count, wchar_t **words) {
         else if (word == L"/to" && more) r.target = words[++i];
         else if (word == L"/packs" && more) r.packs = words[++i];
         else if (word == L"/noshortcut") r.shortcut = false;
+        else if (word == L"/quests" || word == L"/noquests") {
+            r.quests = word == L"/quests";
+            chosen = true;
+        }
         else return 2;
     }
+    if (!chosen && isOurs(r.target)) r.quests = wantsQuests(r.target);
     const std::wstring wrong = removal.empty() ? install(r) : removeFrom(removal);
     if (wrong.empty()) return 0;
     if (AttachConsole(ATTACH_PARENT_PROCESS)) {

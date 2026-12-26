@@ -3,6 +3,7 @@
 
 #include <windows.h>
 #include <bcrypt.h>
+#include <compressapi.h>
 #include <shlobj.h>
 #include <shobjidl.h>
 #include <wrl/client.h>
@@ -24,6 +25,10 @@ constexpr char kGameHash[] = "404c957666db7d63c8b9181f8b62b445478c607777641cc225
 constexpr char kRendererHash[] = "88bc3af009f37f3f0ac9994da18cf1d92a4244560928cd7bf10626d45ff2f51a";
 constexpr uint8_t kLargeAddresses = 0x20;   // flag of a program that can use 4 GB
 constexpr wchar_t kOriginal[] = L"slash_original.dll", kSettings[] = L"dd_renderer.ini";
+// The quest logic: that of GOG, and with the fixes of the patch 1.0.0.34, see docs/quest-fixes.md.
+constexpr char kStoryHash[] = "bbc55e6a343f46f9df94666ac0bb3bd24f3aa68ba354a899320c643a66add838";
+constexpr char kFixedStoryHash[] = "36b31655dda5c02323b4beca56ecf408726703c440ad9d79f7b38b5aace115a1";
+constexpr wchar_t kStory[] = L"main\\startup\\story.000", kOldStory[] = L"main\\startup\\story.dd_original";
 constexpr wchar_t kUnfinished[] = L"dd_setup.unfinished";   // lies in the copy until everything is done
 constexpr wchar_t kBackup[] = L"dd_backup";     // in the game itself: the files as they were before
 constexpr const wchar_t *kChanged[] = {L"div.exe", L"slash4.dll", L"config.div", L"slashed.cfg", L"slashed-software.cfg", L"init.cfg"};
@@ -236,6 +241,62 @@ bool isOurRenderer(const std::vector<uint8_t> &data) {
     return std::search(data.begin(), data.end(), std::begin(kMark), std::end(kMark) - 1) != data.end();
 }
 
+// Another version of the quest logic, made with one of the changes in this program (installer/quest-fixes.py). Empty if anything is wrong.
+std::vector<uint8_t> changedStory(const std::vector<uint8_t> &old, int id, const char *wanted) {
+    const HRSRC resource = FindResourceW(nullptr, MAKEINTRESOURCEW(id), RT_RCDATA);
+    const HGLOBAL loaded = resource ? LoadResource(nullptr, resource) : nullptr;
+    DECOMPRESSOR_HANDLE decompressor = nullptr;
+    if (!loaded || !CreateDecompressor(COMPRESS_ALGORITHM_LZMS, nullptr, &decompressor)) return {};
+    const DWORD packed = SizeofResource(nullptr, resource);
+    SIZE_T size = 0;
+    Decompress(decompressor, LockResource(loaded), packed, nullptr, 0, &size);
+    std::vector<uint8_t> change(size);
+    const bool good = size > 16 && Decompress(decompressor, LockResource(loaded), packed, change.data(), size, &size);
+    CloseDecompressor(decompressor);
+    if (!good) return {};
+    uint32_t head[4];   // size of the result, steps, differences, new bytes
+    memcpy(head, change.data(), sizeof head);
+    if (sizeof head + 12ull * head[1] + head[2] + head[3] != size) return {};
+    const uint8_t *step = change.data() + sizeof head, *difference = step + 12ull * head[1], *fresh = difference + head[2], *const end = fresh + head[3], *const middle = fresh;
+    std::vector<uint8_t> out;
+    out.reserve(head[0]);
+    int64_t at = 0;
+    for (; step != change.data() + sizeof head + 12ull * head[1]; step += 12) {
+        int32_t part[3];    // bytes to add to the old ones, new bytes, way in the old file
+        memcpy(part, step, sizeof part);
+        if (part[0] < 0 || part[1] < 0 || part[0] > middle - difference || part[1] > end - fresh || at < 0 || at + part[0] > int64_t(old.size())) return {};
+        for (int32_t i = 0; i < part[0]; ++i) out.push_back(static_cast<uint8_t>(old[size_t(at + i)] + difference[i]));
+        out.insert(out.end(), fresh, fresh + part[1]);
+        difference += part[0];
+        fresh += part[1];
+        at += int64_t(part[0]) + part[2];
+    }
+    return hashOf(out) == wanted ? out : std::vector<uint8_t>{};
+}
+
+// Puts the quest fixes in or takes them out. False if a file cannot be written; an unknown version, for example of a mod, stays as it is.
+bool setQuests(const fs::path &folder, bool fixed) {
+    const fs::path story = folder / kStory, saved = folder / kOldStory;
+    std::error_code error;
+    std::vector<uint8_t> now;
+    const bool there = fs::exists(story, error);
+    if (there && !readAll(story, now)) return false;
+    const std::string hash = hashOf(now);
+    if (fixed && hash == kStoryHash) {
+        const std::vector<uint8_t> change = changedStory(now, IDR_QUESTS, kFixedStoryHash);
+        std::vector<uint8_t> copy;
+        return !change.empty() && write(saved, now.data(), now.size()) && readAll(saved, copy) && copy == now && write(story, change.data(), change.size());
+    }
+    if (!fixed && (hash == kFixedStoryHash || !there)) {
+        // The saved file may be gone or damaged. Then the old one is worked out from the new one.
+        std::vector<uint8_t> old = read(saved);
+        if (hashOf(old) != kStoryHash) old = there ? changedStory(now, IDR_QUESTS_BACK, kStoryHash) : std::vector<uint8_t>{};
+        if (old.empty() ? there : !write(story, old.data(), old.size())) return false;
+    }
+    if (!fixed) fs::remove(saved, error);
+    return fixed || !error;
+}
+
 // Size of the picture of the game, the same calculation as viewSize() in the renderer.
 SIZE pictureSize(const fs::path &settings) {
     const auto number = [&](const wchar_t *key, int usual) { return static_cast<int>(GetPrivateProfileIntW(L"display", key, usual, settings.c_str())); };
@@ -290,6 +351,13 @@ bool isOurs(const fs::path &folder) {
 bool isInstalled(const fs::path &folder) {
     std::error_code error;
     return fs::is_directory(folder / kBackup, error);
+}
+
+bool wantsQuests(const fs::path &folder) { return GetPrivateProfileIntW(L"setup", L"quest_fixes", 1, (folder / kSettings).c_str()) != 0; }
+
+bool knownQuests(const fs::path &folder) {
+    const std::string hash = hashOf(read(folder / kStory));
+    return hash == kStoryHash || hash == kFixedStoryHash;
 }
 
 GameState checkGame(const fs::path &folder) {
@@ -380,10 +448,12 @@ std::wstring install(const Request &r) {
     // Everything that is not in this file has its usual value.
     if (!update && !write(settings, "[display]\r\n", 11)) return notWritten(settings);
     if (!r.packs.empty() && !WritePrivateProfileStringW(L"display", L"hd_path", r.packs.c_str(), settings.c_str())) return notWritten(settings);
+    if (!WritePrivateProfileStringW(L"setup", L"quest_fixes", r.quests ? L"1" : L"0", settings.c_str())) return notWritten(settings);
     // Left behind, the next run would copy the game again, over the saved games.
     std::error_code error;
     fs::remove(r.target / kUnfinished, error);
     if (error) return notWritten(r.target / kUnfinished);
+    if (!setQuests(r.target, r.quests)) return notWritten(r.target / kStory);
     if (r.shortcut && !createShortcut(r.target / L"div.exe")) return tr(L"All done, only the shortcut could not be created.", L"Alles fertig, nur die Verknüpfung ließ sich nicht anlegen.");
     return {};
 }
@@ -426,6 +496,7 @@ std::wstring removeFrom(const fs::path &game) {
         }
     }
 
+    if (!setQuests(game, false)) return notWritten(game / kStory);
     for (const wchar_t *name : {kOriginal, L"slash_copy_world.dll", L"slash_copy_white.dll", L"dd_renderer.log", kSettings}) {
         fs::remove(game / name, error);
         if (error) return notWritten(game / name);

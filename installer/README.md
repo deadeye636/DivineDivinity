@@ -5,7 +5,7 @@ One program for the player: `DivineDivinityHD-Setup.exe`. It puts the renderer i
 ![Setup with the folder of the game and the button Install](../docs/images/setup.png)
 
 ```powershell
-pwsh -NoProfile -File installer/build.ps1 -Version 0.1.2     # builds the renderer and build/installer/DivineDivinityHD-Setup.exe
+pwsh -NoProfile -File installer/build.ps1 -Version 0.1.3     # builds the renderer and build/installer/DivineDivinityHD-Setup.exe
 ```
 
 ## What it does
@@ -14,8 +14,9 @@ pwsh -NoProfile -File installer/build.ps1 -Version 0.1.2     # builds the render
 2. It checks `div.exe` and `slash4.dll` by their SHA-256. Only the unchanged version 1.0.0.62 is accepted, because the renderer changes this one in memory.
 3. It saves the six files it changes in the folder `dd_backup` in the game: `div.exe`, `slash4.dll`, `config.div`, `init.cfg`, `slashed.cfg` and `slashed-software.cfg`.
 4. It replaces `slash4.dll`, keeps the original as `slash_original.dll`, lets `div.exe` use 4 GB of addresses, and writes the configuration. In `sinfo.000` it notes that the last run ended well, else the game would ask.
+5. Unless the mark is taken away, it adds the [quest fixes](../docs/quest-fixes.md) of the last official patch, which the GOG version does not have. They also work for games that are already saved.
 
-Started again, it offers **Update** and **Remove**. An update keeps settings and saved games. Remove puts the six files back and deletes everything of ours, including the settings of the renderer.
+Started again, it offers **Update** and **Remove**. An update keeps settings and saved games. Remove puts the six files and the quests back and deletes everything of ours, including the settings of the renderer.
 Saved games stay. In `config.div` only the size of the picture is put back, so other settings of the game are kept. A `div.exe` or `slash4.dll` that GOG has updated in the meantime is left alone. Both are put
 back only if their SHA-256 is right, and if something stops Remove, it can be pressed again.
 
@@ -33,11 +34,11 @@ No rights of an administrator are needed. If Windows does not allow changes in t
 
 | Command | |
 |---|---|
-| `DivineDivinityHD-Setup.exe /into <game> [/packs <folder>]` | install or update |
+| `DivineDivinityHD-Setup.exe /into <game> [/packs <folder>] [/quests \| /noquests]` | install or update |
 | `DivineDivinityHD-Setup.exe /remove <game>` | remove |
-| `DivineDivinityHD-Setup.exe /from <game> /to <copy> [/packs <folder>] [/noshortcut]` | install into a copy; an update of it needs only `/to` |
+| `DivineDivinityHD-Setup.exe /from <game> /to <copy> [/packs <folder>] [/quests \| /noquests] [/noshortcut]` | install into a copy; an update of it needs only `/to` |
 
-Full paths are needed. It returns 0 if all went well, 1 with a message in the console if not, and 2 for an unknown option.
+Full paths are needed. The quest fixes are put in unless `/noquests` is given; an update keeps the last choice. It returns 0 if all went well, 1 with a message in the console if not, and 2 for an unknown option.
 
 ## Tested on 2026-12-26
 

@@ -2,6 +2,8 @@
 #include "resource.h"
 
 IDR_RENDERER RCDATA "dd_renderer.dll"
+IDR_QUESTS RCDATA "quest-fixes.bin"
+IDR_QUESTS_BACK RCDATA "quest-fixes-back.bin"
 1 RT_MANIFEST "setup.manifest"
 
 VS_VERSION_INFO VERSIONINFO
