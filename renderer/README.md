@@ -14,7 +14,8 @@ therefore writes to normal memory. Direct3D 11 scales the result up to the monit
 | `src/ddraw_shim.cpp` | the part of DirectDraw that `slash4.dll` uses |
 | `src/layers.cpp` | zoom: draw world and interface separately |
 | `src/text_images.cpp` | enlarge texts smoothly |
-| `src/weather.cpp` | rain of the game: how much, and where the hero has a roof |
+| `src/weather.cpp` | rain, time of day and water of the game |
+| `src/motion.cpp` | pictures between the ticks of the game |
 | `src/gpu_times.cpp` | test runs: time of the graphics card per step |
 | `src/skin.cpp` | frames, buttons and letters of the game for our own windows |
 | `src/map_zoom.cpp` | more zoom levels for the map in the journal |
@@ -22,7 +23,7 @@ therefore writes to normal memory. Direct3D 11 scales the result up to the monit
 | `src/hd_images.cpp` | read HD packs, recognize images and figure layers of the game, load HD on demand |
 | `src/hd_world.cpp` | draw the world with HD textures |
 | `src/panel_window.cpp` | base of our own windows: frame, drawing, mouse and keyboard |
-| `src/panel.cpp` | window for the renderer settings: zoom, HD textures, detail, effects |
+| `src/panel.cpp` | window for the settings: picture, effects, game |
 | `src/cheat_panel.cpp` | window for the cheats |
 | `src/cheats.cpp` | read and change values of the player character, wear, teleport, items |
 | `src/game_windows.cpp` | shortcuts for the windows of the game: ESC, take everything |
@@ -42,7 +43,7 @@ pwsh -NoProfile -File renderer/build.ps1 -Install -WindowWidth 1280 -WindowHeigh
 ```
 
 Requirements are Visual Studio with C++ and a copy of `game/original` in `game/work`. The renderer reads the HD packs from
-`assets/hd/packs`; without them everything runs as before with the original graphics.
+`assets/hd/packs`; without them the images of the original are enlarged and get the same light and effects.
 
 ### German version
 
@@ -61,7 +62,7 @@ answers of a prisoner, which can also appear when the character is not in prison
 
 ## Zoom
 
-Ctrl+Z opens a small window with a slider (steps of 5%) and a button for 100%; Ctrl+Z, Esc or × closes it. Ctrl and the mouse wheel change the
+Ctrl+Z opens the settings: the pages Picture, Effects and Game hold everything a player may want to change, and a button sets a page back. Ctrl+Z, Esc or × closes the window. The zoom has a slider there. Ctrl and the mouse wheel change the
 zoom directly in steps of 0.1, and the window then appears briefly as an indicator. The range is 50 to 200%, and the value is
 saved.
 
@@ -201,7 +202,7 @@ any window size. Without the HD packs the windows are drawn plainly as before.
 
 ## Effects
 
-In the Ctrl+Z window the effects can be switched on and off; when switched off, the world shows the image as before. They need the HD textures. So far there are six:
+In the Ctrl+Z window the effects can be switched on and off, all at once or one by one; when all are off, the world shows the image as before. They need the switch for HD textures to be on, but no HD packs. There are eleven:
 
 **Glow of fire and magic**, adjustable from 0 to 100%, default 50. Torches, candles and spells brighten their surroundings. For this the renderer collects what is
 bright, draws it softly at ever smaller sizes and uses the result to amplify the colors around it. Black
@@ -233,7 +234,7 @@ lamp over time, because the pictures of a flame differ in size and place, and fa
 light changes, because the light of lamps is coloured and daylight is white. Measured on 2026-12-25 next to a torch at 50 %: about 5 % up and down, further away on the floor below 1 %. Switched off, the light
 is steady as in the original. The flame itself has its own slider, see above. Shadows do not move: a version in which they swayed with the light looked restless and wrong.
 
-**Fog**, adjustable from 0 to 100 %, default 50, with its own On/Off button. Where fog lies, how dense it is and at which hours is still up to the game: there is none between 9 and 19 o'clock
+**Fog**, adjustable from 0 to 100 %, default 50, with its own On/Off button. Where fog lies, how dense it is and at which hours is still up to the game: there is some between 9 and 20 o'clock and none at night
 ([how it works](../docs/original-engine.md#weather-and-fog-verified)). The renderer takes the values per floor tile out of the original before it draws, sets them to 0 there and draws its own
 fog in the resolution of the output: a layer of slowly drifting clouds, 30 to 130 world pixels high, so that legs disappear in it and treetops do not. It is as bright as its
 surroundings, and unexplored land stays black. It takes 0.2 to 0.7 ms at 1920×1200. Switched off, the fog of the original is there again.
@@ -243,6 +244,23 @@ HD, so the renderer draws its own: streaks in three distances, which fall at a s
 there, and always underground. It takes 0.2 ms at 1920×1200. Switched off, the drops of the original are there again.
 
 At 0 % with the switch on, neither ours nor that of the original is drawn. In a storm the original showed no fog at the place of the test, ours stays.
+
+**Water**, adjustable from 0 to 100 %, default 50, with its own On/Off button. The game has ponds and swamps, no sea. Their dark surface moves, with everything it mirrors, and flat streaks of light come and go;
+grass and stones in the water stay still. Which floor tiles are water comes from the game, what is water within a tile from its brightness. It takes 0.2 to 0.3 ms at 1920×1200.
+
+**Sparks**, adjustable from 0 to 100 %, default 50, with their own On/Off button. They rise from open fires, and a few from torches. Candles, lanterns and crystals have none.
+
+**Colours of the day**, adjustable from 0 to 100 %, default 50, with their own On/Off button: cool at night, warm in the morning, neutral at noon, golden in the evening. Where lamps shine the change is weaker, and
+underground there is none. How bright it is still comes from the game.
+
+**Relief in the light**, adjustable from 0 to 100 %, default 50, with its own On/Off button. Lamps light the side of a beam, a stone or a blanket that faces them. How high a surface is follows from the brightness of its
+picture, and the direction from where the coloured light gets stronger, so there are no further files and no further memory. Daylight has no direction and changes nothing.
+
+**Smooth motion**, with an On/Off button. While something moves, the game draws 40 pictures per second, one per tick, and waits in between. The renderer uses that time for pictures of its own, in which the camera, the
+figures, their shadows and mirror images are on the way from the last tick to this one. The picture is therefore up to one tick (25 ms) behind. Walking at 1920×1200 gave 60 pictures per second instead of 45 on 2026-12-26. The game kept its 36 ticks per second. If there is no time left between two ticks, everything is as before. Animations, spells and arrows keep the pace of the game.
+
+Water, sparks, colours, relief and motion were viewed on 2026-12-26 at a pond, in a swamp, in a hall with fire bowls and in the village at four times of day. All effects together take about 11 ms
+at 3840×2400 on the RTX 3050 Ti, with its clock lowered by heat.
 
 Fog and rain were viewed on 2026-12-25 in the village at the start, with zoom 50 to 130 %; for the rain the weather of the game was switched on in memory.
 
@@ -299,6 +317,8 @@ The addresses are in [original-engine.md](../docs/original-engine.md#values-of-t
 | `flicker` | 1 lets the light around lamps flicker (default) |
 | `light_flicker` | strength of that flicker in percent, 0 to 100, default 50 |
 | `fog`, `rain` | 1 draws our own fog and rain (default), 0 leaves those of the original |
+| `water`, `sparks`, `mood`, `relief`, `smooth_motion` | 1 shows moving water, sparks, the colours of the day, the relief and pictures between the ticks (default) |
+| `water_strength`, `sparks_strength`, `mood_strength`, `relief_strength` | their strength in percent, 0 to 100, default 50 |
 | `fog_strength`, `rain_strength` | how thick the fog and how visible the drops are in percent, 0 to 100, default 50 |
 | `hd_memory_mb` | memory for images of the world, from 64, default 1536, at most 2560; without the 4 GB flag the maximum is 512 |
 | `cheats` | 1 allows the cheat window, default 0 |
@@ -312,6 +332,8 @@ The addresses are in [original-engine.md](../docs/original-engine.md#values-of-t
 | `hd_view` | shows an intermediate step instead of the world: 1 HD without light, 2 factor, 3 addition. 4 marks the parts of the interface without HD |
 | `high_memory` | blocks the free addresses below 2 GB and so tests the game with high addresses (`build.ps1 -HighMemory`) |
 | `test_input` | accepts pointer positions from `drive_game.py` and keeps running without focus |
+
+Not in the window: `hd_path`, which the [setup](../installer/README.md) writes, and the keys for tests from `window_width` on, except `esc_closes_windows`, `take_all`, `integrated_gpu` and `vsync`.
 
 `view_height` and the window size must match `config.div`. Therefore change them only through the Ctrl+Z window or `build.ps1`, which keeps
 `view_height` unless `-ViewHeight` is given.

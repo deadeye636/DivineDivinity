@@ -23,7 +23,7 @@ $cmdFile = Join-Path $out 'build.cmd'
 set "PATH=%PATH%;$(Split-Path $vswhere)"
 call "$vcvars" x86 >nul || exit /b 1
 cd /d "$out"
-cl /nologo /MP /utf-8 /std:c++17 /O2 /W4 /EHsc /MT /LD /D_CRT_SECURE_NO_WARNINGS /DNOMINMAX "$src\*.cpp" /Fe:dd_renderer.dll /link /MAP /DEF:"$src\plugin.def" d3d11.lib dxgi.lib d3dcompiler.lib dxguid.lib user32.lib gdi32.lib
+cl /nologo /MP /utf-8 /std:c++17 /O2 /W4 /EHsc /MT /LD /D_CRT_SECURE_NO_WARNINGS /DNOMINMAX "$src\*.cpp" /Fe:dd_renderer.dll /link /MAP /DEF:"$src\plugin.def" d3d11.lib dxgi.lib d3dcompiler.lib dxguid.lib user32.lib gdi32.lib winmm.lib
 "@ | Set-Content -Encoding ascii $cmdFile
 cmd /c $cmdFile
 if ($LASTEXITCODE -ne 0) { throw "Build failed ($LASTEXITCODE)" }
@@ -58,16 +58,17 @@ if ($Install) {
         [IO.File]::WriteAllBytes($exe, $bytes)
     }
     # These belong to the player and survive a new installation.
-    $chosen = foreach ($setting in @(@('zoom_percent', 100), @('hd', 1), @('hd_detail', 100), @('effects', 1), @('glow', 50), @('flame_speed', 50), @('shadow_softness', 50), @('flicker', 1), @('light_flicker', 50), @('fog', 1), @('fog_strength', 50), @('rain', 1), @('rain_strength', 50), @('hd_memory_mb', 1536), @('cheats', 0))) {
+    $chosen = foreach ($setting in @(@('zoom_percent', 100), @('hd', 1), @('hd_detail', 100), @('effects', 1), @('glow', 50), @('flame_speed', 50), @('shadow_softness', 50), @('flicker', 1), @('light_flicker', 50), @('fog', 1), @('fog_strength', 50), @('water', 1), @('water_strength', 50), @('sparks', 1), @('sparks_strength', 50), @('mood', 1), @('mood_strength', 50), @('smooth_motion', 1), @('relief', 1), @('relief_strength', 50), @('rain', 1), @('rain_strength', 50), @('hd_memory_mb', 1536), @('vsync', 1), @('integrated_gpu', 0), @('cheats', 0))) {
         $value = if ($before -match "(?m)^$($setting[0])=(\d+)") { $Matches[1] } else { $setting[1] }
         if ($Cheats -and $setting[0] -eq 'cheats') { $value = 1 }
+        if ($IntegratedGpu -and $setting[0] -eq 'integrated_gpu') { $value = 1 }
         "$($setting[0])=$value"
     }
     $keys = foreach ($setting in @(@('esc_closes_windows', 1), @('take_all', 32))) {
         "$($setting[0])=$(if ($before -match "(?m)^$($setting[0])=(\d+)") { $Matches[1] } else { $setting[1] })"
     }
     @('[display]') + $chosen + @("hd_path=$(Join-Path $root 'assets\hd\packs')", "view_height=$ViewHeight", "window_width=$WindowWidth", "window_height=$WindowHeight",
-        "integrated_gpu=$([int]$IntegratedGpu.IsPresent)", '[keys]') + $keys + @('[debug]',
+        '[keys]') + $keys + @('[debug]',
         "capture_interval=$CaptureInterval", "test_input=$([int]$TestInput.IsPresent)", "hd_view=$HdView", "high_memory=$([int]$HighMemory.IsPresent)") |
         Set-Content -Encoding ascii (Join-Path $work 'dd_renderer.ini')
 

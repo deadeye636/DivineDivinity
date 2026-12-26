@@ -46,6 +46,15 @@ void loadSettings() {
     g_settings.shadowSoftness = std::clamp(number("display", "shadow_softness", 50), 0, 100) / 100.0;
     g_settings.fog = number("display", "fog", 1) != 0;
     g_settings.fogStrength = std::clamp(number("display", "fog_strength", 50), 0, 100) / 100.0;
+    g_settings.water = number("display", "water", 1) != 0;
+    g_settings.waterStrength = std::clamp(number("display", "water_strength", 50), 0, 100) / 100.0;
+    g_settings.sparks = number("display", "sparks", 1) != 0;
+    g_settings.sparksStrength = std::clamp(number("display", "sparks_strength", 50), 0, 100) / 100.0;
+    g_settings.mood = number("display", "mood", 1) != 0;
+    g_settings.moodStrength = std::clamp(number("display", "mood_strength", 50), 0, 100) / 100.0;
+    g_settings.smoothMotion = number("display", "smooth_motion", 1) != 0;
+    g_settings.relief = number("display", "relief", 1) != 0;
+    g_settings.reliefStrength = std::clamp(number("display", "relief_strength", 50), 0, 100) / 100.0;
     g_settings.rain = number("display", "rain", 1) != 0;
     g_settings.rainStrength = std::clamp(number("display", "rain_strength", 50), 0, 100) / 100.0;
     g_settings.flicker = number("display", "flicker", 1) != 0;
@@ -70,6 +79,10 @@ void loadSettings() {
 
 void saveSetting(const char *key, int value) {
     WritePrivateProfileStringA("display", key, std::to_string(value).c_str(), besideDll("dd_renderer.ini").c_str());
+}
+
+void saveKeySetting(const char *key, int value) {
+    WritePrivateProfileStringA("keys", key, std::to_string(value).c_str(), besideDll("dd_renderer.ini").c_str());
 }
 
 void logLine(const char *format, ...) {

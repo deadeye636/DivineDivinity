@@ -603,7 +603,7 @@ bool openPacks() {
     std::sort(g_figures.begin(), g_figures.end(), [](const FigureEntry &a, const FigureEntry &b) { return a.source < b.source; });
     logLine("HD packs in %s: %zu images, %zu floor pieces, %zu layers of figures", g_settings.hdPath.c_str(), g_sprites.size(),
             g_floor.size(), g_figures.size());
-    if (packsAvailable()) std::thread(loadingThread).detach();
+    std::thread(loadingThread).detach();    // without packs it still smooths the texts and empties the queue
     return packsAvailable();
 }
 

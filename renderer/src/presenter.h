@@ -6,6 +6,9 @@ bool startPresenter(HWND window);
 void stopPresenter();
 // pixels are RGB565, pitch in bytes
 void presentPicture(const void *pixels, int width, int height, int pitch);
+// Shows the last picture once more, with everything that moves by itself at its new place. Waits up to `patience` ms for the monitor.
+// False if there was nothing to show, or no time.
+bool presentAgain(int patience);
 
 // The zoomed world below the next pictures. The picture itself then holds the interface on black, white the same on white.
 struct WorldLayer {

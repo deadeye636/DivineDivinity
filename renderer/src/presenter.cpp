@@ -402,11 +402,20 @@ bool startPresenter(HWND window) {
     return g_vertexShader && g_pixelShader && g_unpackShader && g_sampler && g_constants;
 }
 
+namespace {
+
+struct { int width = 0, height = 0; bool zoomed = false, wantHd = false, canCompare = false, brightness = false; } g_shown;  // zeroes while there is nothing that fits together
+ComPtr<ID3D11ShaderResourceView> g_shownInterface;
+
+} // namespace
+
 void stopPresenter() {
     if (g_context) g_context->ClearState();
     stopGpuTimes();
     stopSkin();
     stopHdWorld();
+    g_shown = {};
+    g_shownInterface.Reset();
     g_brightness = {};
     g_picture = {};
     g_pictureTarget.Reset();
@@ -429,7 +438,15 @@ void stopPresenter() {
     g_window = nullptr;
 }
 
+namespace {
+
+// Draws what has been uploaded and shows it. The interface is drawn once per picture of the game, because its list is gone afterwards.
+void show(bool again);
+
+} // namespace
+
 void presentPicture(const void *pixels, int width, int height, int pitch) {
+    g_shown = {};
     if (!g_device || !ensurePicture(width, height) || !ensureTexture(g_onBlack, "picture on black", width, height, true)) return;
     // The game must never wait for the graphics: its clock is tied to its pictures, and with a busy GPU Present was seen to
     // block for 46 seconds. A picture that cannot be shown in time is left out.
@@ -443,6 +460,22 @@ void presentPicture(const void *pixels, int width, int height, int pitch) {
     const bool zoomed = g_layer.pixels && ensureTexture(g_onWhite, "picture on white", width, height, true) && ensureTexture(g_world, "world", g_layer.width, g_layer.height, wantHd || !g_brightnessChanged);
     unpackPicture(pixels, pitch, zoomed ? g_layer.white : nullptr);
     if (zoomed) upload(g_world, g_layer.pixels, g_layer.width * 2);
+    g_shown = {width, height, zoomed, wantHd, canCompare, brightness};
+    show(false);
+}
+
+bool presentAgain(int patience) {
+    if (!g_device || !g_shown.zoomed || !g_shown.wantHd || !g_layer.pixels) return false;
+    if (g_ready && WaitForSingleObject(g_ready, patience) != WAIT_OBJECT_0) return false;
+    beginGpuTimes(g_context.Get());
+    show(true);
+    return true;
+}
+
+namespace {
+
+void show(bool again) {
+    const auto [width, height, zoomed, wantHd, canCompare, brightness] = g_shown;
     const SIZE out = clientSize();
     const Mapping m = mapping();
     DXGI_SWAP_CHAIN_DESC1 d{};
@@ -459,11 +492,13 @@ void presentPicture(const void *pixels, int width, int height, int pitch) {
         hdPicture = drawHdWorld(g_context.Get(), g_world.view.Get(), {g_layer.width, g_layer.height}, {LONG(d.Width), LONG(d.Height)},
                                 placement);
     }
-    ID3D11ShaderResourceView *hdInterface = nullptr;
-    if (canCompare && (!g_layer.pixels || zoomed)) {
-        hdInterface = drawHdInterface(g_context.Get(), g_picture.view.Get(), {width, height}, {LONG(d.Width), LONG(d.Height)},
-                                      {float(m.scale), float(-m.left * m.scale), float(-m.top * m.scale)});
+    if (!again) {
+        g_shownInterface.Reset();
+        if (canCompare && (!g_layer.pixels || zoomed))
+            g_shownInterface = drawHdInterface(g_context.Get(), g_picture.view.Get(), {width, height}, {LONG(d.Width), LONG(d.Height)},
+                                               {float(m.scale), float(-m.left * m.scale), float(-m.top * m.scale)});
     }
+    ID3D11ShaderResourceView *const hdInterface = g_shownInterface.Get();
     gpuStep(g_context.Get(), "interface");
     const Constants c{{float(m.left), float(m.top)}, {float(out.cx / m.scale), float(out.cy / m.scale)},
                       {float(width), float(height)}, float(m.scale), zoomed ? 1.0f : 0.0f,
@@ -504,6 +539,8 @@ void presentPicture(const void *pixels, int width, int height, int pitch) {
         startPresenter(window);
     }
 }
+
+} // namespace
 
 void setWorldLayer(const WorldLayer &layer) { g_layer = layer; }
 void setFullPage(bool page) { g_fullPage = page; }

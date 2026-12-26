@@ -1,6 +1,6 @@
 # Spec 03: Modern effects
 
-Status: F1, F4, F6, F8 and F9 implemented on 2026-12-25 ([renderer](../renderer/README.md#effects)), the rest is a draft.
+Status: all effects F1 to F10 are implemented (2026-12-25 and 26, [renderer](../renderer/README.md#effects)). Open: the acceptance below, by the maintainer.
 
 ## Goal
 
@@ -12,14 +12,15 @@ can be switched off individually; with everything switched off the result is the
 | ID | Effect | Needs |
 |---|---|---|
 | F1 | Soft light from torches, candles and spells with bloom, **implemented** | the lights marked by the game, and bright, colored areas for spells; the `GlowDraw` calls were not needed |
-| F2 | Day and night mood with a finer color gradient | ambient light of the game |
-| F3 | Smoother motion beyond 40 frames per second | matching of the sprites between two ticks |
+| F2 | Day and night mood with a finer color gradient, **implemented** | ambient light of the game |
+| F3 | Smoother motion beyond 40 frames per second, **implemented** | the way of the camera and the figures between two ticks |
 | F4 | Soft shadows, **implemented** | the shadow entries of the original renderer |
-| F5 | Moving water | list of the water tiles |
-| F6 | Fog and rain, **implemented**. Further particles are open | fog values per floor tile and the weather of the game |
-| F7 | Light with a spatial effect on sprites | generated normal maps, increases memory use considerably |
+| F5 | Moving water, **implemented** | the mark of the water tiles |
+| F6 | Fog and rain, **implemented** | fog values per floor tile and the weather of the game |
+| F7 | Light with a spatial effect on sprites and floor, **implemented** | the brightness of the HD images; the normal maps of the draft were not needed |
 | F8 | Calmer flames, speed adjustable, **implemented** | the place where the game moves animations on |
 | F9 | Faint flicker of the light around lamps, adjustable and with its own switch, **implemented**. Shadows stay still; swaying ones were tried and rejected (2026-12-25) | the lights marked by the game, as F1 |
+| F10 | Sparks over fires and torches, **implemented** | the animations of the fires |
 
 ## Requirements
 

@@ -17,6 +17,15 @@ struct Settings {
     double lightFlicker = 0.5;   // of the light around lamps and fires, 0 steady as in the original
     bool fog = true;            // our own fog and rain instead of those of the original
     double fogStrength = 0.5;
+    bool water = true;          // ponds move
+    double waterStrength = 0.5;
+    bool sparks = true;         // over fires and torches
+    double sparksStrength = 0.5;
+    bool mood = true;           // colours of the time of day
+    double moodStrength = 0.5;
+    bool smoothMotion = true;   // shows the way between two ticks of the game
+    bool relief = true;         // lamps light the side that faces them
+    double reliefStrength = 0.5;
     bool rain = true;
     double rainStrength = 0.5;
     double flameSpeed = 0.5;    // of the pictures of fires and lamps, 1 as in the original
@@ -40,6 +49,7 @@ extern HMODULE g_self;
 std::string besideDll(const char *name);
 void loadSettings();
 void saveSetting(const char *key, int value);   // of the player, in [display]
+void saveKeySetting(const char *key, int value);    // in [keys]
 void logLine(const char *format, ...);
 
 // Size of the interface in percent. The game takes a new one over with its next start, until then wantedInterfaceSize differs.

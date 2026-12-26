@@ -27,9 +27,10 @@ void setShadowSoftness(double softness);
 double lightFlicker();      // 0 steady as in the original, 1 strong
 void setLightFlicker(double strength);
 bool lightFlickers();       // switched on and not zero
+bool sparksFly();
 
-// Decides who draws the rain. `world`: size of the picture of the world.
-void followRain(POINT camera, SIZE world);
+// Decides who draws the rain, and looks for water. `world`: size of the picture of the world.
+void followTiles(POINT camera, SIZE world);
 // Takes the fog out of the original renderer before it draws, if we draw our own.
 void takeFog(uint8_t *container);
 

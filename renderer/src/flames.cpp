@@ -37,6 +37,16 @@ bool isFlame(uintptr_t object) {
     return !(at<uint32_t>(entry + 0x1c) & kTwinkles);
 }
 
+Shines lightOf(uintptr_t object) {
+    if (!isFlame(object)) return Shines::kNot;
+    switch (at<int>(object + 0x48)) {   // animation
+    case 0: case 1: case 16: case 17: case 48: case 49: return Shines::kTorch;
+    case 15: case 28: case 29: case 47: case 50: case 100: case 101: case 102: case 103: case 104: case 171: case 222: case 245: case 246:
+        return Shines::kFire;
+    default: return Shines::kSteady;
+    }
+}
+
 int __cdecl holdsPicture(uintptr_t object) {
     if (!g_available || !effectsEnabled() || !hdEnabled() || g_settings.flameSpeed >= 1 || !isFlame(object)) return 0;
     const double speed = g_settings.flameSpeed;
@@ -92,8 +102,9 @@ void startFlames() {
 }
 
 bool flamesAvailable() { return g_available; }
+unsigned gameTicks() { return g_tick; }
 
-void collectObjects(std::unordered_map<uint32_t, bool> *images) {
+void collectObjects(std::unordered_map<uint32_t, Shines> *images) {
     images->clear();
     if (!g_available) return;
     const uintptr_t world = at<uint32_t>(kWorld), first = at<uint32_t>(world + 0x20);
@@ -102,7 +113,8 @@ void collectObjects(std::unordered_map<uint32_t, bool> *images) {
         const uintptr_t sprite = at<uint32_t>(object + 0x68);
         if (!sprite || !at<uint32_t>(sprite + 4)) continue;     // the game clears it before it draws
         const uint32_t changed = at<uint32_t>(sprite + 0x24);   // copy with an effect, for example under the mouse
-        (*images)[changed ? changed : at<uint32_t>(object + 0x60)] |= isFlame(object);
+        Shines &light = (*images)[changed ? changed : at<uint32_t>(object + 0x60)];
+        light = std::max(light, lightOf(object));
     }
 }
 

@@ -12,7 +12,8 @@ constexpr uintptr_t kDrops = 0x741f20, kDrawsRain = 0x650f48, kHeroIndoors = 0x7
 constexpr uintptr_t kFindCell = 0x59d8f0, kSetDrops = 0x501290;
 constexpr uintptr_t kFindCellCall = 0x501336, kSetDropsCall = 0x597adf;
 constexpr uintptr_t kTick = 0x5981a0, kTickCall = 0x505e98, kDraw = 0x5982b0, kDrawCall = 0x4a9f29;
-constexpr int kMostDrops = 200, kIndoors = 4;
+constexpr uintptr_t kClock = 0x658c1c, kFirstHour = 0x650f88;
+constexpr int kMostDrops = 200, kReflects = 2, kIndoors = 4;
 // In a weather. It rains around a centre that wanders through the world, up to the distance `kLimit`, and most in the middle.
 constexpr int kCamera = 4, kCentre = 0xc, kLimit = 0x20, kSwitchedOff = 0x28;
 
@@ -20,6 +21,11 @@ bool g_available = false;
 Weather g_forced = kFromGame;
 
 int &at(uintptr_t address) { return *reinterpret_cast<int *>(address); }
+
+const uint8_t *cellAt(int x, int y) {
+    using FindCell = const uint8_t *(__thiscall *)(void *, int, int);
+    return reinterpret_cast<FindCell>(kFindCell)(reinterpret_cast<void *>(at(kWorldCells)), x, y);
+}
 
 using Method = void(__thiscall *)(uintptr_t, int, int);
 
@@ -67,9 +73,22 @@ double rainAmount() { return g_available ? std::clamp(at(kDrops), 0, kMostDrops)
 bool heroIndoors() { return g_available && at(kHeroIndoors) != 0; }
 
 bool isIndoors(int x, int y) {
-    using FindCell = const uint8_t *(__thiscall *)(void *, int, int);
-    const uint8_t *cell = reinterpret_cast<FindCell>(kFindCell)(reinterpret_cast<void *>(at(kWorldCells)), x, y);
+    const uint8_t *cell = cellAt(x, y);
     return cell && (cell[7] & kIndoors);
+}
+
+double hourOfDay() {
+    const uintptr_t clock = g_available ? at(kClock) : 0;
+    if (!clock || at(clock + 0x10) <= 0) return -1;
+    return (at(clock + 0xc) + at(kFirstHour)) % 24 + std::clamp(double(at(clock)) / at(clock + 0x10), 0.0, 1.0);
+}
+
+bool isWater(int x, int y) {
+    const uint8_t *cell = g_available ? cellAt(x, y) : nullptr;
+    if (!cell || !(cell[7] & kReflects)) return false;
+    // The mark also stands for the polished rock in a dream, pictures 224 to 238 of bank 2.
+    const int picture = *reinterpret_cast<const int16_t *>(cell);
+    return picture > 0 && (picture < 224 || picture > 238);
 }
 
 void hideOriginalRain(bool hidden) {

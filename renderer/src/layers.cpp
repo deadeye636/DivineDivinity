@@ -5,6 +5,7 @@
 #include "hd_world.h"
 #include "layers.h"
 #include "map_zoom.h"
+#include "motion.h"
 #include "patch.h"
 #include "presenter.h"
 #include "settings.h"
@@ -179,7 +180,8 @@ uint32_t __cdecl dispatch(int s, const uint32_t *arguments) {
         if (outside) enterWorld();
         const uint32_t result = forward(kWorld, s, &target);
         const SurfaceView whole = surfaceOf(kWorld);
-        followRain({cameraX(), cameraY()}, {whole.width, whole.height});
+        followMotion(gameTicks(), {cameraX(), cameraY()});
+        followTiles({cameraX(), cameraY()}, {whole.width, whole.height});
         recordScene(g_copies[kWorld].container(), {cameraX(), cameraY()});
         if (outside) leaveWorld();
         return result;
@@ -518,9 +520,10 @@ bool prepareWorld(int width, int height) {
     if (!cells) return false;
     const int left = at<int>(cells + 0x3c), top = at<int>(cells + 0x40);
     const int loadedWidth = at<int>(cells + 4) * 64, loadedHeight = at<int>(cells + 8) * 64;
-    // Two pixels more than needed on each side, for the smooth borders.
-    int w = (static_cast<int>(std::ceil(width / g_zoom)) + 4 + 7) & ~7;
-    int h = (static_cast<int>(std::ceil(height / g_zoom)) + 4 + 1) & ~1;
+    // Two pixels more than needed on each side, for the smooth borders, and the longest step of smooth motion.
+    const int spare = 4 + (hdEnabled() && effectsEnabled() && g_settings.smoothMotion ? 48 : 0);
+    int w = (static_cast<int>(std::ceil(width / g_zoom)) + spare + 7) & ~7;
+    int h = (static_cast<int>(std::ceil(height / g_zoom)) + spare + 1) & ~1;
     w = std::min(w, (loadedWidth - 64) & ~7);
     h = std::min(h, (loadedHeight - 64) & ~1);
     if (w < 64 || h < 64) return false;
@@ -593,6 +596,7 @@ bool startLayers(HMODULE original, LoadInstance load) {
     startFlames();
     startGameWindows();
     startWeather();
+    startMotion();
     startWindowParts();
     startMapZoom();
     logLine("zoom available, now %.2f", g_playerZoom);

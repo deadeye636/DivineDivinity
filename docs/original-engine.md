@@ -372,8 +372,8 @@ Read in `div.exe` 1.0.0.62 on 2026-12-25 and confirmed in the game with `rendere
 
 Read in `div.exe` 1.0.0.62 and `slash4.dll` on 2026-12-25 and tried out in the game. Names of the classes according to OpenDivine (`weather.md`).
 
-- **Fog on the floor** belongs to the tiles: bit `8` at `+7` of a cell of the world. Its strength follows the hour (`0x59da40`): none between 9 and 19 o'clock, with an hour of transition on
-  both sides. Before each floor tile the game passes the strength for this tile to `+0x44` of `CSpriteContainer`, 0 for no fog.
+- **Fog on the floor** belongs to the tiles: bit `8` at `+7` of a cell of the world. Its strength follows the hour (`0x59da40`): it lies there by day, rises between 9 and 10 o'clock, falls between 19 and 20 and is gone at night
+  (seen in the game at 2, 7, 13 and 21 o'clock on 2026-12-26). Before each floor tile the game passes the strength for this tile to `+0x44` of `CSpriteContainer`, 0 for no fog.
 - The renderer keeps these values in the object at container `+0x14`: width and height of the picture at `+0` and `+4`, columns and rows at `+0x10` and `+0x14`, camera modulo 64 at `+0x1c` and
   `+0x20`, the values as floats at `+0x4c`. They are the corners of a grid of 64 pixels. Between them it blends, asks a noise with the time and lets the fog end up to 128 pixels above
   the floor (`0x15230`, `0x150a0`). If all values are 0 when the sprites are finished (`+0x2c`), the original draws no fog.
@@ -384,6 +384,12 @@ Read in `div.exe` 1.0.0.62 and `slash4.dll` on 2026-12-25 and tried out in the g
 - The number of drops is in `0x741f20`, set again with every tick, at most 200 in each of three layers. `0x5012b0` draws them through `+0x28`, additive, from bank 4, and leaves out cells with bit `4`
   (indoors). It would also rain in the cellar at the start, whose cells lack that bit. Underground is the lower half of a map, y from `0x8000` (`0x59db04`). The drops are hardly visible in HD. `0x751824` counts up while it rains and darkens the light.
 
+### Water (verified)
+
+- Bit `2` at `+7` of a cell marks a floor tile that mirrors what stands on it: ponds and swamps, and the polished rock of a dream (pictures 224 to 238 of bank 2). The first two numbers of a cell (16 bit) are its floor picture and its overlay.
+- `slash4.dll` collects these tiles as rectangles in the object of the floor (number at `+0x70`). If there are any, it draws upright things once more upside down below them, with flag `0x40` and half opacity.
+- In the world files a row starts with 512 offsets of 16 bit, the cells follow after them, so 1024 bytes later. Marked cells per map: 2,644, 417, 19,655, none, 14,502.
+
 ## Frame rate and resolution
 
 - `config.lcl` contains `game rate 40 fps`. The game clock counts ticks, 2880 for one game hour: `[0x658c1c]` has the ticks of the hour
@@ -393,6 +399,8 @@ Read in `div.exe` 1.0.0.62 and `slash4.dll` on 2026-12-25 and tried out in the g
   More pictures than ticks need intermediate frames; faster ticks would speed up the game.
 - The game reads `config.div` before it loads the renderer. `0x48c6f0` writes it with the size read at the start, apparently when options are confirmed.
   It also writes `slashed-software.cfg` with the size it runs at.
+- While the camera or a figure is moving, the main loop waits in `0x505a20` (called at `0x4ab513` and `0x50a80b`) until the 25 ms of a tick are over, so there are exactly 40 pictures and 40 ticks per second. While all stand still, it does not
+  wait: with 60 pictures per second there are then 30 ticks (measured on 2026-12-26). `0x4ab4b4` starts the picture before this wait.
 - Pages such as menu and journal exist in three widths; `0x4ae230` (screen width, height) returns 640, 800 or 1024. They are centered, but three headings of the journal
   stay at a fixed distance from the upper edge (`0x47aae8`, `0x4805f8`, `0x4835fe`).
 - `width` and `height` are in `config.div` and `config.lcl`. OpenDivine gives 1024×768 and 800×600 there; our
