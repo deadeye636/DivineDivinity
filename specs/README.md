@@ -50,6 +50,7 @@ Every milestone starts only after a go.
   - [x] F4 Soft shadows, softer with the height of what throws them, 50 % by default (2026-12-25)
   - [x] F9 Faint flicker of the light around lamps, with its own switch (2026-12-25)
   - [x] F6 Fog and rain drawn by us, each with its own switch; place, time and amount come from the game (2026-12-25)
+  - [x] F2 Colours of the day, F3 Smooth motion, F5 Moving water, F7 Relief in the light, F10 Sparks (2026-12-26)
 - [x] **Cheats** for playing and testing, off by default (E11, [Spec 04](04-cheats.md))
   - [x] Freeze health, mana and stamina, change attributes, level +1 ([renderer](../renderer/README.md#cheats), 2026-12-24)
   - [x] Turn off wear, teleport to named places (2026-12-25)
@@ -60,6 +61,8 @@ Every milestone starts only after a go.
   - [x] Remaining window frames, buttons and the bar of the map in HD (2026-12-25)
   - [x] Size of the interface from 60 to 125 % ([renderer](../renderer/README.md#size-of-the-interface), 2026-12-25)
   - [x] Map in the journal: two more zoom levels, up to 1/2 of the world ([renderer](../renderer/README.md#map-in-the-journal), 2026-12-25)
+  - [x] Settings in one window with three pages (2026-12-26)
+  - [x] [Setup program](../installer/README.md) that installs into a copy of the game (2026-12-26). How players get the HD packs is open ([ADR 0002](../docs/adr/0002-distribution-of-the-hd-packs.md))
   - [x] Our own windows in the look of the game ([renderer](../renderer/README.md#our-own-windows), 2026-12-25)
   - [x] (2026-12-25) ESC closes the topmost open window with each press; if none is open, the menu appears as before. Conversations and trade
     stay unchanged

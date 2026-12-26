@@ -16,7 +16,7 @@ Fixed requirements:
 ## State
 
 Our own renderer (`renderer/`) shows the picture of the original at monitor resolution; nobody has played it by hand in full screen yet. Zoom and HD textures for
-floor, objects, roofs, animations, player figures, the interface and the map in the journal are there. As the first effect, fire and magic glow. The chosen way is the original
+floor, objects, roofs, animations, player figures, the interface and the map in the journal are there, and so are all planned effects, a settings window and a [setup](installer/README.md). The chosen way is the original
 engine with our own renderer as a plugin (`docs/adr/0001-technical-approach.md`), accepted on 2026-12-22. Every milestone needs its own go from the maintainer.
 Decisions and roadmap: `specs/README.md`.
 
@@ -28,6 +28,7 @@ Decisions and roadmap: `specs/README.md`.
 | How does the original work (renderer, formats)? | `docs/original-engine.md` |
 | How is the renderer built and tested? | `renderer/README.md` |
 | How are the HD packs structured? | `docs/hd-pack-format.md` |
+| How does a player install it? | `installer/README.md` |
 | Which related projects exist, and what may be used? | `docs/sources.md` |
 | Why was something decided this way? | `docs/adr/` |
 

@@ -14,31 +14,37 @@ The original is on the left, HD on the right, both at 200 % zoom and 1920×1200:
 
 ## What works
 
-| Area | State on 2026-12-25 |
+| Area | State on 2026-12-26 |
 |---|---|
 | Resolution | Full monitor resolution; the visible part of the world stays the same as in the original |
 | Zoom | 50 to 200 % with Ctrl and the mouse wheel, or in the window that opens with Ctrl+Z |
 | HD textures | Floor, objects, roofs, animations, player figures with their equipment, the images and the texts of the interface. Can be switched in the game, with adjustable detail |
 | Interface | Bar, windows and texts from 60 to 125 % of the usual size |
-| Effects | Torches, candles and spells light up their surroundings, and that light flickers faintly; shadows have soft edges, the speed of flames is adjustable; fog drifts and rain is visible. Can be switched off |
+| Effects | Torches, candles and spells light up their surroundings, and that light flickers faintly; shadows have soft edges, the speed of flames is adjustable; fog drifts and rain is visible; ponds move, fires throw sparks, lamps bring out the relief of what they light, the colours follow the time of day. Each can be switched off |
+| Motion | Pictures between the ticks of the game: 60 per second while walking instead of 40, with the same speed of the game |
+| Settings | Window with Ctrl+Z: picture, effects, keys |
 | Shortcuts | ESC closes the topmost window, the space bar empties an open container |
-| Cheats | Window with Ctrl+H: freeze values, attributes, level, gold, items, teleport. Off by default |
+| Cheats | Window with Ctrl+H: freeze values, attributes, level, gold, items, teleport, weather. Off by default |
 | Languages | English (GOG), German with the texts and voices of the German CD version |
 
-Still missing are further effects such as moving water, and an installer. Nobody has played the game through in full screen yet.
+Nobody has played the game through in full screen yet.
 On a laptop with an RTX 3050 Ti (4 GB) it runs at 30 to 39 frames per second in 3840×2400, and at 53 to 60 in 1920×1200, depending on the place.
 In 3840×2400 the copy to the integrated graphics that drives the screen of this laptop is the limit.
 
 ## Setup
 
-You need Windows, Visual Studio with C++, and your own copy of the game in the GOG version 1.0.0.62. The renderer does not work with other versions.
+You need Windows and your own copy of the game in the GOG version 1.0.0.62. The renderer does not work with other versions.
+
+The [setup program](installer/README.md) makes a copy of the installed game and puts the renderer in there. There is no download yet; `pwsh -NoProfile -File installer/build.ps1` builds it.
+
+To work on the project, you also need Visual Studio with C++:
 
 1. Copy the installed game to `game/original`, and make a second copy in `game/work`.
 2. Run `pwsh -NoProfile -File renderer/build.ps1 -Install`; add `-Cheats` for the cheat window.
 3. Start `div.exe` in `game/work`.
 
-Without HD packs the game runs with its original textures. The packs, about 50 GB together, are calculated from your own copy of the game
-([guide](tools/textures/README.md)). The German version is described [with the renderer](renderer/README.md#german-version).
+Without HD packs the game runs with its original textures and all effects. The packs, about 50 GB together, are calculated from your own copy of the game
+([guide](tools/textures/README.md)); how players could get them more easily is [open](docs/adr/0002-distribution-of-the-hd-packs.md). The German version is described [with the renderer](renderer/README.md#german-version).
 
 ## Where to find what
 
@@ -46,6 +52,7 @@ Without HD packs the game runs with its original textures. The packs, about 50 G
 |---|---|
 | [specs/](specs/README.md) | What gets built, roadmap and decisions |
 | [renderer/](renderer/README.md) | The renderer: building, use, settings, measurements |
+| [installer/](installer/README.md) | The setup program for players |
 | [tools/textures/](tools/textures/README.md) | Upscaling textures and building packs |
 | [docs/](docs/README.md) | What is known about the game, its formats and related projects |
 | [scripts/](scripts/README.md) | Helper scripts |
