@@ -12,6 +12,20 @@ The original is on the left, HD on the right, both at 200 % zoom and 1920×1200:
 ![Bed in a cellar](docs/images/bed.jpg)
 ![Figure next to a bare tree](docs/images/tree.jpg)
 
+The effects, off on the left and on on the right, with HD textures on both sides and the usual strength of 50 %. Torches light up the wall around them and bring out its stones:
+
+![Castle with torches at night](docs/images/effects-night.jpg)
+![Torch from close up, with a spark](docs/images/effects-torch.jpg)
+
+Rain with visible drops and drifting fog, and moving water in a pond:
+
+![Garden behind a house in the rain](docs/images/effects-rain.jpg)
+![Figure in a pond with frogs](docs/images/effects-pond.jpg)
+
+The main menu fills the monitor, here at 16:9:
+
+![Main menu](docs/images/menu.jpg)
+
 ## Installing
 
 You need Windows 11, a graphics card for Direct3D 11 and your own copy of the game from GOG, version 1.0.0.62. The renderer does not work with other versions.
@@ -37,12 +51,14 @@ This takes many hours and can be paused at any time. The [guide](docs/create-hd-
 
 ## What works
 
-| Area | State on 2026-12-26 |
+| Area | State on 2026-12-27 |
 |---|---|
 | Resolution | Full monitor resolution; the visible part of the world stays the same as in the original |
 | Zoom | 50 to 200 % with Ctrl and the mouse wheel, or in the window that opens with Ctrl+Z |
 | HD textures | Floor, objects, roofs, animations, player figures with their equipment, the images and the texts of the interface. Can be switched in the game, with adjustable detail |
 | Interface | Bar, windows and texts from 60 to 125 % of the usual size |
+| Wide screens | Main menu and loading screen fill the monitor; journal, map and credits have soft sides instead of black bars |
+| Videos | Fill the height of the monitor; larger ones in 720p, 1080p or 4K can be [added](installer/README.md#sharper-videos-optional) |
 | Effects | Torches, candles and spells light up their surroundings, and that light flickers faintly; shadows have soft edges, the speed of flames is adjustable; fog drifts and rain is visible; ponds move, fires throw sparks, lamps bring out the relief of what they light, the colours follow the time of day. Each can be switched off |
 | Motion | Pictures between the ticks of the game: 60 per second while walking instead of 40, with the same speed of the game |
 | Settings | Window with Ctrl+Z: picture, effects, keys. This window and the one for the cheats can be moved with the mouse |
