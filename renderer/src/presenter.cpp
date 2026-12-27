@@ -4,6 +4,7 @@
 #include "panel.h"
 #include "settings.h"
 #include "skin.h"
+#include "videos.h"
 
 #include <d3d11.h>
 #include <d3dcompiler.h>
@@ -43,6 +44,9 @@ ComPtr<ID3D11PixelShader> g_unpackShader;
 constexpr int kSoftWidth = 128, kSoftHeight = 96;
 struct { ComPtr<ID3D11ShaderResourceView> view; ComPtr<ID3D11RenderTargetView> target; } g_soft[2];
 ComPtr<ID3D11PixelShader> g_shrinkShader, g_blurShader;
+struct { ComPtr<ID3D11Texture2D> texture; ComPtr<ID3D11ShaderResourceView> view; } g_video[3];    // brightness, red and blue difference
+SIZE g_videoSize{};
+ComPtr<ID3D11PixelShader> g_videoShader;
 WorldLayer g_layer;
 int g_frames = 0, g_captures = 0, g_skipped = 0;
 HRESULT g_lastPresent = S_OK;
@@ -130,6 +134,26 @@ float3 beside(float2 pixel, float2 position) {
     float noise = frac(52.9829189 * frac(dot(position, float2(0.06711056, 0.00583715))));
     return brightened(c) + (noise - 0.5) / 255;
 }
+// Catmull-Rom between the pixels of a video. Nine samples, two weights at a time come from the filter of the graphics card.
+float enlarged(Texture2D image, float2 pixel, float2 imageSize) {
+    float2 middle = floor(pixel - 0.5) + 0.5, t = pixel - middle;
+    float2 w0 = t * (-0.5 + t * (1 - 0.5 * t)), w1 = 1 + t * t * (-2.5 + 1.5 * t), w2 = t * (0.5 + t * (2 - 1.5 * t)), w3 = t * t * (-0.5 + 0.5 * t);
+    float2 places[3] = {middle - 1, middle + w2 / (w1 + w2), middle + 2}, weights[3] = {w0, w1 + w2, w3};
+    float sum = 0;
+    for (int y = 0; y < 3; ++y)
+        for (int x = 0; x < 3; ++x) sum += image.SampleLevel(smooth, float2(places[x].x, places[y].y) / imageSize, 0).r * weights[x].x * weights[y].y;
+    return sum;
+}
+// A video. t0: brightness, t1: red difference, t2: blue difference
+float4 videoMain(Varying v) : SV_Target {
+    if (any(v.pixel < 0) || any(v.pixel >= size)) return float4(0, 0, 0, 1);
+    float y = 0;
+    if (scale > 0.99) y = enlarged(picture, v.pixel, size);     // exactly the pixels of the video if it is as large as the monitor
+    else for (int i = 0; i < 4; ++i) y += picture.SampleLevel(smooth, (v.pixel + (float2(i & 1, i >> 1) - 0.5) / (2 * scale)) / size, 0).r / 4;
+    float r = world.SampleLevel(smooth, v.pixel / size, 0).r - 128 / 255.0, b = hdPicture.SampleLevel(smooth, v.pixel / size, 0).r - 128 / 255.0;
+    y = 1.164 * (y - 16 / 255.0);
+    return float4(brightened(float3(y + 1.596 * r, y - 0.813 * r - 0.392 * b, y + 2.017 * b)), 1);
+}
 float4 pixelMain(Varying v) : SV_Target {
     float4 top = sharp(picture, v.pixel, size, scale);
     if (rawTop != 0 && all(v.pixel >= 0) && all(v.pixel < size)) top.rgb = brightened(top.rgb);     // borders stay black
@@ -165,7 +189,7 @@ SIZE clientSize() {
 }
 
 // The picture keeps square pixels. Our own size covers the output, its few surplus columns are cropped evenly. Any other
-// size, such as 640x480 for videos, is shown completely with black borders.
+// size is shown completely with black borders.
 struct Mapping { double scale, left, top; };
 
 bool g_fullPage = false, g_widePage = false;
@@ -472,8 +496,8 @@ bool startPresenter(HWND window) {
     g_chain->GetBuffer(0, IID_PPV_ARGS(&back));
     g_device->CreateRenderTargetView(back.Get(), nullptr, &g_target);
     auto vertex = compile("vertexMain", "vs_5_0"), pixel = compile("pixelMain", "ps_5_0"), unpack = compile("unpackMain", "ps_5_0"),
-         shrink = compile("shrinkMain", "ps_5_0"), blur = compile("blurMain", "ps_5_0");
-    if (!g_target || !vertex || !pixel || !unpack || !shrink || !blur) {
+         shrink = compile("shrinkMain", "ps_5_0"), blur = compile("blurMain", "ps_5_0"), video = compile("videoMain", "ps_5_0");
+    if (!g_target || !vertex || !pixel || !unpack || !shrink || !blur || !video) {
         stopPresenter();
         return false;
     }
@@ -482,6 +506,7 @@ bool startPresenter(HWND window) {
     g_device->CreatePixelShader(unpack->GetBufferPointer(), unpack->GetBufferSize(), nullptr, &g_unpackShader);
     g_device->CreatePixelShader(shrink->GetBufferPointer(), shrink->GetBufferSize(), nullptr, &g_shrinkShader);
     g_device->CreatePixelShader(blur->GetBufferPointer(), blur->GetBufferSize(), nullptr, &g_blurShader);
+    g_device->CreatePixelShader(video->GetBufferPointer(), video->GetBufferSize(), nullptr, &g_videoShader);
     D3D11_SAMPLER_DESC s{};
     s.Filter = D3D11_FILTER_MIN_MAG_MIP_LINEAR;
     s.AddressU = s.AddressV = s.AddressW = D3D11_TEXTURE_ADDRESS_CLAMP;
@@ -493,7 +518,7 @@ bool startPresenter(HWND window) {
     if (!startHdWorld(g_device.Get())) logLine("no HD textures");
     startSkin(g_device.Get(), g_context.Get());
     startGpuTimes(g_device.Get());
-    return g_vertexShader && g_pixelShader && g_unpackShader && g_shrinkShader && g_blurShader && g_sampler && g_constants;
+    return g_vertexShader && g_pixelShader && g_unpackShader && g_shrinkShader && g_blurShader && g_videoShader && g_sampler && g_constants;
 }
 
 namespace {
@@ -518,6 +543,9 @@ void stopPresenter() {
     g_unpackShader.Reset();
     g_shrinkShader.Reset();
     g_blurShader.Reset();
+    g_videoShader.Reset();
+    for (auto &plane : g_video) plane = {};
+    g_videoSize = {};
     g_soft[0] = g_soft[1] = {};
     g_world = {};
     g_panel = {};
@@ -539,17 +567,80 @@ namespace {
 
 // Draws what has been uploaded and shows it. The interface is drawn once per picture of the game, because its list is gone afterwards.
 void show(bool again);
+void finishShowing();
+
+bool uploadVideo(const VideoPicture &video) {
+    if (g_videoSize.cx != video.width || g_videoSize.cy != video.height) {
+        g_videoSize = {};
+        for (int i = 0; i < 3; ++i) {
+            const CD3D11_TEXTURE2D_DESC d(DXGI_FORMAT_R8_UNORM, video.width / (i ? 2 : 1), video.height / (i ? 2 : 1), 1, 1, D3D11_BIND_SHADER_RESOURCE, D3D11_USAGE_DYNAMIC, D3D11_CPU_ACCESS_WRITE);
+            g_video[i] = {};
+            if (FAILED(g_device->CreateTexture2D(&d, nullptr, &g_video[i].texture)) || FAILED(g_device->CreateShaderResourceView(g_video[i].texture.Get(), nullptr, &g_video[i].view))) return false;
+        }
+        g_videoSize = {video.width, video.height};
+    }
+    const uint8_t *from = video.pixels;
+    for (int i = 0; i < 3; ++i) {
+        const int width = video.width / (i ? 2 : 1), height = video.height / (i ? 2 : 1);
+        D3D11_MAPPED_SUBRESOURCE m;
+        if (FAILED(g_context->Map(g_video[i].texture.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &m))) return false;
+        for (int y = 0; y < height; ++y, from += width) memcpy(static_cast<uint8_t *>(m.pData) + size_t(y) * m.RowPitch, from, width);
+        g_context->Unmap(g_video[i].texture.Get(), 0);
+    }
+    return true;
+}
+
+// Draws a video as large as the output allows. It keeps its shape, what is left stays black.
+bool showVideo(const VideoPicture &video) {
+    if (!updateBrightness() || !uploadVideo(video)) {
+        static bool said = false;
+        if (!said) logLine("a video of %dx%d cannot be shown", video.width, video.height);
+        said = true;
+        return false;
+    }
+    const SIZE out = clientSize();
+    const PanelImage panel = panelImage(out);
+    const float width = float(video.width), height = float(video.height);
+    const float scale = std::min(out.cx / width, out.cy / height), shownWidth = out.cx / scale, shownHeight = out.cy / scale;
+    const Constants c{{(width - shownWidth) / 2, (height - shownHeight) / 2}, {shownWidth, shownHeight}, {width, height}, scale};
+    g_context->UpdateSubresource(g_constants.Get(), 0, nullptr, &c, 0, 0);
+    DXGI_SWAP_CHAIN_DESC1 d{};
+    g_chain->GetDesc1(&d);
+    const D3D11_VIEWPORT viewport{0, 0, float(d.Width), float(d.Height), 0, 1};
+    g_context->RSSetViewports(1, &viewport);
+    g_context->OMSetRenderTargets(1, g_target.GetAddressOf(), nullptr);
+    g_context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+    g_context->VSSetShader(g_vertexShader.Get(), nullptr, 0);
+    g_context->VSSetConstantBuffers(0, 1, g_constants.GetAddressOf());
+    g_context->PSSetShader(g_videoShader.Get(), nullptr, 0);
+    g_context->PSSetConstantBuffers(0, 1, g_constants.GetAddressOf());
+    ID3D11ShaderResourceView *views[] = {g_video[0].view.Get(), g_video[1].view.Get(), g_video[2].view.Get(), g_brightness.view.Get()};
+    g_context->PSSetShaderResources(0, 4, views);
+    g_context->PSSetSamplers(0, 1, g_sampler.GetAddressOf());
+    g_context->Draw(3, 0);
+    g_context->PSSetShader(g_pixelShader.Get(), nullptr, 0);
+    drawPanel(panel);
+    finishShowing();
+    return true;
+}
 
 } // namespace
 
 void presentPicture(const void *pixels, int width, int height, int pitch) {
     g_shown = {};
+    const VideoPicture video = takeVideo();
     if (!g_device || !ensurePicture(width, height) || !ensureTexture(g_onBlack, "picture on black", width, height, true)) return;
     // The game must never wait for the graphics: its clock is tied to its pictures, and with a busy GPU Present was seen to
     // block for 46 seconds. A picture that cannot be shown in time is left out.
     if (g_ready && WaitForSingleObject(g_ready, 20) != WAIT_OBJECT_0) {
         if (++g_skipped % 50 == 1) logLine("%d pictures left out so far", g_skipped);
         return;
+    }
+    // If that fails, the picture of the game follows: whoever has waited must show something, or the monitor accepts nothing more.
+    if (video.pixels && showVideo(video)) return;
+    if (g_videoSize.cx) {
+        for (auto &plane : g_video) plane = {};
+        g_videoSize = {};
     }
     beginGpuTimes(g_context.Get());
     // HD compares the picture with the images of the game, so it needs the colours as they were drawn.
@@ -627,6 +718,11 @@ void show(bool again) {
     drawPanel(panel);
     gpuStep(g_context.Get(), "output");
     endGpuTimes(g_context.Get());
+    finishShowing();
+}
+
+// Shows what was drawn.
+void finishShowing() {
     if (++g_frames % 1000 == 0) logLine("%d frames", g_frames);
     if (g_captureRequested || (g_settings.captureInterval > 0 && g_frames % g_settings.captureInterval == 0)) capture();
     g_captureRequested = false;

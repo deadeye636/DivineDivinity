@@ -11,6 +11,7 @@
 #include "presenter.h"
 #include "settings.h"
 #include "skills.h"
+#include "videos.h"
 #include "weather.h"
 #include "window_parts.h"
 
@@ -609,6 +610,7 @@ bool startLayers(HMODULE original, LoadInstance load) {
     startWindowParts();
     startMapZoom();
     startMainMenu();
+    startVideos();
     logLine("zoom available, now %.2f", g_playerZoom);
     return true;
 }

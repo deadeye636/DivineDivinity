@@ -61,6 +61,7 @@
   - [x] Settings in one window with three pages (2026-12-26)
   - [x] [Setup program](../installer/README.md) that installs into the game or a copy of it, and removes the renderer again (2026-12-26). It also adds the [quest fixes](../docs/quest-fixes.md) GOG does not have. The HD textures are [created by the player](../docs/create-hd-textures.md)
   - [x] Main menu and loading screen fill wide screens, soft sides instead of black ones on all other pages, version of the renderer in the main menu (E16, E17, [renderer](../renderer/README.md#wide-screens), 2026-12-26)
+  - [x] Videos scaled to the monitor, also larger ones from a mod ([renderer](../renderer/README.md#videos), 2026-12-27)
   - [x] Our own windows in the look of the game ([renderer](../renderer/README.md#our-own-windows), 2026-12-25)
   - [x] (2026-12-25) ESC closes the topmost open window with each press; if none is open, the menu appears as before. Conversations and trade
     stay unchanged

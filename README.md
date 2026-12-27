@@ -24,6 +24,8 @@ You need Windows 11, a graphics card for Direct3D 11 and your own copy of the ga
 
 Your saved games stay. Start the setup again to update or to remove the renderer; Remove puts the game back as it was ([details](installer/README.md)).
 
+If you like, you can replace the videos of the game by [sharper ones](installer/README.md#sharper-videos-optional) in 720p, 1080p or 4K.
+
 ## HD textures
 
 The download does not contain the HD textures shown above. Without them the game shows its original textures, with zoom and all effects.

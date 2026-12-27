@@ -462,12 +462,15 @@ the `.bik` files from `static` with `binkw32.dll`. `0x40d1d0` controls the seque
 - By default, `BinkCopyToBuffer` writes directly to the frame buffer (`CVideoMem`). There is no size check. If the
   video is larger than the resolution, the game passes negative positions. Whether Bink handles them itself has not been verified;
   this is presumably the cause of the reported crashes of the 4K videos at a smaller resolution.
+- The call is at `0x49943c`, through the import at `0x6064c8` (return address `0x499442`). It returns 1 if Bink leaves a picture out to catch up; the game then shows nothing new. The video object of Bink starts with width, height,
+  number of pictures and number of the current one. Format 15 is YV12 with the red difference first, BT.601 from 16 to 235 (compared with the RGB output of the same picture on 2026-12-27).
+- "View Intro" in the main menu plays `kz.bik`.
 - There is a second path through a separate buffer (field `+0xc` of the video object equal to 0). The image then arrives at the renderer as a sprite
   through vtable `+0x28`. The constructor `0x4990f0` sets the field to 1.
 - If the image width differs from the video width, the game can switch to 640×480 before playback. This also depends on
   a call parameter and a setting (`0x40d2aa` to `0x40d33d`).
 
-A custom renderer can intercept `BinkCopyToBuffer` and scale the video itself. div_slashopt intercepts the same function,
+Our renderer intercepts `BinkCopyToBuffer` and scales the video itself ([renderer](../renderer/README.md#videos)). div_slashopt intercepts the same function,
 but only for the color format.
 
 ## Camera

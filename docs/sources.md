@@ -37,7 +37,7 @@ search results and has not been checked on the page itself.
 | Mod | What is known |
 |---|---|
 | [Font Enlargement Patch 2.0](https://steamcommunity.com/app/214170/discussions/0/828933455465091786/) | Larger text through a batch file in the `fonts` folder, see [check](#checked-mods). |
-| [HD/4K Experience](https://www.moddb.com/mods/stixsworldhds-hd4k-experience) | Cutscenes in 720p, 1080p and 4K, see [check](#checked-mods). |
+| [HD/4K Experience](https://www.moddb.com/mods/stixsworldhds-hd4k-experience) | Cutscenes in 720p, 1080p and 4K, see [check](#checked-mods). Players install it themselves. |
 | [ADDM](https://github.com/ArsTheBright/ADDM-A-Divine-Divinity-Mod) | Gameplay mod, repository as of 2024-08-04, see [check](#checked-mods). |
 | [Quality of Life](https://www.nexusmods.com/divinedivinity/mods/5) | Close windows with ESC, take everything, camera speed, see [check](#checked-mods). |
 | [PCGamingWiki](https://www.pcgamingwiki.com/wiki/Divine_Divinity) | Not accessible, look it up by hand. |
@@ -52,7 +52,7 @@ Their files are therefore not included in the project; anyone who wants to use a
 | Mod | Finding | Take over? |
 |---|---|---|
 | Font Enlargement Patch | For the general fonts it only copies the largest original size over the smaller ones, and does much the same for books. New are four dialogue fonts `verdana_*_1.fnt`. | No. The text should scale with the user interface (M6). |
-| 4K videos | Four Bink videos, 3840×2160 at 60 frames per second instead of 640×480 at 25, 2.6 GB in total. Measured on two single frames: not distorted, but cropped at the top and bottom, about a quarter of the image height is missing. | Support as an optional extra. They only run once the renderer accepts large videos, see [videos](original-engine.md#videos). |
+| 4K videos | Four Bink videos, 3840×2160 at 60 frames per second instead of 640×480 at 25, 2.6 GB in total. Measured on two single frames: not distorted, but cropped at the top and bottom, about a quarter of the image height is missing. | Supported as an optional extra since 2026-12-27, see the [guide](../installer/README.md#sharper-videos-optional) and [videos](../renderer/README.md#videos). Checked with the 4K version. |
 | ADDM | Changes the map (region 0), items, skills and texts. According to its instructions, old savegames are not compatible. The hero starts with all teleporter scrolls and divine skills. | No, that is a different game experience. The HD textures fit anyway. |
 | Quality of Life | Three functions: ESC closes open windows, a key (default space bar) takes everything from a container, `PanSpeed` slows down camera panning to 1 to 100 %. According to the description, ESC closes only the topmost window per key press and opens the menu as before when no window is open; outside of containers the space bar still pauses; books are pocketed instead of opened. Carrying capacity and partly rejected items are untested there. It hooks into the game as `version.dll` and changes code only in memory. It checks the SHA-256 of `div.exe` and knows only the Steam version (`cd9f7a07…`), so it does not run with our GOG file as it is. | Ideas yes, files no. The renderer can provide the functions itself later. |
 

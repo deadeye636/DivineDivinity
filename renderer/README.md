@@ -19,6 +19,7 @@ therefore writes to normal memory. Direct3D 11 scales the result up to the monit
 | `src/gpu_times.cpp` | test runs: time of the graphics card per step |
 | `src/skin.cpp` | frames, buttons and letters of the game for our own windows |
 | `src/main_menu.cpp` | main menu and loading screen on wide screens, version line |
+| `src/videos.cpp` | takes the videos over from the Bink library |
 | `src/map_zoom.cpp` | more zoom levels for the map in the journal |
 | `src/window_parts.cpp` | notes what the game draws into the buffers of windows |
 | `src/hd_images.cpp` | read HD packs, recognize images and figure layers of the game, load HD on demand |
@@ -212,6 +213,14 @@ The pages of the game are 1024×768 at most, so 104 columns are left on each sid
 
 At 4:3 nothing changes.
 
+### Videos
+
+The game copies a video into the middle of its picture, without scaling it or checking its size. `videos.cpp` takes the place of `BinkCopyToBuffer` and has the Bink library write the picture into a buffer of our own, in the size of the
+video. The presenter scales it to the monitor, keeps its shape and leaves the rest black. So a video may have any size with even width and height, and it does not matter that the game switches to 640×480 before some of them.
+
+Bink delivers brightness and colour separately (YV12), and the graphics card calculates the colours. That makes 4K possible: copying a picture of 3840×2160 takes a
+ninth of the time it takes as RGB, where it would be the slowest step. Tried with all four videos of the [4K mod](../docs/sources.md#checked-mods), Bink left no picture out (2026-12-27). The log notes this number at the end of each video.
+
 ### Version in the main menu
 
 The game writes its version into the lower right corner. The renderer appends its own, so one glance tells whether it runs: `Divine Divinity-V1.0062a + HD Renderer 0.1.4`. Without HD packs the line ends with "no HD textures".
@@ -380,7 +389,7 @@ A log is written to `dd_renderer.log`.
 
 The image width is rounded up to a multiple of 8, so at 3840×2400 it is 1232 instead of 1229. The output cuts off the excess
 on both sides so that the pixels stay square.
-Other sizes such as 640×480 before videos appear in full, with black borders.
+Other sizes appear in full, with black borders. [Videos](#videos) are drawn on their own.
 
 On exit the renderer does not release its textures one by one; Windows does that. On 2026-12-24 the game twice kept running for another 24 to 75 seconds after the
 window was closed, stuck in memory management. This could not be reproduced later; that the individual releases were the cause is likely but not proven.

@@ -26,6 +26,20 @@ If GOG repairs the game, the renderer may be gone. Then start the setup and pres
 
 No rights of an administrator are needed. If Windows does not allow changes in the folder of the game, use a copy. The program is not signed, so Windows may warn before the first start.
 
+### Sharper videos (optional)
+
+The game has four videos with 640×480 pixels. The renderer enlarges them to the height of the monitor, and it plays larger ones as well. The mod [HD/4K Experience](https://www.moddb.com/mods/stixsworldhds-hd4k-experience) offers
+the same four in 720p, 1080p and 4K. It is made by someone else and has no license, so it is not part of the setup.
+
+1. Install the renderer first. Without it, larger videos may crash the game.
+2. Open the folder of the game, and in it the folder `static`. Copy `larian.bik`, `kz.bik`, `scene1.bik` and `scene2.bik` to a safe place.
+3. Download the mod in the size of your monitor and unpack it. The 4K version takes 2.6 GB.
+4. Copy its four files into `static` and replace the old ones.
+
+"View Intro" in the main menu shows whether it worked. To go back, copy the saved files into `static` again. Do this before you remove the renderer too, because Remove does not touch the videos.
+
+The 4K version is made for 16:9 and shows about a quarter less at the top and bottom than the original. Its 60 pictures per second need a fairly quick processor. If the picture jerks, take a smaller size.
+
 ### More options
 
 - **Use a copy** and leave the installed game as it is. The copy takes about 2.5 GB. The uninstaller and the shortcut of GOG are left out, because both point to the installed game. If copying stops, the next
