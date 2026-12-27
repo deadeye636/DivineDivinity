@@ -51,8 +51,9 @@ constexpr uint32_t kFloorKind = 1, kFigureKind = 3, kMips = 3;
 
 struct Place { HANDLE file; uint64_t offset; uint32_t size; int16_t left, top; uint16_t width, height, hdWidth, hdHeight; };
 std::unordered_map<uint64_t, Place> g_sprites, g_floor;    // by hash of the original pixels
-std::unordered_map<int, Place> g_byNumber;     // images of the interface bank
-constexpr uint32_t kInterfaceBank = 8;
+std::unordered_map<uint32_t, Place> g_byNumber;    // images of the banks of the interface, by numberOf
+constexpr bool ofInterface(uint32_t bank) { return bank == 8 || bank == 12; }
+constexpr uint32_t numberOf(uint32_t bank, uint32_t index) { return bank << 16 | index; }
 bool g_opened = false;
 
 // The layers of the figures are a million entries, too many to keep. This only says where to read them.
@@ -124,7 +125,7 @@ void openPack(const std::string &path) {
             continue;
         }
         target.emplace(e.source, placeOf(file, e));
-        if (h.kind == 0 && h.bank == kInterfaceBank && !e.key[1]) g_byNumber.emplace(e.key[0], placeOf(file, e));
+        if (h.kind == 0 && ofInterface(h.bank) && !e.key[1]) g_byNumber.emplace(numberOf(h.bank, e.key[0]), placeOf(file, e));
     }
     if (broken) logLine("%s: %d entries do not fit", path.c_str(), broken);
 }
@@ -609,11 +610,11 @@ bool openPacks() {
 
 bool packsAvailable() { return !g_sprites.empty() || !g_floor.empty() || !g_figures.empty(); }
 
-bool hasPackImage(int bank, int index) { return bank == kInterfaceBank && g_byNumber.count(index); }
+bool hasPackImage(int bank, int index) { return g_byNumber.count(numberOf(bank, index)) != 0; }
 
 std::shared_ptr<HdImage> packImage(ID3D11Device *device, int bank, int index) {
-    const auto found = g_byNumber.find(index);
-    if (bank != kInterfaceBank || found == g_byNumber.end()) return nullptr;
+    const auto found = g_byNumber.find(numberOf(bank, index));
+    if (found == g_byNumber.end()) return nullptr;
     const Place &p = found->second;
     auto image = std::make_shared<OwnImage>();
     if (!createTexture(device, p, &image->hd)) return nullptr;

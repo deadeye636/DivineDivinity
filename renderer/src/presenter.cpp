@@ -39,6 +39,10 @@ Texture g_onBlack, g_onWhite, g_world, g_panel, g_brightness;
 Texture g_picture;                  // the interface with its opacity, made from the two above by the graphics card
 ComPtr<ID3D11RenderTargetView> g_pictureTarget;
 ComPtr<ID3D11PixelShader> g_unpackShader;
+// The page in small and blurred, for what is left beside it. The second one holds the step in between.
+constexpr int kSoftWidth = 128, kSoftHeight = 96;
+struct { ComPtr<ID3D11ShaderResourceView> view; ComPtr<ID3D11RenderTargetView> target; } g_soft[2];
+ComPtr<ID3D11PixelShader> g_shrinkShader, g_blurShader;
 WorldLayer g_layer;
 int g_frames = 0, g_captures = 0, g_skipped = 0;
 HRESULT g_lastPresent = S_OK;
@@ -54,7 +58,8 @@ struct Constants {
     float size[2], scale, hasWorld;
     float worldSize[2], worldOrigin[2]; // origin: place of the centre of the picture in the world picture
     float zoom, hasHd, hdInterface, rawWorld; // raw: the brightness is not in the world picture yet
-    float rawTop, unused[3];                  // the same for the interface
+    float rawTop, hasSoft, blurStep[2];       // raw: the same for the interface. Soft: there is something to fill beside the page
+    float page[4];                            // left, top, width and height in the picture
 };
 
 // Each picture pixel keeps a flat centre and blends only over the width of one output pixel at its border. That looks
@@ -63,13 +68,15 @@ const char kShader[] = R"(
 cbuffer Constants : register(b0) {
     float2 origin, extent, size; float scale, hasWorld;
     float2 worldSize, worldOrigin; float zoom, hasHd, hdInterface, rawWorld;
-    float rawTop;
+    float rawTop, hasSoft; float2 blurStep;
+    float4 page;
 };
 Texture2D picture : register(t0);
 Texture2D world : register(t1);
 Texture2D hdPicture : register(t2);
 Texture2D brightness : register(t3);
 Texture2D interfaceHd : register(t4);
+Texture2D soft : register(t5);
 SamplerState smooth : register(s0);
 struct Varying { float4 position : SV_Position; float2 pixel : TEXCOORD; };
 Varying vertexMain(uint id : SV_VertexID) {
@@ -96,6 +103,33 @@ float4 unpackMain(float4 position : SV_Position) : SV_Target {
     float3 colour = picture.Load(at).rgb;
     return float4(colour, hasWorld == 0 ? 1 : 1 - saturate(world.Load(at).g - colour.g));
 }
+// The page once more in small. Four by four samples between the pixels cover all of them.
+float4 shrinkMain(Varying v) : SV_Target {
+    float3 sum = 0;
+    for (int y = 0; y < 4; ++y)
+        for (int x = 0; x < 4; ++x) sum += picture.SampleLevel(smooth, (v.pixel + (float2(x, y) - 1.5) / 4 * page.zw * blurStep) / size, 0).rgb;
+    return float4(sum / 16, 1);
+}
+float4 blurMain(Varying v) : SV_Target {
+    float3 sum = 0;
+    float weights = 0;
+    for (int i = -12; i <= 12; ++i) {
+        float weight = exp(-i * i / 50.0);
+        sum += picture.SampleLevel(smooth, v.pixel / size + i * blurStep, 0).rgb * weight;
+        weights += weight;
+    }
+    return float4(sum / weights, 1);
+}
+// Beside the page: its mirror image, blurred, and darker towards the border of the screen. The noise hides the steps of dark colours.
+float3 beside(float2 pixel, float2 position) {
+    float2 at = (pixel - page.xy) / page.zw;
+    float2 outside = max(-at, at - 1);
+    float away = max(outside.x, outside.y);
+    if (hasSoft == 0 || away <= 0) return 0;
+    float3 c = soft.SampleLevel(smooth, 1 - abs(1 - abs(at)), 0).rgb * lerp(0.5, 0.2, saturate(away * 5));
+    float noise = frac(52.9829189 * frac(dot(position, float2(0.06711056, 0.00583715))));
+    return brightened(c) + (noise - 0.5) / 255;
+}
 float4 pixelMain(Varying v) : SV_Target {
     float4 top = sharp(picture, v.pixel, size, scale);
     if (rawTop != 0 && all(v.pixel >= 0) && all(v.pixel < size)) top.rgb = brightened(top.rgb);     // borders stay black
@@ -105,7 +139,8 @@ float4 pixelMain(Varying v) : SV_Target {
         // Without a world below, soft outlines show the original.
         top = hasWorld == 0 ? float4(hd.rgb + top.rgb * (1 - hd.a), 1) : hd;
     }
-    if (hasWorld == 0) return float4(top.rgb, 1);
+    // What the game draws beside the page lies on black, which counts as empty.
+    if (hasWorld == 0) return float4(top.rgb + beside(v.pixel, v.position.xy) * (1 - saturate(4 * max(top.r, max(top.g, top.b)))), 1);
     float2 place = (v.pixel - size / 2) / zoom + worldOrigin;
     float3 below = 0;
     if (hasHd == 0) below = sharp(world, place, worldSize, scale * zoom).rgb;
@@ -133,14 +168,7 @@ SIZE clientSize() {
 // size, such as 640x480 for videos, is shown completely with black borders.
 struct Mapping { double scale, left, top; };
 
-bool g_fullPage = false;
-
-// The pages come in three sizes, and the game takes the largest one that fits.
-SIZE pageSize(SIZE view) {
-    for (const SIZE page : {SIZE{1024, 768}, SIZE{800, 600}})
-        if (view.cx >= page.cx && view.cy >= page.cy) return page;
-    return {640, 480};
-}
+bool g_fullPage = false, g_widePage = false;
 
 Mapping mapping() {
     const SIZE out = clientSize();
@@ -154,6 +182,13 @@ Mapping mapping() {
     const double x = double(out.cx) / in.cx, y = double(out.cy) / in.cy;
     const double scale = in.cx == view.cx && in.cy == view.cy ? std::max(x, y) : std::min(x, y);
     return {scale, (in.cx - out.cx / scale) / 2, (in.cy - out.cy / scale) / 2};
+}
+
+// Where the page lies in the picture of the game.
+RECT pagePlace(SIZE picture) {
+    const SIZE page = pageSize(viewSize());
+    const LONG left = (picture.cx - page.cx) / 2, top = (picture.cy - page.cy) / 2;
+    return {left, top, left + page.cx, top + page.cy};
 }
 
 bool ensureTexture(Texture &t, const char *name, int width, int height, bool raw = false) {
@@ -258,6 +293,56 @@ void unpackPicture(const void *pixels, int pitch, const WORD *white) {
     g_context->PSSetShaderResources(0, 2, none);
 }
 
+bool ensureSoft() {
+    if (g_soft[1].target) return true;
+    for (auto &s : g_soft) {
+        const CD3D11_TEXTURE2D_DESC d(DXGI_FORMAT_R16G16B16A16_FLOAT, kSoftWidth, kSoftHeight, 1, 1, D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_RENDER_TARGET);
+        ComPtr<ID3D11Texture2D> texture;
+        if (FAILED(g_device->CreateTexture2D(&d, nullptr, &texture)) || FAILED(g_device->CreateShaderResourceView(texture.Get(), nullptr, &s.view)) ||
+            FAILED(g_device->CreateRenderTargetView(texture.Get(), nullptr, &s.target))) {
+            g_soft[0] = g_soft[1] = {};
+            return false;
+        }
+    }
+    return true;
+}
+
+// Blurs the page for what is left beside it.
+bool softenPage(const RECT &page) {
+    if (!ensureSoft()) return false;
+    const float left = float(page.left), top = float(page.top), width = float(page.right - page.left), height = float(page.bottom - page.top);
+    ID3D11ShaderResourceView *const none = nullptr;
+    const D3D11_VIEWPORT viewport{0, 0, float(kSoftWidth), float(kSoftHeight), 0, 1};
+    g_context->RSSetViewports(1, &viewport);
+    g_context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+    g_context->VSSetShader(g_vertexShader.Get(), nullptr, 0);
+    g_context->VSSetConstantBuffers(0, 1, g_constants.GetAddressOf());
+    g_context->PSSetConstantBuffers(0, 1, g_constants.GetAddressOf());
+    g_context->PSSetSamplers(0, 1, g_sampler.GetAddressOf());
+    auto draw = [&](ID3D11PixelShader *shader, ID3D11ShaderResourceView *from, ID3D11RenderTargetView *to, const Constants &c) {
+        g_context->UpdateSubresource(g_constants.Get(), 0, nullptr, &c, 0, 0);
+        g_context->PSSetShaderResources(0, 1, &none);
+        g_context->OMSetRenderTargets(1, &to, nullptr);
+        g_context->PSSetShader(shader, nullptr, 0);
+        g_context->PSSetShaderResources(0, 1, &from);
+        g_context->Draw(3, 0);
+    };
+    Constants c{{left, top}, {width, height}, {float(g_picture.size.cx), float(g_picture.size.cy)}};
+    c.page[2] = width;
+    c.page[3] = height;
+    c.blurStep[0] = 1.f / kSoftWidth;
+    c.blurStep[1] = 1.f / kSoftHeight;
+    draw(g_shrinkShader.Get(), g_picture.view.Get(), g_soft[0].target.Get(), c);
+    Constants across{{0, 0}, {1, 1}, {1, 1}}, down = across;
+    across.blurStep[0] = 1.f / kSoftWidth;
+    down.blurStep[1] = 1.f / kSoftHeight;
+    draw(g_blurShader.Get(), g_soft[0].view.Get(), g_soft[1].target.Get(), across);
+    draw(g_blurShader.Get(), g_soft[1].view.Get(), g_soft[0].target.Get(), down);
+    g_context->PSSetShaderResources(0, 1, &none);
+    g_context->OMSetRenderTargets(0, nullptr, nullptr);
+    return true;
+}
+
 void capture() {
     ComPtr<ID3D11Texture2D> back, copy;
     if (FAILED(g_chain->GetBuffer(0, IID_PPV_ARGS(&back)))) return;
@@ -327,6 +412,12 @@ void drawPanel(const PanelImage &image) {
 
 } // namespace
 
+SIZE pageSize(SIZE view) {
+    for (const SIZE page : {SIZE{1024, 768}, SIZE{800, 600}})
+        if (view.cx >= page.cx && view.cy >= page.cy) return page;
+    return {640, 480};
+}
+
 bool startPresenter(HWND window) {
     if (g_device && window == g_window) return true;
     stopPresenter();
@@ -380,14 +471,17 @@ bool startPresenter(HWND window) {
     ComPtr<ID3D11Texture2D> back;
     g_chain->GetBuffer(0, IID_PPV_ARGS(&back));
     g_device->CreateRenderTargetView(back.Get(), nullptr, &g_target);
-    auto vertex = compile("vertexMain", "vs_5_0"), pixel = compile("pixelMain", "ps_5_0"), unpack = compile("unpackMain", "ps_5_0");
-    if (!g_target || !vertex || !pixel || !unpack) {
+    auto vertex = compile("vertexMain", "vs_5_0"), pixel = compile("pixelMain", "ps_5_0"), unpack = compile("unpackMain", "ps_5_0"),
+         shrink = compile("shrinkMain", "ps_5_0"), blur = compile("blurMain", "ps_5_0");
+    if (!g_target || !vertex || !pixel || !unpack || !shrink || !blur) {
         stopPresenter();
         return false;
     }
     g_device->CreateVertexShader(vertex->GetBufferPointer(), vertex->GetBufferSize(), nullptr, &g_vertexShader);
     g_device->CreatePixelShader(pixel->GetBufferPointer(), pixel->GetBufferSize(), nullptr, &g_pixelShader);
     g_device->CreatePixelShader(unpack->GetBufferPointer(), unpack->GetBufferSize(), nullptr, &g_unpackShader);
+    g_device->CreatePixelShader(shrink->GetBufferPointer(), shrink->GetBufferSize(), nullptr, &g_shrinkShader);
+    g_device->CreatePixelShader(blur->GetBufferPointer(), blur->GetBufferSize(), nullptr, &g_blurShader);
     D3D11_SAMPLER_DESC s{};
     s.Filter = D3D11_FILTER_MIN_MAG_MIP_LINEAR;
     s.AddressU = s.AddressV = s.AddressW = D3D11_TEXTURE_ADDRESS_CLAMP;
@@ -399,7 +493,7 @@ bool startPresenter(HWND window) {
     if (!startHdWorld(g_device.Get())) logLine("no HD textures");
     startSkin(g_device.Get(), g_context.Get());
     startGpuTimes(g_device.Get());
-    return g_vertexShader && g_pixelShader && g_unpackShader && g_sampler && g_constants;
+    return g_vertexShader && g_pixelShader && g_unpackShader && g_shrinkShader && g_blurShader && g_sampler && g_constants;
 }
 
 namespace {
@@ -422,6 +516,9 @@ void stopPresenter() {
     g_onBlack = {};
     g_onWhite = {};
     g_unpackShader.Reset();
+    g_shrinkShader.Reset();
+    g_blurShader.Reset();
+    g_soft[0] = g_soft[1] = {};
     g_world = {};
     g_panel = {};
     g_constants.Reset();
@@ -499,6 +596,11 @@ void show(bool again) {
                                                {float(m.scale), float(-m.left * m.scale), float(-m.top * m.scale)});
     }
     ID3D11ShaderResourceView *const hdInterface = g_shownInterface.Get();
+    const SIZE view = viewSize();
+    const RECT page = pagePlace({width, height});
+    // Less than one pixel of the page comes from rounding the width of the picture.
+    const bool soft = !zoomed && g_fullPage && !g_widePage && width == view.cx && height == view.cy && brightness &&
+                      (page.left - m.left >= 1 || page.top - m.top >= 1) && softenPage(page);
     gpuStep(g_context.Get(), "interface");
     const Constants c{{float(m.left), float(m.top)}, {float(out.cx / m.scale), float(out.cy / m.scale)},
                       {float(width), float(height)}, float(m.scale), zoomed ? 1.0f : 0.0f,
@@ -506,7 +608,8 @@ void show(bool again) {
                       {width / 2.0f - g_layer.left, height / 2.0f - g_layer.top}, float(g_layer.zoom),
                       hdPicture ? 1.0f : 0.0f, hdInterface ? 1.0f : 0.0f,
                       wantHd && !(hdPicture && g_settings.hdView) ? 1.0f : 0.0f,
-                      brightness && g_brightnessChanged ? 1.0f : 0.0f, {}};
+                      brightness && g_brightnessChanged ? 1.0f : 0.0f, soft ? 1.0f : 0.0f, {},
+                      {float(page.left), float(page.top), float(page.right - page.left), float(page.bottom - page.top)}};
     g_context->UpdateSubresource(g_constants.Get(), 0, nullptr, &c, 0, 0);
     const D3D11_VIEWPORT viewport{0, 0, float(d.Width), float(d.Height), 0, 1};
     g_context->RSSetViewports(1, &viewport);
@@ -517,8 +620,8 @@ void show(bool again) {
     g_context->PSSetShader(g_pixelShader.Get(), nullptr, 0);
     g_context->PSSetConstantBuffers(0, 1, g_constants.GetAddressOf());
     ID3D11ShaderResourceView *views[] = {g_picture.view.Get(), zoomed ? g_world.view.Get() : nullptr, hdPicture,
-                                         brightness ? g_brightness.view.Get() : nullptr, hdInterface};
-    g_context->PSSetShaderResources(0, 5, views);
+                                         brightness ? g_brightness.view.Get() : nullptr, hdInterface, soft ? g_soft[0].view.Get() : nullptr};
+    g_context->PSSetShaderResources(0, 6, views);
     g_context->PSSetSamplers(0, 1, g_sampler.GetAddressOf());
     g_context->Draw(3, 0);
     drawPanel(panel);
@@ -543,7 +646,17 @@ void show(bool again) {
 } // namespace
 
 void setWorldLayer(const WorldLayer &layer) { g_layer = layer; }
-void setFullPage(bool page) { g_fullPage = page; }
+void setFullPage(bool page, bool wide) {
+    g_fullPage = page;
+    g_widePage = wide;
+}
+
+RECT shownOfPage() {
+    const SIZE view = viewSize(), page = pageSize(view), out = outputSize();
+    const double scale = std::min(double(out.cx) / page.cx, double(out.cy) / page.cy);
+    const double left = std::max((view.cx - out.cx / scale) / 2, 0.0), top = std::max((view.cy - out.cy / scale) / 2, 0.0);
+    return {LONG(std::floor(left)), LONG(std::floor(top)), LONG(std::ceil(view.cx - left)), LONG(std::ceil(view.cy - top))};
+}
 
 void setGammaRamp(const WORD *red, const WORD *green, const WORD *blue) {
     memcpy(g_ramp[0], red, sizeof g_ramp[0]);

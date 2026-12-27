@@ -79,4 +79,5 @@ You need Visual Studio with C++.
 Code and documentation are free to use under the [MIT license](LICENSE).
 
 The game and its graphics belong to Larian Studios. This is an unofficial project without any connection to them. The repository contains no game files and no
-textures. The only exception are the screenshots on this page, which the MIT license does not cover.
+textures, with two exceptions that the MIT license does not cover: the screenshots on this page, and the piece of forest behind the logo of the main menu (`renderer/src/menu-behind-logo.jpg` with its masks),
+which was drawn anew after the original. The logo and the rest of the picture come from your game.

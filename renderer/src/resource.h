@@ -1,0 +1,2 @@
+#define IDR_MENU_BEHIND_LOGO 101
+#define IDR_MENU_MASKS 102

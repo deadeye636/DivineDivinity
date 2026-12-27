@@ -23,6 +23,7 @@ struct HdImage {
     // Set by the loading thread, for short texts at once; valid once `ready` is true.
     Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> hd;
     int left = 0, top = 0, hdWidth = 0, hdHeight = 0;           // place in the original in world pixels, size in texels
+    float enlarged = 1, shiftX = 0, shiftY = 0;                 // for the main menu only: shows it larger and at another place
     std::atomic<bool> ready{false};
     // Figures: the loading thread sets the layers, bottom one first. The drawing thread stacks them into `hd`, whose colours are
     // then multiplied by their opacity, and calls finishFigure.
@@ -45,7 +46,7 @@ void __cdecl cutImage(uint32_t image, uint32_t shape, uint32_t *result, int *siz
 // The image a result was cut from and the part of it that is left. Null for all others.
 std::shared_ptr<HdImage> uncutImage(ID3D11Device *device, uint32_t address, RECT *rest);
 std::shared_ptr<HdImage> floorImage(ID3D11Device *device, uint32_t base, uint32_t overlay);
-// An image of the interface (bank 8) by its number, loaded at once and not kept. Without `original`.
+// An image of the interface (banks 8 and 12) by its number, loaded at once and not kept. Without `original`.
 bool hasPackImage(int bank, int index);
 std::shared_ptr<HdImage> packImage(ID3D11Device *device, int bank, int index);
 void finishFigure(HdImage &image, ID3D11ShaderResourceView *stacked);

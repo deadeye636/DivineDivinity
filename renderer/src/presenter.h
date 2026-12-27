@@ -19,8 +19,12 @@ struct WorldLayer {
 };
 void setWorldLayer(const WorldLayer &layer);
 // The next pictures show a page that covers the screen, such as a menu, the journal or the map. It fills the output at every size of the
-// interface.
-void setFullPage(bool page);
+// interface, and what is left beside it shows the page once more, soft and dark. `wide`: it fills the whole picture, nothing is left.
+void setFullPage(bool page, bool wide);
+// Such pages come in three sizes, and the game takes the largest one that fits.
+SIZE pageSize(SIZE view);
+// The part of the picture of the game that is visible while it shows such a page.
+RECT shownOfPage();
 
 // 256 values from 0 to 65535 per channel
 void setGammaRamp(const WORD *red, const WORD *green, const WORD *blue);

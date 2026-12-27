@@ -17,13 +17,15 @@ $vcvars = Join-Path $vs 'VC\Auxiliary\Build\vcvarsall.bat'
 
 New-Item -ItemType Directory -Force $out | Out-Null
 $src = Join-Path $PSScriptRoot 'src'
+$version = (Get-Content -Raw (Join-Path $root 'VERSION')).Trim()
 $cmdFile = Join-Path $out 'build.cmd'
 @"
 @echo off
 set "PATH=%PATH%;$(Split-Path $vswhere)"
 call "$vcvars" x86 >nul || exit /b 1
 cd /d "$out"
-cl /nologo /MP /utf-8 /std:c++17 /O2 /W4 /EHsc /MT /LD /D_CRT_SECURE_NO_WARNINGS /DNOMINMAX "$src\*.cpp" /Fe:dd_renderer.dll /link /MAP /DEF:"$src\plugin.def" d3d11.lib dxgi.lib d3dcompiler.lib dxguid.lib user32.lib gdi32.lib winmm.lib
+rc /nologo /i "$src" /fo renderer.res "$src\renderer.rc" || exit /b 1
+cl /nologo /MP /utf-8 /std:c++17 /O2 /W4 /EHsc /MT /LD /D_CRT_SECURE_NO_WARNINGS /DNOMINMAX /DRENDERER_VERSION=\"$version\" "$src\*.cpp" renderer.res /Fe:dd_renderer.dll /link /MAP /DEF:"$src\plugin.def" d3d11.lib dxgi.lib d3dcompiler.lib dxguid.lib ole32.lib windowscodecs.lib user32.lib gdi32.lib winmm.lib
 "@ | Set-Content -Encoding ascii $cmdFile
 cmd /c $cmdFile
 if ($LASTEXITCODE -ne 0) { throw "Build failed ($LASTEXITCODE)" }

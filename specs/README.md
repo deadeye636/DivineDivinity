@@ -60,6 +60,7 @@
   - [x] Map in the journal: two more zoom levels, up to 1/2 of the world ([renderer](../renderer/README.md#map-in-the-journal), 2026-12-25)
   - [x] Settings in one window with three pages (2026-12-26)
   - [x] [Setup program](../installer/README.md) that installs into the game or a copy of it, and removes the renderer again (2026-12-26). It also adds the [quest fixes](../docs/quest-fixes.md) GOG does not have. The HD textures are [created by the player](../docs/create-hd-textures.md)
+  - [x] Main menu and loading screen fill wide screens, soft sides instead of black ones on all other pages, version of the renderer in the main menu (E16, E17, [renderer](../renderer/README.md#wide-screens), 2026-12-26)
   - [x] Our own windows in the look of the game ([renderer](../renderer/README.md#our-own-windows), 2026-12-25)
   - [x] (2026-12-25) ESC closes the topmost open window with each press; if none is open, the menu appears as before. Conversations and trade
     stay unchanged
@@ -93,3 +94,6 @@ E1 to E7 were decided on 2026-12-19, E2 and E7 extended on 2026-12-22. New point
 - [x] **E11** Cheats: a window of its own with Ctrl+H, only with `cheats=1` in `dd_renderer.ini` (2026-12-24).
 - [x] **E12** The repository is in English. Our windows speak English and German (2026-12-25).
 - [x] **E13** Our windows get the look of the game together with the HD interface, not before. Otherwise their graphics would have to be done twice (2026-12-25).
+- [x] **E16** The renderer appends its version to that of the game in the main menu. It does not replace it, so the version of the game stays visible (2026-12-26).
+- [x] **E17** Pages on wide screens: the picture of the main menu and the loading screen is enlarged until it fills the screen, the logo keeps its size. Only the background behind the logo is delivered. Drawing new sides was tried
+  and dropped, because it looked pieced together. All other pages get soft sides. The pages themselves are not made wider, because the game only knows layouts for 640, 800 and 1024 pixels (2026-12-26). E14 and E15 are not in use.

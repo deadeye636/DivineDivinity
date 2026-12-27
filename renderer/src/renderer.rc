@@ -1,0 +1,5 @@
+#include <windows.h>
+#include "resource.h"
+
+IDR_MENU_BEHIND_LOGO RCDATA "menu-behind-logo.jpg"
+IDR_MENU_MASKS RCDATA "menu-logo-masks.png"

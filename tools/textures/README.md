@@ -20,6 +20,7 @@ To create the textures for playing, follow the [guide](../../docs/create-hd-text
 | `world.py` | Reads the floor of the game world and finds the most typical surroundings for each floor piece |
 | `walls.py` | Finds usual neighbors of wall parts and straightens slanted surfaces |
 | `probe.py` | Texture probe: create sheets for ComfyUI, cut up and compare results |
+| `menu.py` | Draws what lies behind the logo of the main menu |
 | `compare.html` | Template of the comparison page |
 
 ```powershell
@@ -114,3 +115,17 @@ uv run --no-project @with python tools/textures/maps.py upscale
 uv run --no-project @with python tools/textures/maps.py pack
 uv run --no-project @with python tools/textures/maps.py install work
 ```
+
+## Background behind the logo
+
+On wide screens the renderer enlarges the picture of the main menu (`CPacked.12/1338`), but not its logo ([renderer](../../renderer/README.md#wide-screens)). `menu.py` draws the forest that shows where the logo was. It needs ComfyUI
+with the checkpoint `DreamShaper8_pruned.safetensors` (Stable Diffusion 1.5) besides the two models for enlarging.
+
+```powershell
+uv run --no-project @with python tools/textures/menu.py mask        # what counts as logo and what is drawn anew, assets/hd/menu/mask.png
+uv run --no-project @with python tools/textures/menu.py draw 6      # drafts 1 to 6: shown_*.png as in the game at 16:9, scene_*.png without the logo
+uv run --no-project @with python tools/textures/menu.py finish 3    # enlarges draft 3 and writes both files to renderer/src
+```
+
+Between the letters the model has less freedom, so that trunks go on. The file in `renderer/src` holds only what the model has drawn. Its soft border resembles the original, because there it has to fit;
+farther out there are smeared colours. `finish` needs the draft from `draw`, or a single one from `draft 3`.

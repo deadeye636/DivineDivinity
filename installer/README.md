@@ -5,8 +5,10 @@ One program for the player: `DivineDivinityHD-Setup.exe`. It puts the renderer i
 ![Setup with the folder of the game and the button Install](../docs/images/setup.png)
 
 ```powershell
-pwsh -NoProfile -File installer/build.ps1 -Version 0.1.3     # builds the renderer and build/installer/DivineDivinityHD-Setup.exe
+pwsh -NoProfile -File installer/build.ps1     # builds the renderer and build/installer/DivineDivinityHD-Setup.exe
 ```
+
+The version is in the file `VERSION` in the main folder. The setup carries it in its properties, and the renderer shows it in the main menu.
 
 ## What it does
 

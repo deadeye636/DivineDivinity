@@ -18,6 +18,7 @@ therefore writes to normal memory. Direct3D 11 scales the result up to the monit
 | `src/motion.cpp` | pictures between the ticks of the game |
 | `src/gpu_times.cpp` | test runs: time of the graphics card per step |
 | `src/skin.cpp` | frames, buttons and letters of the game for our own windows |
+| `src/main_menu.cpp` | main menu and loading screen on wide screens, version line |
 | `src/map_zoom.cpp` | more zoom levels for the map in the journal |
 | `src/window_parts.cpp` | notes what the game draws into the buffers of windows |
 | `src/hd_images.cpp` | read HD packs, recognize images and figure layers of the game, load HD on demand |
@@ -192,10 +193,29 @@ allows two more levels, 1/4 and 1/2. The game itself works out markers, explored
 The Ctrl+Z window sets the size of bar, windows and texts from 60 to 125 %. It takes effect with the next start of the game, because the game lays out its
 interface for the size of its picture. A smaller interface is a larger picture: 100 % is 768 lines, 80 % is 960. `layers.cpp` corrects the zoom by the
 same factor, so the world keeps its size. Menus, journal and map are pages of fixed size; the presenter always enlarges them to
-the whole screen.
+the height of the screen.
 
 The value is `view_height` in `dd_renderer.ini`. The slider also writes `width` and `height` in `config.div`, and the renderer brings `slashed-software.cfg` in line
 at the start.
+
+### Wide screens
+
+The pages of the game are 1024×768 at most, so 104 columns are left on each side at 16:10 and 171 at 16:9. Layout, texts and click areas of the pages stay as they are.
+
+- **Main menu and loading screen:** both show the same picture. `main_menu.cpp` enlarges it until it fills the screen: 1.2 times at 16:10, 1.33 times at 16:9. The upper edge stays, a sixth or a quarter is missing at the bottom.
+  The logo keeps its size and place, else it would reach into the entries of the menu. With an interface above 100 % it is about 9 % smaller than in the original, whose smaller pictures have a larger logo.
+  - What lies behind the logo is not in the game. It comes from `src/menu-behind-logo.jpg`, and `src/menu-logo-masks.png` says which pixels belong to the logo. Both are built into the DLL, made by [`menu.py`](../tools/textures/README.md#background-behind-the-logo).
+  - Everything else comes from `static/backe.tga` of the game. The finished picture takes the place of that of the game when it is submitted, so the original draws it below all texts.
+  - In HD there are three layers instead: the picture from the HD pack, the background behind the logo, and the logo from the HD pack.
+  - The loading screen of the game takes the picture of 800×600 unless the screen is exactly 640 or 1024 wide. Bar and hint stay at the lower edge of the visible part.
+- **All other pages:** the presenter fills the rest with a mirrored, blurred and darkened copy of the page. Pages that are black at the edge keep black sides.
+
+At 4:3 nothing changes.
+
+### Version in the main menu
+
+The game writes its version into the lower right corner. The renderer appends its own, so one glance tells whether it runs: `Divine Divinity-V1.0062a + HD Renderer 0.1.4`. Without HD packs the line ends with "no HD textures".
+The number comes from the file `VERSION`. Only the memory of the running game is changed.
 
 ### Our own windows
 

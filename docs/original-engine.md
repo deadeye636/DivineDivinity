@@ -439,6 +439,14 @@ Read in `div.exe` 1.0.0.62 and `slash4.dll` on 2026-12-25 and tried out in the g
   wait: with 60 pictures per second there are then 30 ticks (measured on 2026-12-26). `0x4ab4b4` starts the picture before this wait.
 - Pages such as menu and journal exist in three widths; `0x4ae230` (screen width, height) returns 640, 800 or 1024. They are centered, but three headings of the journal
   stay at a fixed distance from the upper edge (`0x47aae8`, `0x4805f8`, `0x4835fe`).
+- `0x47b8b0` draws the main menu, the object at `[0x659f50]` (read in `div.exe` 1.0.0.62 on 2026-12-26 and confirmed in the game with `renderer/src/main_menu.cpp`). Its background is the image of bank 12 with the number at `+0x34`: 1338
+  (1024×768), 1337 (800×600) or 1336 (640×480), at the position `+0x1c`, `+0x20`. It goes to the renderer with depth 0 and the return address `0x47b92b`. The three sizes show the same picture, only the logo differs in size.
+- The version line comes last: `0x47b9ef` calls `sprintf` with `\r%cDivine Divinity-%s`, the colour 4 and the text at `[0x6e012c]`, into a buffer of 128 bytes. `0x4f6ac0` measures it, and `0x47ba35` calls `0x4f6cc0` (x, y, format, …) to draw
+  it 8 pixels from the right and 16 above the lower edge of the picture, not of the page.
+- `0x4acbe0` (0, steps of the bar, file) prepares the loading screen, `0x4ac630` draws it, `0x4acb50` frees it. The files `static\backe.tga`, `back.tga` and `backs.tga` hold the same pictures as the background of the menu. At the
+  start (`0x40daee`) and when a game is loaded (`0x50236e`) the game takes `back.tga` (800×600) unless the picture is 640 or 1024 wide; only `0x4ad120` asks `0x4ae230`. `0x502e0b` shows
+  the picture of a saved game (`shot.xxx`), as wide as the screen was. The first one is prepared before the game loads the renderer.
+  Return addresses of the images: `0x4ac758` picture (`[0x6ddcec]`, centred, depth 0), `0x4ac79e` frame of the bar and `0x4ac818` its parts (depth −1, at the lower edge). `0x4ac866` draws the hint with `0x4f95b0` (x, y, width, format, text).
 - `width` and `height` are in `config.div` and `config.lcl`. OpenDivine gives 1024×768 and 800×600 there; our
   GOG installation had 1600×1200 and 800×600 on 2026-12-22.
 - The floor loop runs over width and height from `0x64d9b8` and `0x64d9bc` (verified). A larger internal resolution

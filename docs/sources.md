@@ -63,6 +63,16 @@ therefore remain without HD residuals.
 Of the wrappers in `game/mods/`, cnc-ddraw (MIT) knows the game: its defaults for `div` set `resolutions=2` and
 `singlecpu=false`. We need none of the wrappers for our own renderer.
 
+## Models for generated pictures
+
+One picture in the repository was drawn by a model: the background behind the logo of the main menu, see [menu.py](../tools/textures/README.md#background-behind-the-logo).
+
+| Model | License | Checked | Note |
+|---|---|---|---|
+| [DreamShaper 8](https://huggingface.co/Lykon/dreamshaper-8), based on Stable Diffusion 1.5 | CreativeML Open RAIL-M, according to its model card | 2026-12-27 | Section 6 of the [license](https://github.com/CompVis/stable-diffusion/blob/main/LICENSE): the licensor claims no rights in the output, the user is accountable for it. The restrictions of attachment A (harm, deception, discrimination and so on) do not touch a forest. The model itself is not included in the project. The page on Civitai could not be read (HTTP 403), so further conditions there are not checked. |
+
+This license says nothing about the rights of Larian Studios in the original the picture follows.
+
 ## Looking things up locally
 
 `scripts/fetch-references.ps1` places the most important source texts, in the checked state, under `references/` (ignored).

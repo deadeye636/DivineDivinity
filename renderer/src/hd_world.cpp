@@ -2,6 +2,7 @@
 #include "flames.h"
 #include "gpu_times.h"
 #include "hd_images.h"
+#include "main_menu.h"
 #include "motion.h"
 #include "settings.h"
 #include "weather.h"
@@ -986,9 +987,9 @@ Instance originalInstance(const Item &item, int id) {
 Instance hdInstance(const Item &item, int id) {
     const HdImage &image = *item.image;
     Instance i = originalInstance(item, id);
-    const float w = image.hdWidth / 4.f, h = image.hdHeight / 4.f;
-    const float x = item.x + (item.mirrored ? image.width - image.left - w : image.left);
-    const float y = item.y + (item.flipped ? image.height - image.top - h : image.top);
+    const float w = image.hdWidth / 4.f * image.enlarged, h = image.hdHeight / 4.f * image.enlarged;
+    const float x = item.x + image.shiftX + (item.mirrored ? image.width - image.left - w : image.left);
+    const float y = item.y + image.shiftY + (item.flipped ? image.height - image.top - h : image.top);
     const float place[] = {x, y, x + w, y + h};
     std::copy(place, place + 4, i.place);
     i.size[0] = float(image.hdWidth);
@@ -1266,6 +1267,7 @@ void stopHdWorld() {
     dropScene();
     dropInterface();
     forgetImages();
+    forgetMenuImages();
     g = {};
 }
 
@@ -1437,6 +1439,10 @@ static void addInterfaceItem(uint32_t address, int x, int y, uint32_t flags, uin
             g_interfaceItems.push_back({image, x, y, mirrored, flipped, 1, kPlain, clip});
             return;
         }
+    }
+    if (const auto &images = menuImages(device, address); !images.empty()) {
+        for (const auto &image : images) g_interfaceItems.push_back({image, x, y, false, false, 1, kPlain, clip});
+        return;
     }
     RECT rest;
     if (auto image = mirrored || flipped ? nullptr : uncutImage(device, address, &rest)) {
