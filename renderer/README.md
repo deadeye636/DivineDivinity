@@ -322,7 +322,8 @@ Ctrl+H opens a window at the top right, provided `dd_renderer.ini` contains `che
 - **Attributes** in steps of one. The game itself recalculates health, mana and the other derived values.
 - **Level +1** grants the missing experience. The game performs the level-up, with points to distribute.
 - **Gold +1000** and **Items**: the list contains around 850 portable things with search, with names in the language of the game. Each click gives one piece. Identical names with
-  different numbers differ in appearance or values. Weapons and armor come in the basic version, without magical additions. Containers such as backpacks are missing.
+  different numbers differ in appearance or values. Weapons and armor come in the basic version, without magical additions. Containers such as backpacks are missing, and so are the piles and coins that are
+  [no money](../docs/original-engine.md#values-of-the-player-character-verified). Up to version 0.1.5 the button gave such coins; they stay in the inventory, but merchants ignore them.
 - **Bonus points** (for attributes) and **skill points** can be given and taken away, in steps of one or five and down to 0. They are spent in the windows of the game as usual.
 - **Reveal the map** makes the whole current map known, **Reveal nearby** everything within 2,048 pixels of the character. Each of the five maps has to be revealed on its own. It cannot be
   undone and gets into saved games. Inside a building or cave the game still shows only the room the character is in.
@@ -337,6 +338,7 @@ Attributes, level, points, skills and the revealed map end up in the savegame wh
 single, frozen health point the character survived 45 seconds under fire. Once unfrozen, health drops again. Verified on the same
 day: gold and potions stack, a sword can be equipped, a potion heals, everything survives saving and loading. All
 entries of the list arrived in the inventory without a crash; only the ones named were used.
+On 2026-12-28 a merchant listed the 2,000 gold of two clicks, and a purchase for 848 left 1,232 of 2,080.
 On 2026-12-26 a character of level 1 stood in an orc camp for 25 seconds with everything frozen: 174 hits, and health stayed at 60. A spell that costs mana left the frozen mana unchanged.
 Learned in the list, Meteorstrike could be cast and was still there after saving and loading. Raising and lowering was tried with Bless,
 Meteorstrike and Augment Damage; the other skills, and ranks from equipment, were not tried. On the same day, each time with a check without freezing:

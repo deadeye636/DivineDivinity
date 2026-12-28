@@ -36,7 +36,9 @@ constexpr uintptr_t kOpenInventory = 0x4afb70, kAddObject = 0x4b0cd0, kCloseInve
 // Bits of an object: worn, amount, chest, usable, movable, with values of its own, small, container.
 constexpr uint32_t kWorn = 1 << 1, kAmount = 1 << 3, kChest = 1 << 10, kUsable = 1 << 13, kMovable = 1 << 18, kValues = 1 << 19,
                    kSmall = 1 << 24, kContainer = 1 << 30;
-constexpr int kGoldCoin = 797, kLargestStack = 50000;
+// The only kind of gold that counts as money. The game never asks for the other piles and coins, they are decoration.
+constexpr int kGold = 773, kLargestStack = 50000;
+constexpr uint32_t kClassOffset = 0x18, kGoldClass = 0x22;
 constexpr uintptr_t kStatusPlate = 0x51f8f0;        // returns the status window or null
 constexpr uint32_t kStatsOffset = 0x2c, kFlagsOffset = 0x220, kDead = 0x180;
 constexpr uint32_t kPoolOffset[kPools] = {0x04, 0x08, 0x8c}, kPoolMaxOffset[kPools] = {0x0c, 0x10, 0x90};
@@ -172,6 +174,7 @@ void readItems() {
     for (int kind = 0; kind < static_cast<int>(kObjectCount); ++kind) {
         const uint32_t object = objectOfKind(kind), flags = at<uint32_t>(object);
         if (!(flags & kMovable) || !(flags & (kUsable | kSmall)) || (flags & (kChest | kContainer))) continue;
+        if (at<uint32_t>(object + kClassOffset) == kGoldClass && kind != kGold) continue;
         const char *name = text(kTexts, kObjectTexts, kind);
         if (!name || name == at<const char *>(kNoText) || !*name || *name == '?') continue;
         // Many kinds differ in their picture only. Flags and values come first, the clothing code is at +0x3c.
@@ -328,7 +331,7 @@ std::vector<const Item *> findItems(const std::string &part) {
 
 int takeGiven() { return std::exchange(g_given, -1); }
 void giveItem(const Item &item) { g_gifts.push_back({item.kind, 1}); }
-void giveGold(int amount) { g_gifts.push_back({kGoldCoin, amount}); }
+void giveGold(int amount) { g_gifts.push_back({kGold, amount}); }
 
 void teleport(const Place &place) { g_destination = &place; }
 

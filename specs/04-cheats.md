@@ -21,6 +21,7 @@ A window in the game that makes playing easier and allows places to be tested qu
 - [x] **A9** Skills and spells: give points, raise, lower and forget single skills, with search and the names in the game language (2026-12-26).
 - [x] **A10** Give and take away bonus points and skill points (2026-12-26).
 - [x] **A11** Reveal the current map as a whole, or the surroundings of the character (2026-12-26).
+- [x] **A12** The gold is real money: it has the usual picture, merchants show and accept it. Up to version 0.1.5 the button gave coins that count as decoration (2026-12-28).
 
 ## Intentional behaviour
 

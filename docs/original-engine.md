@@ -319,7 +319,9 @@ Constitution with equipment and maximum stamina are the same field; the game cal
   container.
 - A piece of equipment gets damage, durability and the like only with `0x57a970(object, values, 1, 1)`, `this` = `0x750cfc`; a last argument of 0 instead creates a
   random piece according to the character's level (only read). The game stacks pieces without own values, even swords.
-- **Gold** is an item with a quantity, for example object 797 with value 1 per piece.
+- **Gold** is an item with a quantity, but only object 773 is money (read in `div.exe` 1.0.0.62 and confirmed in the game on 2026-12-28). `0x41c380` adds up the gold of a character and skips every
+  other object, `0x4b1d60` pays out sold items as object 773. Most objects from 774 to 810 also belong to the gold class (`0x22` at `+0x18` of the object in the catalog) and look like piles or single coins. In the
+  inventory they do not count as money: the trade window did not even list 12,000 pieces of object 797.
 - **Names of the objects** in the game language are returned by `0x504cf0(10, object)` with `this` = `0x744784`. If a text is missing, the pointer from `0x650fc8` is returned.
 - `set hitpoints # #` and similar texts in `div.exe` belong to the reader of the class files (`agentclass.cpp`), not to a console.
 
