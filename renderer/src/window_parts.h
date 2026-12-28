@@ -4,6 +4,9 @@
 #include <cstdint>
 #include <vector>
 
+// Return address of the call that submits such a picture.
+constexpr uint32_t kShowsWindow = 0x51aa80;
+
 struct WindowPart {
     uint32_t image, caller;     // image in the memory of the game, return address of the call that drew it
     int x, y;                   // in the buffer

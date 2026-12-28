@@ -21,6 +21,7 @@ To create the textures for playing, follow the [guide](../../docs/create-hd-text
 | `walls.py` | Finds usual neighbors of wall parts and straightens slanted surfaces |
 | `probe.py` | Texture probe: create sheets for ComfyUI, cut up and compare results |
 | `menu.py` | Draws what lies behind the logo of the main menu |
+| `journal.py` | Draws the stone behind the journal |
 | `compare.html` | Template of the comparison page |
 
 ```powershell
@@ -129,3 +130,16 @@ uv run --no-project @with python tools/textures/menu.py finish 3    # enlarges d
 
 Between the letters the model has less freedom, so that trunks go on. The file in `renderer/src` holds only what the model has drawn. Its soft border resembles the original, because there it has to fit;
 farther out there are smeared colours. `finish` needs the draft from `draw`, or a single one from `draft 3`.
+
+## Stone behind the journal
+
+On wide screens the journal (`CPacked.12/0`, `1` and `2`) and the bar of the map (`1381` to `1383`) lie on new stone ([renderer](../../renderer/README.md#wide-screens)). `journal.py` draws it. It needs ComfyUI with the same models as `menu.py`,
+except for `mask`.
+
+```powershell
+uv run --no-project @with python tools/textures/journal.py mask        # writes journal-masks.png and prints the table for journal.cpp
+uv run --no-project @with python tools/textures/journal.py draw 4      # drafts 1 to 4: shown_*.png with the parchment, in assets/hd/journal
+uv run --no-project @with python tools/textures/journal.py finish 1    # enlarges draft 1 and writes journal-stone.jpg
+```
+
+The model starts from pieces of the old stone that are laid together anew, with 60 % freedom. Brightness and shadows follow the page. Stone that only went on beside the page was tried first: the model did not meet its structure, and the seam showed.

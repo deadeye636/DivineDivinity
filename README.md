@@ -26,6 +26,10 @@ The main menu fills the monitor, here at 16:9:
 
 ![Main menu](docs/images/menu.jpg)
 
+So does the journal, on new stone:
+
+![List of quests in the journal](docs/images/journal.jpg)
+
 ## Installing
 
 You need Windows 11, a graphics card for Direct3D 11 and your own copy of the game from GOG, version 1.0.0.62. The renderer does not work with other versions.
@@ -51,13 +55,13 @@ This takes many hours and can be paused at any time. The [guide](docs/create-hd-
 
 ## What works
 
-| Area | State on 2026-12-27 |
+| Area | State on 2026-12-28 |
 |---|---|
 | Resolution | Full monitor resolution; the visible part of the world stays the same as in the original |
 | Zoom | 50 to 200 % with Ctrl and the mouse wheel, or in the window that opens with Ctrl+Z |
 | HD textures | Floor, objects, roofs, animations, player figures with their equipment, the images and the texts of the interface. Can be switched in the game, with adjustable detail |
 | Interface | Bar, windows and texts from 60 to 125 % of the usual size |
-| Wide screens | Main menu and loading screen fill the monitor; journal, map and credits have soft sides instead of black bars |
+| Wide screens | Main menu, loading screen, journal and the bar of the map fill the monitor; other pages such as the credits have soft sides instead of black bars |
 | Videos | Fill the height of the monitor; larger ones in 720p, 1080p or 4K can be [added](installer/README.md#sharper-videos-optional) |
 | Effects | Torches, candles and spells light up their surroundings, and that light flickers faintly; shadows have soft edges, the speed of flames is adjustable; fog drifts and rain is visible; ponds move, fires throw sparks, lamps bring out the relief of what they light, the colours follow the time of day. Each can be switched off |
 | Motion | Pictures between the ticks of the game: 60 per second while walking instead of 40, with the same speed of the game |
@@ -97,5 +101,5 @@ You need Visual Studio with C++.
 Code and documentation are free to use under the [MIT license](LICENSE).
 
 The game and its graphics belong to Larian Studios. This is an unofficial project without any connection to them. The repository contains no game files and no
-textures, with two exceptions that the MIT license does not cover: the screenshots on this page, and the piece of forest behind the logo of the main menu (`renderer/src/menu-behind-logo.jpg` with its masks),
-which was drawn anew after the original. The logo and the rest of the picture come from your game.
+textures, with three exceptions that the MIT license does not cover: the screenshots on this page, the piece of forest behind the logo of the main menu (`renderer/src/menu-behind-logo.jpg` with its masks),
+and the stone behind the journal (`renderer/src/journal-stone.jpg` with its masks). Forest and stone were drawn anew after the original. The logo, the parchment and all the rest come from your game.

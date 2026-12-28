@@ -3,3 +3,5 @@
 
 IDR_MENU_BEHIND_LOGO RCDATA "menu-behind-logo.jpg"
 IDR_MENU_MASKS RCDATA "menu-logo-masks.png"
+IDR_JOURNAL_STONE RCDATA "journal-stone.jpg"
+IDR_JOURNAL_MASKS RCDATA "journal-masks.png"

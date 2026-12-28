@@ -23,7 +23,7 @@ struct HdImage {
     // Set by the loading thread, for short texts at once; valid once `ready` is true.
     Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> hd;
     int left = 0, top = 0, hdWidth = 0, hdHeight = 0;           // place in the original in world pixels, size in texels
-    float enlarged = 1, shiftX = 0, shiftY = 0;                 // for the main menu only: shows it larger and at another place
+    float enlarged = 1, shiftX = 0, shiftY = 0;                 // for our own pictures, see pictures.h: shows it larger and at another place
     std::atomic<bool> ready{false};
     // Figures: the loading thread sets the layers, bottom one first. The drawing thread stacks them into `hd`, whose colours are
     // then multiplied by their opacity, and calls finishFigure.

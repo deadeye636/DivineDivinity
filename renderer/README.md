@@ -19,6 +19,8 @@ therefore writes to normal memory. Direct3D 11 scales the result up to the monit
 | `src/gpu_times.cpp` | test runs: time of the graphics card per step |
 | `src/skin.cpp` | frames, buttons and letters of the game for our own windows |
 | `src/main_menu.cpp` | main menu and loading screen on wide screens, version line |
+| `src/journal.cpp` | journal and bar of the map on wide screens |
+| `src/pictures.cpp` | what both have in common: files built into the DLL, masks, the formats of the game and in HD |
 | `src/videos.cpp` | takes the videos over from the Bink library |
 | `src/map_zoom.cpp` | more zoom levels for the map in the journal |
 | `src/window_parts.cpp` | notes what the game draws into the buffers of windows |
@@ -209,6 +211,12 @@ The pages of the game are 1024×768 at most, so 104 columns are left on each sid
   - Everything else comes from `static/backe.tga` of the game. The finished picture takes the place of that of the game when it is submitted, so the original draws it below all texts.
   - In HD there are three layers instead: the picture from the HD pack, the background behind the logo, and the logo from the HD pack.
   - The loading screen of the game takes the picture of 800×600 unless the screen is exactly 640 or 1024 wide. Bar and hint stay at the lower edge of the visible part.
+- **Journal and map:** `journal.cpp` puts new stone behind the parchment, wide enough for 16:9. On wider screens the stone goes on as its own mirror image.
+  - The stone comes from `src/journal-stone.jpg`, and `src/journal-masks.png` says where parchment and buttons lie, for the pages of 1024, 800 and 640 pixels. Both are built into the DLL, made by
+    [`journal.py`](../tools/textures/README.md#stone-behind-the-journal). Parchment and buttons come from the game or the HD pack.
+  - The game knows the pages only as sprites, so they are recognised by a sum over some of their pixels. A changed picture, for example from a mod, stays as it is and gets soft sides.
+  - The bar of the map is part of a window with a buffer of its own. What differs from its old stone are the buttons, they are copied in every picture. The black covers the game draws beside the bar go below it.
+  - In HD the page from the pack lies at the bottom, and the stone with holes above it.
 - **All other pages:** the presenter fills the rest with a mirrored, blurred and darkened copy of the page. Pages that are black at the edge keep black sides.
 
 At 4:3 nothing changes.

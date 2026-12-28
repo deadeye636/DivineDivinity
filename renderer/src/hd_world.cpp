@@ -2,6 +2,7 @@
 #include "flames.h"
 #include "gpu_times.h"
 #include "hd_images.h"
+#include "journal.h"
 #include "main_menu.h"
 #include "motion.h"
 #include "settings.h"
@@ -45,7 +46,7 @@ constexpr uint32_t kDrawsLetter = 0x49456d, kDrawsLine = 0x55ea3c;
 // Lines at the edge of a scrolled page in the journal, cut off at the top and at the bottom.
 constexpr uint32_t kDrawsCutTop = 0x4797cb, kDrawsCutBottom = 0x479882;
 // The same into the buffer of a window, also from an input field, and the call that shows such a buffer.
-constexpr uint32_t kLetterIntoWindow = 0x494609, kLineIntoWindow = 0x55eacd, kInputIntoWindow = 0x46362a, kShowsWindow = 0x51aa80;
+constexpr uint32_t kLetterIntoWindow = 0x494609, kLineIntoWindow = 0x55eacd, kInputIntoWindow = 0x46362a;
 std::vector<Item> g_interfaceItems;
 SIZE g_interfaceSize{};         // of the picture they belong to
 std::deque<RECT> g_clips;          // areas the items are cut off at
@@ -1268,6 +1269,7 @@ void stopHdWorld() {
     dropInterface();
     forgetImages();
     forgetMenuImages();
+    forgetJournalImages();
     g = {};
 }
 
@@ -1440,9 +1442,10 @@ static void addInterfaceItem(uint32_t address, int x, int y, uint32_t flags, uin
             return;
         }
     }
-    if (const auto &images = menuImages(device, address); !images.empty()) {
+    for (const auto find : {&menuImages, &journalImages}) {
+        const auto &images = find(device, address);
         for (const auto &image : images) g_interfaceItems.push_back({image, x, y, false, false, 1, kPlain, clip});
-        return;
+        if (!images.empty()) return;
     }
     RECT rest;
     if (auto image = mirrored || flipped ? nullptr : uncutImage(device, address, &rest)) {
@@ -1470,10 +1473,13 @@ void recordInterface(SIZE picture) {
             if (n.caller != kShowsWindow) continue;
             // The picture of the window stays below its parts, for what is not known.
             parts.clear();
-            windowParts(n.address, &parts);
+            const JournalWindow window = journalWindow(n.address);
+            windowParts(window.image, &parts);
             for (const WindowPart &p : parts) {
-                g_clips.push_back({n.x + p.clip.left, n.y + p.clip.top, n.x + p.clip.right, n.y + p.clip.bottom});
-                addInterfaceItem(p.image, n.x + p.x, n.y + p.y, 0, p.caller, &g_clips.back());
+                if (window.bar && p.image == window.bar) continue;      // its new stone is there already
+                const int x = n.x + window.x;
+                g_clips.push_back({x + p.clip.left, n.y + p.clip.top, x + p.clip.right, n.y + p.clip.bottom});
+                addInterfaceItem(p.image, x + p.x, n.y + p.y, 0, p.caller, &g_clips.back());
             }
         }
     } catch (const std::bad_alloc &) {

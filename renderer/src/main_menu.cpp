@@ -2,11 +2,11 @@
 #include "hd_images.h"
 #include "hd_world.h"
 #include "patch.h"
+#include "pictures.h"
 #include "presenter.h"
 #include "resource.h"
 #include "settings.h"
 
-#include <wincodec.h>
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -37,14 +37,7 @@ constexpr int kEdge = 4;                    // columns left and right that stay 
 // What lies behind the logo, four times enlarged, and two masks in the size of the original: red for the logo, green for what lies behind it.
 // Made by tools/textures/menu.py.
 constexpr RECT kBox{200, 0, 840, 352};      // place in the largest picture
-constexpr int kBoxWidth = kBox.right - kBox.left, kBoxHeight = kBox.bottom - kBox.top, kScale = 4, kMips = 3;
-
-struct Colour { float r = 0, g = 0, b = 0; };
-struct Pixels {
-    std::vector<uint32_t> data;             // red in the lowest byte
-    int width = 0, height = 0;
-    uint32_t at(int x, int y) const { return data[size_t(y) * width + x]; }
-};
+constexpr int kBoxWidth = kBox.right - kBox.left, kBoxHeight = kBox.bottom - kBox.top, kScale = 4;
 
 struct Wide {
     RECT place{};                           // in the picture of the game
@@ -99,29 +92,6 @@ bool readTga(const Background &from, Pixels *to) {
     return true;
 }
 
-bool readResource(int number, int width, int height, Pixels *to) {
-    const HRSRC place = FindResourceA(g_self, MAKEINTRESOURCEA(number), MAKEINTRESOURCEA(10));      // RT_RCDATA
-    const HGLOBAL loaded = place ? LoadResource(g_self, place) : nullptr;
-    if (!loaded) return false;
-    ComPtr<IWICImagingFactory> factory;
-    ComPtr<IWICStream> stream;
-    ComPtr<IWICBitmapDecoder> decoder;
-    ComPtr<IWICBitmapFrameDecode> frame;
-    ComPtr<IWICBitmapSource> converted;
-    UINT w = 0, h = 0;
-    if (FAILED(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&factory))) ||
-        FAILED(factory->CreateStream(&stream)) ||
-        FAILED(stream->InitializeFromMemory(static_cast<BYTE *>(LockResource(loaded)), SizeofResource(g_self, place))) ||
-        FAILED(factory->CreateDecoderFromStream(stream.Get(), nullptr, WICDecodeMetadataCacheOnDemand, &decoder)) ||
-        FAILED(decoder->GetFrame(0, &frame)) || FAILED(WICConvertBitmapSource(GUID_WICPixelFormat32bppRGBA, frame.Get(), &converted)) ||
-        FAILED(converted->GetSize(&w, &h)) || int(w) != width || int(h) != height)
-        return false;
-    to->width = width;
-    to->height = height;
-    to->data.resize(size_t(width) * height);
-    return SUCCEEDED(converted->CopyPixels(nullptr, w * 4, w * h * 4, reinterpret_cast<BYTE *>(to->data.data())));
-}
-
 bool readResources(Pixels *behind, Pixels *masks) {
     const HRESULT com = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
     const bool read = readResource(IDR_MENU_BEHIND_LOGO, kBoxWidth * kScale, kBoxHeight * kScale, behind) &&
@@ -132,27 +102,12 @@ bool readResources(Pixels *behind, Pixels *masks) {
 
 // --- the picture in the resolution of the game ------------------------------------------------------------------
 
-Colour colourOf(uint32_t p) { return {float(p & 255), float(p >> 8 & 255), float(p >> 16 & 255)}; }
-Colour mixed(Colour a, Colour b, float part) { return {a.r + (b.r - a.r) * part, a.g + (b.g - a.g) * part, a.b + (b.b - a.b) * part}; }
-
 // Four neighbours and their weights (Catmull-Rom) for a place between two pixels.
 struct Taps { int first; float weight[4]; };
 Taps tapsAt(double place) {
     const double base = std::floor(place);
     const float t = float(place - base);
     return {int(base) - 1, {((2 - t) * t - 1) * t / 2, ((3 * t - 5) * t * t + 2) / 2, ((4 - 3 * t) * t + 1) * t / 2, (t - 1) * t * t / 2}};
-}
-
-// The value of a mask between its pixels, 0 to 1. Nothing outside.
-float maskAt(const Pixels &masks, int channel, double x, double y) {
-    const int left = int(std::floor(x)), top = int(std::floor(y));
-    float sum = 0;
-    for (int j = 0; j < 2; ++j)
-        for (int i = 0; i < 2; ++i) {
-            if (left + i < 0 || top + j < 0 || left + i >= masks.width || top + j >= masks.height) continue;
-            sum += float((masks.at(left + i, top + j) >> 8 * channel & 255) * (i ? x - left : 1 - x + left) * (j ? y - top : 1 - y + top) / 255);
-        }
-    return sum;
 }
 
 // The scene without the logo.
@@ -173,22 +128,6 @@ std::vector<Colour> sceneOf(const Pixels &picture, const Pixels &behind, const P
             to = mixed(to, mean, part);
         }
     return scene;
-}
-
-// The sprite holds size and per row: number of runs, address of the pixels, start and length of the only run, two more bytes.
-void buildSprite(Wide &to, const uint8_t *background) {
-    const int width = to.place.right - to.place.left, height = to.place.bottom - to.place.top;
-    to.sprite.assign(12 + size_t(height) * 12, 0);
-    memcpy(to.sprite.data(), background, 8);
-    const int16_t size[] = {int16_t(width), int16_t(height)}, runs = 1, run[] = {0, int16_t(width)};
-    memcpy(to.sprite.data() + 8, size, sizeof size);
-    for (int y = 0; y < height; ++y) {
-        uint8_t *row = to.sprite.data() + 12 + size_t(y) * 12;
-        const auto pixels = reinterpret_cast<uint32_t>(to.colours.data() + size_t(y) * width);
-        memcpy(row, &runs, 2);
-        memcpy(row + 2, &pixels, 4);
-        memcpy(row + 6, run, 4);
-    }
 }
 
 bool compose(Wide &to, const uint8_t *background) {
@@ -235,7 +174,7 @@ bool compose(Wide &to, const uint8_t *background) {
             to.colours[size_t(y) * width + x] = uint16_t(bits(sum.r, 31) << 11 | bits(sum.g, 63) << 5 | bits(sum.b, 31));
         }
     }
-    buildSprite(to, background);
+    to.sprite = buildSprite(to.colours, width, height, background);
     return true;
 }
 
@@ -305,40 +244,6 @@ bool prepare(const uint8_t *background) {
 
 // --- the picture in HD ------------------------------------------------------------------------------------------
 
-ComPtr<ID3D11ShaderResourceView> textureOf(ID3D11Device *device, const Pixels &pixels, int mips) {
-    std::vector<uint32_t> smaller[kMips - 1];
-    D3D11_SUBRESOURCE_DATA levels[kMips]{{pixels.data.data(), UINT(pixels.width) * 4, 0}};
-    const uint32_t *from = pixels.data.data();
-    for (int level = 1; level < mips; ++level) {
-        const int width = pixels.width >> level, height = pixels.height >> level;
-        std::vector<uint32_t> &to = smaller[level - 1];
-        to.resize(size_t(width) * height);
-        for (int y = 0; y < height; ++y)
-            for (int x = 0; x < width; ++x) {
-                const uint32_t *four = from + size_t(y) * 2 * width * 2 + x * 2;
-                uint32_t mean = 0;
-                for (int shift = 0; shift < 32; shift += 8)
-                    mean |= ((four[0] >> shift & 255) + (four[1] >> shift & 255) + (four[width * 2] >> shift & 255) + (four[width * 2 + 1] >> shift & 255) + 2) / 4 << shift;
-                to[size_t(y) * width + x] = mean;
-            }
-        from = to.data();
-        levels[level] = {from, UINT(width) * 4, 0};
-    }
-    D3D11_TEXTURE2D_DESC d{};
-    d.Width = pixels.width;
-    d.Height = pixels.height;
-    d.MipLevels = mips;
-    d.ArraySize = 1;
-    d.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
-    d.SampleDesc.Count = 1;
-    d.Usage = D3D11_USAGE_IMMUTABLE;
-    d.BindFlags = D3D11_BIND_SHADER_RESOURCE;
-    ComPtr<ID3D11Texture2D> texture;
-    ComPtr<ID3D11ShaderResourceView> view;
-    if (SUCCEEDED(device->CreateTexture2D(&d, levels, &texture))) device->CreateShaderResourceView(texture.Get(), nullptr, &view);
-    return view;
-}
-
 // A mask at every pixel of the enlarged box.
 void addOpacity(Pixels &pixels, const Pixels &masks, int channel, bool multiply) {
     for (int y = 0; y < pixels.height; ++y)
@@ -353,38 +258,9 @@ void addOpacity(Pixels &pixels, const Pixels &masks, int channel, bool multiply)
 
 // The logo from the HD pack.
 bool renderLogo(ID3D11Device *device, const HdImage &whole, const Pixels &masks, Pixels *to) {
-    auto part = std::make_shared<HdImage>();
-    part->hd = whole.hd;
-    part->hdWidth = whole.hdWidth;
-    part->hdHeight = whole.hdHeight;
-    part->left = whole.left - kBox.left;
-    part->top = whole.top - kBox.top;
-    ComPtr<ID3D11DeviceContext> context;
-    device->GetImmediateContext(&context);
-    struct FullDetail {                             // the setting is applied when the logo is shown
-        double before = g_settings.hdDetail;
-        FullDetail() { g_settings.hdDetail = 1; }
-        ~FullDetail() { g_settings.hdDetail = before; }
-    } full;
-    if (!renderImage(context.Get(), part, {kBoxWidth * kScale, kBoxHeight * kScale}, kScale, &to->data)) return false;
-    to->width = kBoxWidth * kScale;
-    to->height = kBoxHeight * kScale;
-    for (uint32_t &p : to->data) p = (p & 0xff00ff00) | (p >> 16 & 255) | (p & 255) << 16;      // blue was in the lowest byte
+    if (!renderPack(device, whole, kBox.left, kBox.top, kBoxWidth * kScale, kBoxHeight * kScale, kScale, to)) return false;
     addOpacity(*to, masks, 0, true);
     return true;
-}
-
-std::shared_ptr<HdImage> layer(ComPtr<ID3D11ShaderResourceView> hd, int width, int height, double enlarged, double x, double y) {
-    auto image = std::make_shared<HdImage>();
-    image->width = image->height = 1;       // the original of the whole picture lies in the lowest layer
-    image->hd = hd;
-    image->hdWidth = width;
-    image->hdHeight = height;
-    image->enlarged = float(enlarged);
-    image->shiftX = float(x);
-    image->shiftY = float(y);
-    image->ready.store(hd != nullptr, std::memory_order_release);
-    return image;
 }
 
 // All layers or only the original: the enlarged scene alone would show the enlarged logo.

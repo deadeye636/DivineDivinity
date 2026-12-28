@@ -453,7 +453,10 @@ Read in `div.exe` 1.0.0.62 and `slash4.dll` on 2026-12-25 and tried out in the g
   GOG installation had 1600×1200 and 800×600 on 2026-12-22.
 - The floor loop runs over width and height from `0x64d9b8` and `0x64d9bc` (verified). A larger internal resolution
   shows more world, up to 1600×1200 also with sprites (trace).
-- Map and journal have their own interfaces in the sizes 640, 800 and 1024.
+- Map and journal have their own interfaces in the sizes 640, 800 and 1024. Their layouts are the text files `bmg\diary.bmg` and `bmg\automap.bmg` in `dat/flat.cmp`. For 1024, 800 and 640 pixels the pages of the journal use the images 0, 1 and 2 of bank 12
+  as background, the bar below the map 1381, 1382 and 1383 (1024×100, 800×86, 640×69).
+- The journal submits its background as a sprite. The bar of the map is drawn into the buffer of a window together with its buttons and submitted at `0x51aa80` with depth −1. `0x44be80` then covers what is left beside the bar with black sprites, at depth −3 and −4
+  (return addresses `0x44beec` and `0x44bf15`; read in the code and seen in the game, 1.0.0.62, 2026-12-28).
 
 ## Videos
 

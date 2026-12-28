@@ -1,5 +1,6 @@
 #include "window_parts.h"
 #include "hd_world.h"
+#include "journal.h"
 #include "patch.h"
 #include "settings.h"
 
@@ -17,6 +18,7 @@ struct Call { uint32_t caller, target, sprite; int width, height, x, y, gap; };
 std::vector<Call> g_calls;
 
 void __cdecl noteCall(const Call *call) {
+    if (!call->x && !call->y && call->width > 0 && call->height > 0) noteJournalBar(call->target, call->sprite);
     if (!hdEnabled() || g_calls.size() >= 8000) return;
     try {
         g_calls.push_back(*call);

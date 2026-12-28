@@ -4,6 +4,7 @@
 #include "hd_images.h"
 #include "hd_world.h"
 #include "layers.h"
+#include "journal.h"
 #include "main_menu.h"
 #include "map_zoom.h"
 #include "motion.h"
@@ -61,6 +62,7 @@ SurfaceView g_surfaces[kInstances];
 bool g_supported = false, g_split = false, g_inWorld = false;
 bool g_worldDrawn = false;      // in this picture, whether apart from the interface or not
 bool g_wideMenu = false;        // the main menu or the loading screen fills this picture
+bool g_wideJournal = false;     // a page of the journal or the map does
 bool g_worldMissing = false;    // the main picture holds the interface only, also after it was shown
 double g_zoom = 1.0;            // of the world compared with the interface
 double g_playerZoom = 1.0;      // compared with the usual view
@@ -148,7 +150,8 @@ bool explored(int s) { return s * 4 >= 0xd4 && s * 4 <= 0xec; }
 
 uint32_t __cdecl dispatch(int s, const uint32_t *arguments) {
     uint32_t changed[1 + kImageArguments];      // the return address lies before the arguments
-    if (s * 4 == 0x28 && !g_inWorld && !g_split && changeMenuImage(arguments, arguments[-1], changed + 1, &g_wideMenu)) {
+    if (s * 4 == 0x28 && !g_inWorld && !g_split &&
+        (changeMenuImage(arguments, arguments[-1], changed + 1, &g_wideMenu) || changeJournalImage(arguments, arguments[-1], changed + 1, &g_wideJournal))) {
         changed[0] = arguments[-1];
         arguments = changed + 1;
     }
@@ -632,9 +635,10 @@ void beginLayers(int argument) {
 
 void finishLayers() {
     tidyHdWorld();
-    setFullPage(g_supported && !g_worldDrawn, g_wideMenu);
+    setFullPage(g_supported && !g_worldDrawn, g_wideMenu || g_wideJournal);
     tidyMenu(g_wideMenu);
-    g_worldDrawn = g_wideMenu = false;
+    tidyJournal(g_wideJournal);
+    g_worldDrawn = g_wideMenu = g_wideJournal = false;
     if (g_split) {
         const SurfaceView world = surfaceOf(kWorld), white = surfaceOf(kWhite);
         setWorldLayer({world.pixels, white.pixels, world.width, world.height, g_worldOffset.x, g_worldOffset.y, g_zoom});
