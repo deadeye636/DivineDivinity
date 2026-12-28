@@ -11,6 +11,7 @@
 #include "patch.h"
 #include "presenter.h"
 #include "settings.h"
+#include "trade_window.h"
 #include "skills.h"
 #include "videos.h"
 #include "weather.h"
@@ -150,8 +151,9 @@ bool explored(int s) { return s * 4 >= 0xd4 && s * 4 <= 0xec; }
 
 uint32_t __cdecl dispatch(int s, const uint32_t *arguments) {
     uint32_t changed[1 + kImageArguments];      // the return address lies before the arguments
-    if (s * 4 == 0x28 && !g_inWorld && !g_split &&
-        (changeMenuImage(arguments, arguments[-1], changed + 1, &g_wideMenu) || changeJournalImage(arguments, arguments[-1], changed + 1, &g_wideJournal))) {
+    if (s * 4 == 0x28 && !g_inWorld &&
+        (changeTradeCover(arguments, changed + 1) ||
+         (!g_split && (changeMenuImage(arguments, arguments[-1], changed + 1, &g_wideMenu) || changeJournalImage(arguments, arguments[-1], changed + 1, &g_wideJournal))))) {
         changed[0] = arguments[-1];
         arguments = changed + 1;
     }
@@ -613,6 +615,7 @@ bool startLayers(HMODULE original, LoadInstance load) {
     startWindowParts();
     startMapZoom();
     startMainMenu();
+    startTradeWindow();
     startVideos();
     logLine("zoom available, now %.2f", g_playerZoom);
     return true;
@@ -638,6 +641,7 @@ void finishLayers() {
     setFullPage(g_supported && !g_worldDrawn, g_wideMenu || g_wideJournal);
     tidyMenu(g_wideMenu);
     tidyJournal(g_wideJournal);
+    tidyTradeWindow();
     g_worldDrawn = g_wideMenu = g_wideJournal = false;
     if (g_split) {
         const SurfaceView world = surfaceOf(kWorld), white = surfaceOf(kWhite);

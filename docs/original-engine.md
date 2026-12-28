@@ -458,6 +458,18 @@ Read in `div.exe` 1.0.0.62 and `slash4.dll` on 2026-12-25 and tried out in the g
 - The journal submits its background as a sprite. The bar of the map is drawn into the buffer of a window together with its buttons and submitted at `0x51aa80` with depth −1. `0x44be80` then covers what is left beside the bar with black sprites, at depth −3 and −4
   (return addresses `0x44beec` and `0x44bf15`; read in the code and seen in the game, 1.0.0.62, 2026-12-28).
 
+## Trade window
+
+Read in the code and seen in the game, 1.0.0.62, 2026-12-28.
+
+- The constructor `0x533330` of `CTradePlate` is called at `0x4a3f0a` each time the window opens, also for repair and identify. It reads the layout from the text file `tradepl.bmg` in `dat/flat.cmp`; `0x534240` reads one line of
+  it into the buffer `0x745718` (called at `0x534310` and `0x53439d`). The reader stops with "Missing keyword" if the end of a line changes.
+- Images in bank 8: 5 is the frame (454×362), 88 to 91 are the backgrounds of the four lists (104×244), 116 and 117 the red covers for repair and identify (79×240). `0x4e9850(place, list)` looks up frame and backgrounds.
+- Each list is drawn into a buffer of its own and submitted with the return address `0x531d58`, `0x531ebe`, `0x53202a` or `0x532196`.
+- `0x531580` draws the things of one list, one below the other and centred: the image, its price below, then 20 rows more than the image is tall. The same loop finds the thing under the mouse, from the row alone, and stores its place at
+  `+0x6c`. It also adds up the size of the content: width at `+0x38`, height at `+0x3c`.
+- `0x5314c0` adds up the value of a list.
+
 ## Videos
 
 Verified on 2026-12-23 in the code of `div.exe`; the assignment of the functions comes from OpenDivine `fmv.md`. The game plays

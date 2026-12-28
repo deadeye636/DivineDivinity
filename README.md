@@ -30,6 +30,10 @@ So does the journal, on new stone:
 
 ![List of quests in the journal](docs/images/journal.jpg)
 
+The window for trading is as tall as the picture:
+
+![Window for trading with four long lists](docs/images/trade.jpg)
+
 ## Installing
 
 You need Windows 11, a graphics card for Direct3D 11 and your own copy of the game from GOG, version 1.0.0.62. The renderer does not work with other versions.
@@ -61,6 +65,7 @@ This takes many hours and can be paused at any time. The [guide](docs/create-hd-
 | Zoom | 50 to 200 % with Ctrl and the mouse wheel, or in the window that opens with Ctrl+Z |
 | HD textures | Floor, objects, roofs, animations, player figures with their equipment, the images and the texts of the interface. Can be switched in the game, with adjustable detail |
 | Interface | Bar, windows and texts from 60 to 125 % of the usual size |
+| Trade | The window for trading, repair and identify is up to twice as tall and shows more than twice as many things at once. The height can be set |
 | Wide screens | Main menu, loading screen, journal and the bar of the map fill the monitor; other pages such as the credits have soft sides instead of black bars |
 | Videos | Fill the height of the monitor; larger ones in 720p, 1080p or 4K can be [added](installer/README.md#sharper-videos-optional) |
 | Effects | Torches, candles and spells light up their surroundings, and that light flickers faintly; shadows have soft edges, the speed of flames is adjustable; fog drifts and rain is visible; ponds move, fires throw sparks, lamps bring out the relief of what they light, the colours follow the time of day. Each can be switched off |

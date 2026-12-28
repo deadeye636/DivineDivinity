@@ -3,6 +3,7 @@
 #include "hd_images.h"
 #include "hd_world.h"
 #include "layers.h"
+#include "trade_window.h"
 #include "weather.h"
 
 #include <algorithm>
@@ -72,6 +73,8 @@ const Row kPicture[] = {
      [] { return double(wantedInterfaceSize() - kSmallestInterface) / (kLargestInterface - kSmallestInterface); },
      [](double part) { setInterfaceSize(static_cast<int>(std::lround((kSmallestInterface + part * (kLargestInterface - kSmallestInterface)) / 5)) * 5); },
      nullptr, nullptr, nullptr, 40.0 / 65, true, true},
+    {L"Trade window height", L"Händlerfenster: Höhe", tradeWindowAvailable, partOf<&Settings::tradeHeight>,
+     [](double part) { change(&g_settings.tradeHeight, part, "trade_height"); }, nullptr, nullptr, nullptr, 1},
     {L"Wait for the monitor (VSync)", L"Auf Monitor warten (VSync)", always, nullptr, nullptr, nullptr, [] { return g_settings.syncInterval != 0; },
      [](bool on) { g_settings.syncInterval = on; saveSetting("vsync", on); }},
     {L"Power-saving graphics card", L"Stromsparende Grafikkarte", always, nullptr, nullptr, nullptr, isOn<&Settings::integratedGpu>,
@@ -268,6 +271,8 @@ private:
         if (!zoomAvailable()) note = tr(L"Zoom and HD need version 1.0.0.62 of the game", L"Zoom und HD brauchen Version 1.0.0.62 des Spiels");
         else if (!packsAvailable()) note = tr(L"No HD packs found, the effects work without them", L"Keine HD-Pakete gefunden, Effekte gehen trotzdem");
         if (note && m_page == 0) text(note, {24, below, 340, below + 20}, 12, DT_LEFT);
+        if (m_page == 0 && tradeWindowAvailable())
+            text(tr(L"Trade window: when it is opened the next time", L"Händlerfenster: ab dem nächsten Öffnen"), {24, 478, 340, 494}, 11, DT_LEFT);
         if (m_page != 1) text(tr(L"Interface, graphics card and cheats: from the next start", L"Oberfläche, Grafikkarte, Cheats: ab dem nächsten Start"), {24, 494, 340, 514}, 11, DT_LEFT);
         SetTextColor(m_dc, kText);
         text(m_page == 1 && !hdShown() ? tr(L"Effects need HD textures: On", L"Effekte brauchen HD-Texturen: An")

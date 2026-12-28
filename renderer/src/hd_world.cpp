@@ -6,6 +6,7 @@
 #include "main_menu.h"
 #include "motion.h"
 #include "settings.h"
+#include "trade_window.h"
 #include "weather.h"
 #include "window_parts.h"
 
@@ -1270,6 +1271,7 @@ void stopHdWorld() {
     forgetImages();
     forgetMenuImages();
     forgetJournalImages();
+    forgetTradeImages();
     g = {};
 }
 
@@ -1442,7 +1444,7 @@ static void addInterfaceItem(uint32_t address, int x, int y, uint32_t flags, uin
             return;
         }
     }
-    for (const auto find : {&menuImages, &journalImages}) {
+    for (const auto find : {&menuImages, &journalImages, &tradeImages}) {
         const auto &images = find(device, address);
         for (const auto &image : images) g_interfaceItems.push_back({image, x, y, false, false, 1, kPlain, clip});
         if (!images.empty()) return;
@@ -1470,7 +1472,7 @@ void recordInterface(SIZE picture) {
     try {
         for (const Noted &n : g_noted) {
             addInterfaceItem(n.address, n.x, n.y, n.flags, n.caller, nullptr);
-            if (n.caller != kShowsWindow) continue;
+            if (n.caller != kShowsWindow && std::find(std::begin(kShowsList), std::end(kShowsList), n.caller) == std::end(kShowsList)) continue;
             // The picture of the window stays below its parts, for what is not known.
             parts.clear();
             const JournalWindow window = journalWindow(n.address);

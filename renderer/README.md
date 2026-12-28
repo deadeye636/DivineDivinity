@@ -20,7 +20,8 @@ therefore writes to normal memory. Direct3D 11 scales the result up to the monit
 | `src/skin.cpp` | frames, buttons and letters of the game for our own windows |
 | `src/main_menu.cpp` | main menu and loading screen on wide screens, version line |
 | `src/journal.cpp` | journal and bar of the map on wide screens |
-| `src/pictures.cpp` | what both have in common: files built into the DLL, masks, the formats of the game and in HD |
+| `src/trade_window.cpp` | taller window for trading |
+| `src/pictures.cpp` | what the three have in common: files built into the DLL, masks, the formats of the game and in HD |
 | `src/videos.cpp` | takes the videos over from the Bink library |
 | `src/map_zoom.cpp` | more zoom levels for the map in the journal |
 | `src/window_parts.cpp` | notes what the game draws into the buffers of windows |
@@ -185,6 +186,17 @@ What still keeps the resolution of the original: tinted images and simple bars. 
 places: green for images that are in no pack, magenta where the picture differs from the known images. The game builds texts and some other images
 anew all the time, so texts and images without an HD version are released 120 frames after their last use. In a test with open windows on 2026-12-25 this
 kept 81 MB in memory. Frame rate at 1920×1200: 60 with and without open windows, limited by VSync. 3840×2400 has not been measured yet.
+
+### Trade window
+
+The window for trading, repair and identify is 454×362 pixels in the original, and each of its four lists shows five or six things. `trade_window.cpp` makes it as tall as the picture allows, 16 rows stay free.
+At an interface of 100 % that is 752 rows and about 14 things. The slider "Trade window height" on the page Picture sets it between the original height (0 %) and the full one (100 %). It counts when the window
+is opened the next time.
+
+- The renderer changes four numbers while the game reads the layout of the window: the row of the two buttons at the bottom, and the lower edge of the lists. Lists, scroll bars and clicks follow from that in the game itself.
+- Frame, backgrounds and the red covers for repair and identify are made longer from the images of the game: the rows between the ornaments are repeated, and each repetition fades into the next. With HD textures the same happens with the images of the HD pack.
+- With an unknown version of `div.exe` or an unknown image of the frame the window stays as it is. If a mod changes the background of a list, that list is black once, and from the next opening on the window is that of the original.
+  An unknown cover keeps its height. The log names each of these cases.
 
 ### Map in the journal
 
@@ -377,6 +389,7 @@ The addresses are in [original-engine.md](../docs/original-engine.md#values-of-t
 | `water`, `sparks`, `mood`, `relief`, `smooth_motion` | 1 shows moving water, sparks, the colours of the day, the relief and pictures between the ticks (default) |
 | `water_strength`, `sparks_strength`, `mood_strength`, `relief_strength` | their strength in percent, 0 to 100, default 50 |
 | `fog_strength`, `rain_strength` | how thick the fog and how visible the drops are in percent, 0 to 100, default 50 |
+| `trade_height` | height of the [trade window](#trade-window) in percent, 0 for that of the original, default 100 |
 | `hd_memory_mb` | memory for images of the world, from 64, default 1536, at most 2560; without the 4 GB flag the maximum is 512 |
 | `cheats` | 1 allows the cheat window, default 0 |
 | `hd_path` | folder with the packs |

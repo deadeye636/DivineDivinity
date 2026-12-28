@@ -4,8 +4,8 @@
 #include <cstdint>
 #include <vector>
 
-// Return address of the call that submits such a picture.
-constexpr uint32_t kShowsWindow = 0x51aa80;
+// Return addresses of the calls that submit such a picture: for all windows, and for the four lists of the trade window.
+constexpr uint32_t kShowsWindow = 0x51aa80, kShowsList[] = {0x531d58, 0x531ebe, 0x53202a, 0x532196};
 
 struct WindowPart {
     uint32_t image, caller;     // image in the memory of the game, return address of the call that drew it
