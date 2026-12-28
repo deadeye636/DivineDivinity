@@ -467,7 +467,11 @@ Read in the code and seen in the game, 1.0.0.62, 2026-12-28.
 - Images in bank 8: 5 is the frame (454×362), 88 to 91 are the backgrounds of the four lists (104×244), 116 and 117 the red covers for repair and identify (79×240). `0x4e9850(place, list)` looks up frame and backgrounds.
 - Each list is drawn into a buffer of its own and submitted with the return address `0x531d58`, `0x531ebe`, `0x53202a` or `0x532196`.
 - `0x531580` draws the things of one list, one below the other and centred: the image, its price below, then 20 rows more than the image is tall. The same loop finds the thing under the mouse, from the row alone, and stores its place at
-  `+0x6c`. It also adds up the size of the content: width at `+0x38`, height at `+0x3c`.
+  `+0x6c`. It also adds up the size of the content: width at `+0x38`, height at `+0x3c`. It is the method at `+0x44` of the class (vtable `0x619ebc`) with four arguments: surface, x, y, pointer to the depth.
+  The surface holds pixels, left, top, right, bottom and bytes per row. In the loop, from `0x5316dd` on, the row of the thing is at `[esp+0x1c]`, its place in the list at `[esp+0x38]` and x at `[esp+0xb4]`.
+- A list has its window at `+0x5c`, its things at `+0x60` and the mouse at `+0x70` and `+0x74`, counted from the corner of the content. Things without a price are not shown.
+- The window holds the lists at `+0x74`, `+0x90`, `+0xac` and `+0xc8`, and their places at `+0x80`, `+0x9c`, `+0xb8` and `+0xd4` (x, then y). The second portrait has its place at `+0x4c`. At `+0x100` is the mode: 0 trade, 1 repair, 2 identify.
+- All four lists load the same layout "Tradeplate Box" with `0x461d50(file, name, 0)`, the outer ones at `0x5337c3` and `0x533b66`.
 - `0x5314c0` adds up the value of a list.
 
 ## Videos

@@ -61,7 +61,7 @@
   - [x] Settings in one window with three pages (2026-12-26)
   - [x] [Setup program](../installer/README.md) that installs into the game or a copy of it, and removes the renderer again (2026-12-26). It also adds the [quest fixes](../docs/quest-fixes.md) GOG does not have. The HD textures are [created by the player](../docs/create-hd-textures.md)
   - [x] Main menu and loading screen fill wide screens, soft sides instead of black ones on all other pages, version of the renderer in the main menu (E16, E17, [renderer](../renderer/README.md#wide-screens), 2026-12-26)
-  - [x] Taller trade window with adjustable height (E19, [renderer](../renderer/README.md#trade-window), 2026-12-28)
+  - [x] Larger trade window with adjustable height and up to three columns (E19, E20, [renderer](../renderer/README.md#trade-window), 2026-12-28)
   - [x] Journal and bar of the map on new stone that fills wide screens (E18, [renderer](../renderer/README.md#wide-screens), 2026-12-28)
   - [x] Videos scaled to the monitor, also larger ones from a mod ([renderer](../renderer/README.md#videos), 2026-12-27)
   - [x] Our own windows in the look of the game ([renderer](../renderer/README.md#our-own-windows), 2026-12-25)
@@ -102,3 +102,4 @@ E1 to E7 were decided on 2026-12-19, E2 and E7 extended on 2026-12-22. New point
   and dropped, because it looked pieced together. All other pages get soft sides. The pages themselves are not made wider, because the game only knows layouts for 640, 800 and 1024 pixels (2026-12-26). E14 and E15 are not in use.
 - [x] **E18** Journal on wide screens: all of its stone is replaced by new one, instead of going on with the old one or soft sides. Only stone and masks are delivered, parchment and buttons stay those of the game (2026-12-28).
 - [x] **E19** The trade window becomes taller, up to the height of the picture, and the player sets how much. Its frame is made longer from the images of the game while it runs, so no image is delivered (2026-12-28).
+- [x] **E20** Things side by side in the trade window: one to three, set by the player, two by default. Only the lists of player and merchant get them, as those in the middle stay nearly empty. The default height goes down to 40 %, width is preferred over height (2026-12-28).

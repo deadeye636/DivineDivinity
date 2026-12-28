@@ -61,6 +61,13 @@ void setMemory(double part) {
     saveSetting("hd_memory_mb", memory);
 }
 
+void setTradeColumns(double part) {
+    const int columns = 1 + static_cast<int>(std::lround(part * 2));
+    if (columns == g_settings.tradeColumns) return;
+    g_settings.tradeColumns = columns;
+    saveSetting("trade_columns", columns);
+}
+
 const Row kPicture[] = {
     // The slider is logarithmic, so 100 % sits in the middle and both directions feel alike.
     {L"Zoom", L"Zoom", zoomAvailable, [] { return std::log(currentZoom() / kMinimum) / std::log(kMaximum / kMinimum); },
@@ -74,7 +81,9 @@ const Row kPicture[] = {
      [](double part) { setInterfaceSize(static_cast<int>(std::lround((kSmallestInterface + part * (kLargestInterface - kSmallestInterface)) / 5)) * 5); },
      nullptr, nullptr, nullptr, 40.0 / 65, true, true},
     {L"Trade window height", L"Händlerfenster: Höhe", tradeWindowAvailable, partOf<&Settings::tradeHeight>,
-     [](double part) { change(&g_settings.tradeHeight, part, "trade_height"); }, nullptr, nullptr, nullptr, 1},
+     [](double part) { change(&g_settings.tradeHeight, part, "trade_height"); }, nullptr, nullptr, nullptr, 0.4},
+    {L"Trade window columns", L"Händlerfenster: Spalten", tradeColumnsAvailable, [] { return (g_settings.tradeColumns - 1) / 2.0; }, setTradeColumns,
+     [] { return std::to_wstring(g_settings.tradeColumns); }},
     {L"Wait for the monitor (VSync)", L"Auf Monitor warten (VSync)", always, nullptr, nullptr, nullptr, [] { return g_settings.syncInterval != 0; },
      [](bool on) { g_settings.syncInterval = on; saveSetting("vsync", on); }},
     {L"Power-saving graphics card", L"Stromsparende Grafikkarte", always, nullptr, nullptr, nullptr, isOn<&Settings::integratedGpu>,
