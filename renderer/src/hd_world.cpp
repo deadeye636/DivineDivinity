@@ -215,37 +215,41 @@ float4 spline(float t) {    // weights of four pixels, smooth and never negative
     float s = 1 - t;
     return float4(s * s * s, 3 * t * t * t - 6 * t * t + 4, 3 * s * s * s - 6 * s * s + 4, t * t * t) / 6;
 }
+float4 cubic(float t) {     // weights of four pixels, the same curve as in tools/textures (a = -0.5)
+    float t2 = t * t, t3 = t2 * t;
+    return float4(-0.5 * t3 + t2 - 0.5 * t, 1.5 * t3 - 2.5 * t2 + 1, -1.5 * t3 + 2 * t2 + 0.5 * t, 0.5 * t3 - 0.5 * t2);
+}
 // A colour with the light of the original. Light is taken from pixels showing the same thing, otherwise the shadow behind a figure
-// would lie on its outline. The factor comes from sums, because a single dark pixel says little about the light.
+// would lie on its outline. The factor comes from sums, because a single dark pixel says little about the light. What is added, such as
+// spells and texts, gets sharper weights than the light: with those of the light, texts would blur. No pixel gets brighter than those of the same thing.
 float3 lighted(float3 colour, float id, float2 position) {
     float2 at = (position - outputOffset) / factor - 0.5;
     int2 base = floor(at);
     float2 part = at - base;
-    float4 wx = spline(part.x), wy = spline(part.y);
-    float2 near = saturate((part - 0.5) * max(factor, 1) + 0.5);
-    float3 lit = 0, plain = 0, anyLit = 0, anyPlain = 0, added = 0, anyAdded = 0;
+    float4 wx = spline(part.x), wy = spline(part.y), cx = cubic(part.x), cy = cubic(part.y);
+    float3 lit = 0, plain = 0, anyLit = 0, anyPlain = 0, added = 0, anyAdded = 0, most = 0;
     float addedWeight = 0;
     for (int y = 0; y < 4; ++y)
         for (int x = 0; x < 4; ++x) {
             int3 from = int3(clamp(base + int2(x - 1, y - 1), 0, int2(worldSize) - 1), 0);
             float4 a = lightAdded.Load(from);
             float3 l = lightLit.Load(from).rgb, p = lightPlain.Load(from).rgb;
-            bool same = abs(a.a - id) < 0.5, inner = x > 0 && x < 3 && y > 0 && y < 3;
-            float w = wx[x] * wy[y];
-            float n = inner ? (x == 1 ? 1 - near.x : near.x) * (y == 1 ? 1 - near.y : near.y) : 0;
+            bool same = abs(a.a - id) < 0.5;
+            float w = wx[x] * wy[y], c = cx[x] * cy[y];
             anyLit += l * w;
             anyPlain += p * w;
-            anyAdded += a.rgb * n;
+            anyAdded += a.rgb * c;
             if (!same) continue;
+            most = max(most, a.rgb);
             lit += l * w;
             plain += p * w;
-            added += a.rgb * n;
-            addedWeight += n;
+            added += a.rgb * c;
+            addedWeight += c;
         }
     // Hardly any pixel of the same thing nearby, or all of them black: the surroundings have to do.
     static const float enough = 0.5 / 255;
     float3 light = plain > enough ? lit / max(plain, enough) : anyPlain > enough ? anyLit / max(anyPlain, enough) : 1;
-    added = addedWeight > 0.02 ? added / addedWeight : anyAdded;
+    added = max(addedWeight > 0.02 ? min(added / addedWeight, most) : anyAdded, 0);
     if (view == 1) return colour;
     if (view == 2) return light;
     if (view == 3) return added;
@@ -324,10 +328,6 @@ float4 floorDetail(Varying v) : SV_Target {
 
 float4 wholeVertex(uint id : SV_VertexID) : SV_Position {
     return float4(float2((id << 1) & 2, id & 2) * float2(2, -2) + float2(-1, 1), 0, 1);
-}
-float4 cubic(float t) {     // weights of four pixels, the same curve as in tools/textures (a = -0.5)
-    float t2 = t * t, t3 = t2 * t;
-    return float4(-0.5 * t3 + t2 - 0.5 * t, 1.5 * t3 - 2.5 * t2 + 1, -1.5 * t3 + 2 * t2 + 0.5 * t, 0.5 * t3 - 0.5 * t2);
 }
 // The floor of the original, enlarged smoothly.
 float4 floorPixel(float4 position : SV_Position) : SV_Target {
@@ -612,19 +612,26 @@ float4 groundPixel(float4 position : SV_Position) : SV_Target {
         float3 anyLit = splined(lightLit, at), anyPlain = splined(lightPlain, at);
         light = plain > enough ? lit / max(plain, enough) : anyPlain > enough ? anyLit / max(anyPlain, enough) : 1;
     }
-    int2 base = floor(at);
-    float2 near = saturate((at - base - 0.5) * max(factor, 1) + 0.5);
-    float3 added = 0, anyAdded = 0;
-    float weight = 0;
-    for (int y = 0; y < 2; ++y)
-        for (int x = 0; x < 2; ++x) {
-            float4 a = lightAdded.Load(int3(clamp(base + int2(x, y), 0, int2(worldSize) - 1), 0));
-            float n = (x ? near.x : 1 - near.x) * (y ? near.y : 1 - near.y), own = a.a < 0.5 ? n : 0;
-            anyAdded += a.rgb * n;
-            added += a.rgb * own;
-            weight += own;
-        }
-    added = weight > 0.02 ? added / weight : anyAdded;
+    float2 base = floor(at), first = base / worldSize, second = (base + 2) / worldSize;
+    float3 added = lightAdded.SampleLevel(smooth, first, 0).rgb + lightAdded.SampleLevel(smooth, float2(second.x, first.y), 0).rgb +
+                   lightAdded.SampleLevel(smooth, float2(first.x, second.y), 0).rgb + lightAdded.SampleLevel(smooth, second, 0).rgb;
+    [branch] if (any(added > 0)) {  // the sixteen pixels around; mostly nothing is added there
+        float4 cx = cubic(at.x - base.x), cy = cubic(at.y - base.y);
+        float3 anyAdded = 0, most = 0;
+        float weight = 0;
+        added = 0;
+        for (int y = 0; y < 4; ++y)
+            for (int x = 0; x < 4; ++x) {
+                float4 a = lightAdded.Load(int3(clamp(int2(base) + int2(x - 1, y - 1), 0, int2(worldSize) - 1), 0));
+                float c = cx[x] * cy[y];
+                anyAdded += a.rgb * c;
+                if (a.a > 0.5) continue;
+                added += a.rgb * c;
+                weight += c;
+                most = max(most, a.rgb);
+            }
+        added = max(weight > 0.02 ? min(added / weight, most) : anyAdded, 0);
+    }
     if (view == 1) return float4(colour, 1);
     if (view == 2) return float4(light, 1);
     if (view == 3) return float4(added, 1);

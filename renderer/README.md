@@ -101,6 +101,13 @@ We do not recalculate the light, we take it from the image of the original:
 If an HD image is missing, the original is drawn in its place. Things the renderer does not know at all, such as fog, fire or
 labels, get into the image through the comparison. They keep the resolution of the original.
 
+What the comparison adds, such as spells, damage numbers and flames, is enlarged with cubic weights. Until 2026-12-29 it kept hard pixels, and at zoom 2.0 a spell
+consisted of square blocks. The smoother weights used for the light would blur the damage numbers. Mostly nothing is added to the floor, so the GPU checks that first
+and skips the sixteen accesses.
+
+A spell also brightens the wall behind it, so an edge that is already in the picture of the wall stands out. In the room where the character wakes up, this is the bright
+column in `CPacked.0/4237` next to the pillar. The original shows it at the same place.
+
 **Figures** with equipment are assembled by the game from up to five layers; the finished image is in no pack. The renderer hooks
 into the place where this happens (`0x50abfa`) and remembers the layers and their positions for each image. The GPU stacks them
 once per image in HD. Where the original has a closed surface, the HD image is made opaque too; otherwise the background would show through at the soft
