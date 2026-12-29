@@ -100,7 +100,7 @@ Three CDs, `div.exe` file version 0.9.9.989 of 2002-07-05. The unmodified copies
   | name | length and characters, always empty |
   | two numbers | not used by the DLL, according to OpenDivine |
   | four lists | each a count and the numbers of switches: must be on, must be off, are switched on, are switched off by this line |
-  | ends | presumably 1 if the conversation ends here |
+  | ends | not clear: of the 1,741 lines with a 1, nothing follows after 1,176, but 357 still offer answers. So it does not simply end the conversation; perhaps it takes away the earlier answers |
   | once | presumably 1 if the line is said only once |
   | order | rank among several lines, 0 counts as 1,000,000 |
   | one number | not known |
