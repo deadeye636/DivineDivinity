@@ -11,7 +11,8 @@ import sys
 SETUP = pathlib.Path(__file__).resolve().parents[2] / 'build' / 'installer' / 'DivineDivinityHD-Setup.exe'
 CHANGED = {'div.exe', 'slash4.dll', 'config.div', 'slashed.cfg', 'slashed-software.cfg', 'init.cfg'}
 STORY, OLD_STORY = 'main\\startup\\story.000', 'main\\startup\\story.dd_original'
-FIXED = '9e39303931fb1b5337d116d66a9b03bf24c060e28e6b7971662de5e6a7dd7df6'
+FIXED = '52f193d36499280de3d933cddbf365e0532cb74a61c8f08cd9215a5e446a27f7'
+PATCHED = '9e39303931fb1b5337d116d66a9b03bf24c060e28e6b7971662de5e6a7dd7df6'      # without our own repairs
 EARLIER = '36b31655dda5c02323b4beca56ecf408726703c440ad9d79f7b38b5aace115a1'
 STATE = 'sinfo.000'     # whether the last run ended well; the setup sets it
 
@@ -37,6 +38,9 @@ def main():
     if not game.exists():
         shutil.copytree(source, game)
     before = hashes(game)
+
+    def quests():
+        return hashlib.sha256((game / STORY).read_bytes()).hexdigest()
     check('removing without an installation is refused', setup('/remove', game) == 1)
     check('install', setup('/into', game) == 0)
     after = hashes(game)
@@ -44,6 +48,11 @@ def main():
     check('quest fixes are in, the old file is kept', after[STORY] == FIXED and after.get(OLD_STORY) == before[STORY])
     check('taken out and put in again', setup('/into', game, '/noquests') == 0 and hashes(game / 'main')['startup\\story.000'] == before[STORY]
           and not (game / OLD_STORY).exists() and setup('/into', game, '/quests') == 0 and hashes(game / 'main')['startup\\story.000'] == FIXED)
+    check('without our own repairs, an update keeps that, and with them again', setup('/into', game, '/norepairs') == 0 and setup('/into', game) == 0
+          and quests() == PATCHED and hashes(game / 'main')['startup\\story.dd_original'] == before[STORY] and setup('/into', game, '/repairs') == 0 and quests() == FIXED)
+    setup('/into', game, '/noquests')
+    check('put in without our own repairs at once', setup('/into', game, '/quests', '/norepairs') == 0 and quests() == PATCHED and setup('/into', game, '/noquests') == 0
+          and quests() == before[STORY] and setup('/into', game, '/quests', '/repairs') == 0 and quests() == FIXED)
     check('the backup holds the old files', all(after.get(f'dd_backup\\{f}') == before[f] for f in CHANGED if f in before))
     save = game / 'savegames' / 'test.sav'
     save.parent.mkdir(exist_ok=True)
@@ -89,6 +98,9 @@ def main():
     setup('/into', game)
     (game / OLD_STORY).write_bytes(b'damaged')
     check('the old quests come back without the saved file', setup('/remove', game) == 0 and (game / STORY).read_bytes() == story and not (game / OLD_STORY).exists())
+    setup('/into', game, '/norepairs')
+    (game / OLD_STORY).unlink()
+    check('also if only the fixes of the patch are in', quests() == PATCHED and setup('/remove', game) == 0 and quests() == before[STORY])
     setup('/into', game)
     (game / STORY).unlink()
     check('and if the file of the quests is missing', setup('/remove', game) == 0 and (game / STORY).read_bytes() == story)
@@ -106,6 +118,8 @@ def main():
         as_before()
         check('an update brings the earlier quest fixes up', setup('/into', game) == 0 and hashes(game / 'main')['startup\\story.000'] == FIXED
               and (game / OLD_STORY).read_bytes() == story and setup('/remove', game) == 0 and (game / STORY).read_bytes() == story)
+        as_before()
+        check('or only to those of the patch', setup('/into', game, '/norepairs') == 0 and quests() == PATCHED and setup('/remove', game) == 0 and quests() == before[STORY])
         as_before()
         check('remove takes the earlier ones out', setup('/remove', game) == 0 and (game / STORY).read_bytes() == story and not (game / OLD_STORY).exists())
         as_before(b'damaged')

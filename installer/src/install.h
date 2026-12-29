@@ -9,6 +9,7 @@ struct Request {
     std::filesystem::path packs;    // folder with the HD packs, may be empty
     bool copy = false;              // the installed game must stay as it is
     bool quests = true;             // the quest fixes of the patch from 2003
+    bool repairs = true;            // our own on top of them; nothing without them
     bool shortcut = false;          // on the desktop
     bool quiet = false;             // no progress window
 };
@@ -23,8 +24,9 @@ std::filesystem::path usualTarget();
 GameState checkGame(const std::filesystem::path &folder);
 bool isOurs(const std::filesystem::path &folder);               // has our renderer
 bool isInstalled(const std::filesystem::path &folder);         // it was put into the game itself, so it can be removed
-// Whether the player wanted the quest fixes the last time; yes if never asked.
+// Whether the player wanted the quest fixes and our own repairs the last time; yes if never asked.
 bool wantsQuests(const std::filesystem::path &folder);
+bool wantsRepairs(const std::filesystem::path &folder);
 // Whether they can be put in or are in: another version, for example of a mod, is left alone.
 bool knownQuests(const std::filesystem::path &folder);
 // What is wrong with the request, empty if nothing.

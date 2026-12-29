@@ -59,7 +59,7 @@
   - [x] Size of the interface from 60 to 125 % ([renderer](../renderer/README.md#size-of-the-interface), 2026-12-25)
   - [x] Map in the journal: two more zoom levels, up to 1/2 of the world ([renderer](../renderer/README.md#map-in-the-journal), 2026-12-25)
   - [x] Settings in one window with three pages (2026-12-26)
-  - [x] [Setup program](../installer/README.md) that installs into the game or a copy of it, and removes the renderer again (2026-12-26). It also adds the [quest fixes](../docs/quest-fixes.md) GOG does not have. The HD textures are [created by the player](../docs/create-hd-textures.md)
+  - [x] [Setup program](../installer/README.md) that installs into the game or a copy of it, and removes the renderer again (2026-12-26). It also adds the [quest fixes](../docs/quest-fixes.md) GOG does not have, and [repairs of our own](../docs/quest-fixes.md#our-own-repairs). The HD textures are [created by the player](../docs/create-hd-textures.md)
   - [x] Main menu and loading screen fill wide screens, soft sides instead of black ones on all other pages, version of the renderer in the main menu (E16, E17, [renderer](../renderer/README.md#wide-screens), 2026-12-26)
   - [x] Larger trade window with adjustable height and up to three columns (E19, E20, [renderer](../renderer/README.md#trade-window), 2026-12-28)
   - [x] Journal and bar of the map on new stone that fills wide screens (E18, [renderer](../renderer/README.md#wide-screens), 2026-12-28)

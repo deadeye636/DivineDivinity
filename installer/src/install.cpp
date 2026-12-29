@@ -25,9 +25,12 @@ constexpr char kGameHash[] = "404c957666db7d63c8b9181f8b62b445478c607777641cc225
 constexpr char kRendererHash[] = "88bc3af009f37f3f0ac9994da18cf1d92a4244560928cd7bf10626d45ff2f51a";
 constexpr uint8_t kLargeAddresses = 0x20;   // flag of a program that can use 4 GB
 constexpr wchar_t kOriginal[] = L"slash_original.dll", kSettings[] = L"dd_renderer.ini";
-// The quest logic: that of GOG, ours with the fixes of the patch 1.0.0.34, and ours of the setups 0.1.3 to 0.1.6, see docs/quest-fixes.md.
-constexpr char kStoryHash[] = "bbc55e6a343f46f9df94666ac0bb3bd24f3aa68ba354a899320c643a66add838";
-constexpr char kFixedStoryHash[] = "9e39303931fb1b5337d116d66a9b03bf24c060e28e6b7971662de5e6a7dd7df6";
+// The quest logic: that of GOG, with the fixes of the patch 1.0.0.34, and with our own repairs on top. The setups 0.1.3 to 0.1.6 had an earlier
+// one of the patch. See docs/quest-fixes.md.
+enum Quests { kPlain, kPatched, kRepaired };
+constexpr const char *kStoryHashes[] = {"bbc55e6a343f46f9df94666ac0bb3bd24f3aa68ba354a899320c643a66add838", "9e39303931fb1b5337d116d66a9b03bf24c060e28e6b7971662de5e6a7dd7df6",
+                                        "52f193d36499280de3d933cddbf365e0532cb74a61c8f08cd9215a5e446a27f7"};
+constexpr int kStoryUp[] = {IDR_QUESTS, IDR_REPAIRS}, kStoryDown[] = {IDR_QUESTS_BACK, IDR_REPAIRS_BACK};     // from one to the next and back
 constexpr char kEarlierStoryHash[] = "36b31655dda5c02323b4beca56ecf408726703c440ad9d79f7b38b5aace115a1";
 constexpr wchar_t kStory[] = L"main\\startup\\story.000", kOldStory[] = L"main\\startup\\story.dd_original";
 constexpr wchar_t kUnfinished[] = L"dd_setup.unfinished";   // lies in the copy until everything is done
@@ -275,34 +278,51 @@ std::vector<uint8_t> changedStory(const std::vector<uint8_t> &old, int id, const
     return hashOf(out) == wanted ? out : std::vector<uint8_t>{};
 }
 
+// Place in kStoryHashes, -1 for any other version.
+int questsIn(const std::vector<uint8_t> &story) {
+    const auto found = std::find(std::begin(kStoryHashes), std::end(kStoryHashes), hashOf(story));
+    return found == std::end(kStoryHashes) ? -1 : static_cast<int>(found - std::begin(kStoryHashes));
+}
+
+// The same quest logic with more or fewer changes, empty if anything is wrong.
+std::vector<uint8_t> storyWith(std::vector<uint8_t> story, int level, int wanted) {
+    for (; level < wanted && !story.empty(); ++level) story = changedStory(story, kStoryUp[level], kStoryHashes[level + 1]);
+    for (; level > wanted && !story.empty(); --level) story = changedStory(story, kStoryDown[level - 1], kStoryHashes[level - 1]);
+    return story;
+}
+
 // Puts the quest fixes in or takes them out. False if a file cannot be written; an unknown version, for example of a mod, stays as it is.
-bool setQuests(const fs::path &folder, bool fixed) {
+bool setQuests(const fs::path &folder, Quests wanted) {
     const fs::path story = folder / kStory, saved = folder / kOldStory;
     std::error_code error;
     std::vector<uint8_t> now;
     const bool there = fs::exists(story, error);
     if (there && !readAll(story, now)) return false;
-    std::string hash = hashOf(now);
-    if (hash == kEarlierStoryHash) {
+    const bool earlier = hashOf(now) == kEarlierStoryHash;
+    if (earlier) {
         // From here on as if this setup had made it. The saved file of GOG stays as it is; if it is missing, removing works it out.
-        now = changedStory(now, IDR_QUESTS_UPDATE, kFixedStoryHash);
+        now = changedStory(now, IDR_QUESTS_UPDATE, kStoryHashes[kPatched]);
         if (now.empty()) return false;
-        hash = kFixedStoryHash;
-        if (fixed) return write(story, now.data(), now.size());
     }
-    if (fixed && hash == kStoryHash) {
-        const std::vector<uint8_t> change = changedStory(now, IDR_QUESTS, kFixedStoryHash);
+    const int level = questsIn(now);
+    if (wanted == kPlain) {
+        if (level > kPlain || !there) {
+            // The saved file may be gone or damaged. Then the old one is worked out from the present one.
+            std::vector<uint8_t> old = read(saved);
+            if (questsIn(old) != kPlain) old = there ? storyWith(now, level, kPlain) : std::vector<uint8_t>{};
+            if (old.empty() ? there : !write(story, old.data(), old.size())) return false;
+        }
+        fs::remove(saved, error);
+        return !error;
+    }
+    if (level < 0 || (level == wanted && !earlier)) return true;
+    const std::vector<uint8_t> change = storyWith(now, level, wanted);
+    if (change.empty()) return false;
+    if (level == kPlain) {
         std::vector<uint8_t> copy;
-        return !change.empty() && write(saved, now.data(), now.size()) && readAll(saved, copy) && copy == now && write(story, change.data(), change.size());
+        if (!write(saved, now.data(), now.size()) || !readAll(saved, copy) || copy != now) return false;
     }
-    if (!fixed && (hash == kFixedStoryHash || !there)) {
-        // The saved file may be gone or damaged. Then the old one is worked out from the new one.
-        std::vector<uint8_t> old = read(saved);
-        if (hashOf(old) != kStoryHash) old = there ? changedStory(now, IDR_QUESTS_BACK, kStoryHash) : std::vector<uint8_t>{};
-        if (old.empty() ? there : !write(story, old.data(), old.size())) return false;
-    }
-    if (!fixed) fs::remove(saved, error);
-    return fixed || !error;
+    return write(story, change.data(), change.size());
 }
 
 // Size of the picture of the game, the same calculation as viewSize() in the renderer.
@@ -362,10 +382,11 @@ bool isInstalled(const fs::path &folder) {
 }
 
 bool wantsQuests(const fs::path &folder) { return GetPrivateProfileIntW(L"setup", L"quest_fixes", 1, (folder / kSettings).c_str()) != 0; }
+bool wantsRepairs(const fs::path &folder) { return GetPrivateProfileIntW(L"setup", L"quest_repairs", 1, (folder / kSettings).c_str()) != 0; }
 
 bool knownQuests(const fs::path &folder) {
-    const std::string hash = hashOf(read(folder / kStory));
-    return hash == kStoryHash || hash == kEarlierStoryHash || hash == kFixedStoryHash;
+    const std::vector<uint8_t> story = read(folder / kStory);
+    return questsIn(story) >= 0 || hashOf(story) == kEarlierStoryHash;
 }
 
 GameState checkGame(const fs::path &folder) {
@@ -457,11 +478,13 @@ std::wstring install(const Request &r) {
     if (!update && !write(settings, "[display]\r\n", 11)) return notWritten(settings);
     if (!r.packs.empty() && !WritePrivateProfileStringW(L"display", L"hd_path", r.packs.c_str(), settings.c_str())) return notWritten(settings);
     if (!WritePrivateProfileStringW(L"setup", L"quest_fixes", r.quests ? L"1" : L"0", settings.c_str())) return notWritten(settings);
+    // Without the fixes there is nothing to repair, so the last choice stays.
+    if (r.quests && !WritePrivateProfileStringW(L"setup", L"quest_repairs", r.repairs ? L"1" : L"0", settings.c_str())) return notWritten(settings);
     // Left behind, the next run would copy the game again, over the saved games.
     std::error_code error;
     fs::remove(r.target / kUnfinished, error);
     if (error) return notWritten(r.target / kUnfinished);
-    if (!setQuests(r.target, r.quests)) return notWritten(r.target / kStory);
+    if (!setQuests(r.target, !r.quests ? kPlain : r.repairs ? kRepaired : kPatched)) return notWritten(r.target / kStory);
     if (r.shortcut && !createShortcut(r.target / L"div.exe")) return tr(L"All done, only the shortcut could not be created.", L"Alles fertig, nur die Verknüpfung ließ sich nicht anlegen.");
     return {};
 }
@@ -504,7 +527,7 @@ std::wstring removeFrom(const fs::path &game) {
         }
     }
 
-    if (!setQuests(game, false)) return notWritten(game / kStory);
+    if (!setQuests(game, kPlain)) return notWritten(game / kStory);
     for (const wchar_t *name : {kOriginal, L"slash_copy_world.dll", L"slash_copy_white.dll", L"dd_renderer.log", kSettings}) {
         fs::remove(game / name, error);
         if (error) return notWritten(game / name);

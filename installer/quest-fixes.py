@@ -1,24 +1,31 @@
-"""Makes installer/src/quest-fixes.bin: what turns the quest logic of the GOG version into that of the patch from 2003 with the arrest of Dorian, and
-quest-fixes-back.bin for the way back. quest-fixes-update.bin brings the logic of the setups 0.1.3 to 0.1.6, which had no arrest, to the present one.
+"""Makes the changes of the quest logic in installer/src. quest-fixes.bin turns that of the GOG version into that of the patch from 2003 with the arrest
+of Dorian, quest-repairs.bin puts our own repairs (quest_repairs.py) on top, and the two with "-back" lead back. quest-fixes-update.bin brings the logic
+of the setups 0.1.3 to 0.1.6, an earlier one of the patch, to the present one of the patch.
 
 uv run --no-project --python 3.12 --with bsdiff4 python installer/quest-fixes.py <story.000 of GOG> <story.000 of the patch>
 
-The patch gets the version 2.7.70 in place of 2.0.26. It has to be higher than 2.7.68 of GOG and 2.7.69 of the setups before, then the game brings
-older saved games up to it.
+Needs build/analysis/build_story.exe, see scripts/README.md. The results are also put into build/quests: before.000 without our repairs, story.000 with.
+
+The version has to be higher than 2.7.68 of GOG and 2.7.69 of the setups before, then the game brings older saved games up to it.
 The files hold no game data that is unchanged: steps (add, new, seek), the differences and the new bytes, compressed by Windows (LZMS).
 All numbers are 32 bit: size of the result, number of steps, length of the differences, length of the new bytes; then these three."""
 import ctypes
 import hashlib
 import pathlib
 import struct
+import subprocess
 import sys
 
 import bsdiff4.core
 
-sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / 'scripts' / 'analysis'))
-import read_story  # noqa: E402
+import quest_repairs
 
-OLD, BEFORE, NEW = b'2.0.26\0', b'2.7.69\0', b'2.7.70\0'
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'scripts' / 'analysis'))
+import read_story  # noqa: E402
+import story_source  # noqa: E402
+
+OLD, BEFORE, NEW = b'2.0.26\0', b'2.7.69\0', b'2.7.70\0'      # quest_repairs.py makes 2.7.71 of the last one
 KEY = 0xAD      # of texts in the file
 
 
@@ -57,6 +64,23 @@ def with_arrest(gog, patch):
     return new[:here.start] + old[there] + new[here.stop:]
 
 
+def repaired(story):
+    """The story with our repairs, compiled by the library of the game. State and facts stay those of the given one."""
+    folder = ROOT / 'build' / 'quests'
+    folder.mkdir(parents=True, exist_ok=True)
+    before, source, after = folder / 'before.000', folder / 'story.div', folder / 'story.000'
+    before.write_bytes(story)
+    text = quest_repairs.repaired(story_source.Source(before).source())
+    source.write_bytes(text.replace('\n', '\r\n').encode('latin1'))
+    subprocess.run([ROOT / 'build/analysis/build_story.exe', ROOT / 'game/original/OsirisDLL.dll', before, source, after, folder / 'story.log'], cwd=folder, check=True)
+    data = after.read_bytes()
+    end = story.index(b'\0', 1)      # the first text holds the time of saving; that of the patch makes the result the same every time
+    assert data.index(b'\0', 1) == end
+    data = story[:end] + data[end:]
+    after.write_bytes(data)
+    return data
+
+
 def compress(data):
     api, handle, size = ctypes.WinDLL('cabinet', use_last_error=True), ctypes.c_void_p(), ctypes.c_size_t()
     if not api.CreateCompressor(5, None, ctypes.byref(handle)):
@@ -81,11 +105,14 @@ def change(old, new, name):
 
 def main():
     gog, patch = sys.argv[1:3]
-    old, before, new = pathlib.Path(gog).read_bytes(), raised(pathlib.Path(patch).read_bytes(), BEFORE), raised(with_arrest(gog, patch), NEW)
-    change(old, new, 'quest-fixes.bin')
-    change(new, old, 'quest-fixes-back.bin')
-    change(before, new, 'quest-fixes-update.bin')
-    for name, story in ('GOG', old), ('setups 0.1.3 to 0.1.6', before), ('now', new):
+    old, before, fixed = pathlib.Path(gog).read_bytes(), raised(pathlib.Path(patch).read_bytes(), BEFORE), raised(with_arrest(gog, patch), NEW)
+    new = repaired(fixed)
+    change(old, fixed, 'quest-fixes.bin')
+    change(fixed, old, 'quest-fixes-back.bin')
+    change(before, fixed, 'quest-fixes-update.bin')
+    change(fixed, new, 'quest-repairs.bin')
+    change(new, fixed, 'quest-repairs-back.bin')
+    for name, story in ('GOG', old), ('setups 0.1.3 to 0.1.6', before), ('patch', fixed), ('patch and repairs', new):
         print('SHA-256', hashlib.sha256(story).hexdigest(), name)
 
 

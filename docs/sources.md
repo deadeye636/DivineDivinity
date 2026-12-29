@@ -11,7 +11,7 @@ Checked on 2026-12-19. Nothing was run or installed. The last column says what w
 | [divproxy](https://github.com/atom0s/divproxy) | AGPL-3.0 | 2025-08-25 | Lua addons and ImGui in the running game. The repository contains a prebuilt `version.dll`. | README |
 | [ddcmpa](https://github.com/sormy/ddcmpa) | MIT | 2025-11-23 | Packs and unpacks `.cmp` archives (sound, speech) | README |
 | [DivEdit](https://github.com/Raan/DivEdit) | none found | 2026-04-21 | Level editor in C#. For reference only, do not take over any code. | File list |
-| [StoryEditor](https://github.com/Raan/DivineDivinity_StoryEditor) | MIT | 2026-11-13 | Reads and builds Osiris scripts | README |
+| [StoryEditor](https://github.com/Raan/DivineDivinity_StoryEditor) | MIT | 2026-11-13 | Reads and builds Osiris scripts. Our `scripts/analysis/story_source.py` learned the syntax of the source and how to call the compiler from it. | README, code |
 | [divinedivinity-ja](https://github.com/higesho/divinedivinity-ja) | MIT | 2026-11-29 | Japanese patch through `version.dll`, renders text with its own fonts without changing game files. Possible model for sharp text. | README |
 
 ## DirectDraw and DirectX wrappers

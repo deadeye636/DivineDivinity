@@ -21,7 +21,7 @@ class Story:
         self.version = self.data[self.at:self.at + 128].split(b'\0')[0].decode()
         self.at += 132
         self.key = 0xAD
-        self.objects = [(self.text(), self.skip(17))[0] for _ in range(self.number())]
+        self.objects = [self.object() for _ in range(self.number())]
         self.forms = {}  # {(name, count of arguments): (kind, node)}, a name can have several forms
         self.functions = [self.function() for _ in range(self.number())]
         self.arity = {node: count for (_, count), (_, node) in self.forms.items()}
@@ -29,10 +29,11 @@ class Story:
         self.adaptors = dict(self.adaptor() for _ in range(self.number()))
         self.facts = [self.base() for _ in range(self.number())]
         self.goals = {}
+        self.tree = {}   # {goal: (1 if all goals below it have to end, numbers of the goals below it)}
         for _ in range(self.number()):
-            number, name, _flags = self.number(), self.text(), self.byte()
+            number, name, all_needed = self.number(), self.text(), self.byte()
             self.numbers(self.number())
-            self.numbers(self.number())
+            self.tree[number] = all_needed, self.numbers(self.number())
             self.byte()
             self.goals[number] = (name, self.actions(), self.actions())
         self.last = self.actions()
@@ -75,6 +76,11 @@ class Story:
             return repr(self.text()) if self.byte() else '""'
         return self.text()
 
+    def object(self):
+        name = self.text()
+        self.skip(17)
+        return name
+
     def function(self):
         self.numbers(3)
         node, kind = self.number(), self.byte()
@@ -105,8 +111,8 @@ class Story:
 
     def node(self):
         kind = self.byte()
-        self.skip(8)
-        node = {'kind': kind, 'name': self.text()}
+        _, base = self.numbers(2)
+        node = {'kind': kind, 'base': base, 'name': self.text()}
         if node['name']:
             self.byte()
         if kind in (1, 2):
@@ -149,6 +155,14 @@ class Story:
         key = self.number()
         self.numbers(self.byte())
         return key, [tuple(self.value() for _ in range(self.byte())) for _ in range(self.number())]
+
+    def known(self, name):
+        """All facts of this name"""
+        rows, found = dict(self.facts), set()
+        for (other, count), (_, node) in self.forms.items():
+            if other == name and node in self.nodes:
+                found |= {row[:count] for row in rows.get(self.nodes[node]['base'], [])}
+        return found
 
     # --- rules
     def condition(self, number, adaptor):

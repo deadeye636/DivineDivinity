@@ -5,6 +5,8 @@ IDR_RENDERER RCDATA "dd_renderer.dll"
 IDR_QUESTS RCDATA "quest-fixes.bin"
 IDR_QUESTS_BACK RCDATA "quest-fixes-back.bin"
 IDR_QUESTS_UPDATE RCDATA "quest-fixes-update.bin"
+IDR_REPAIRS RCDATA "quest-repairs.bin"
+IDR_REPAIRS_BACK RCDATA "quest-repairs-back.bin"
 1 RT_MANIFEST "setup.manifest"
 
 VS_VERSION_INFO VERSIONINFO
