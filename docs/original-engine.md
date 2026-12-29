@@ -53,8 +53,7 @@ Three CDs, `div.exe` file version 0.9.9.989 of 2002-07-05. The unmodified copies
 - **The two missing switches** (numbers 4224 and 4225, compared on 2026-12-25, checked with the DLL of the game on 2026-12-29): In the English dialogues, `player_in_prison` is needed by two lines of
   the cattle thief Dorian in prison (dialogue 4162, lines 4 and 7). The German dialogues have both without this condition, so a visitor could also talk about the lockpick that only a prisoner has.
   `renderer/german.ps1` adds the condition. The quest logic of GOG sets the switch by its number when the hero is locked up. `mpenzak_wants_to_trade` does not occur as a condition in any dialogue.
-- **When Dorian is in prison at all:** only with the quest logic of GOG or of the CD. That of the last patch, which our setup installs, no longer sends him there ([quest-fixes.md](quest-fixes.md)). The conversation is then
-  left only in saved games in which he was already locked up.
+- **When Dorian is in prison at all:** with the quest logic of GOG or of the CD, and with that of our setup since 2.7.70. The logic of the last patch no longer sends him there ([quest-fixes.md](quest-fixes.md#the-arrest-of-dorian)).
 - **Other differences of the German dialogues** (2026-12-29, `scripts/analysis/read_dialogs.py diff`): conditions, effects or links differ in eight more conversations. `renderer/german.ps1` gives six of them those of the
   English version:
 

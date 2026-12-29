@@ -25,9 +25,10 @@ constexpr char kGameHash[] = "404c957666db7d63c8b9181f8b62b445478c607777641cc225
 constexpr char kRendererHash[] = "88bc3af009f37f3f0ac9994da18cf1d92a4244560928cd7bf10626d45ff2f51a";
 constexpr uint8_t kLargeAddresses = 0x20;   // flag of a program that can use 4 GB
 constexpr wchar_t kOriginal[] = L"slash_original.dll", kSettings[] = L"dd_renderer.ini";
-// The quest logic: that of GOG, and with the fixes of the patch 1.0.0.34, see docs/quest-fixes.md.
+// The quest logic: that of GOG, ours with the fixes of the patch 1.0.0.34, and ours of the setups 0.1.3 to 0.1.6, see docs/quest-fixes.md.
 constexpr char kStoryHash[] = "bbc55e6a343f46f9df94666ac0bb3bd24f3aa68ba354a899320c643a66add838";
-constexpr char kFixedStoryHash[] = "36b31655dda5c02323b4beca56ecf408726703c440ad9d79f7b38b5aace115a1";
+constexpr char kFixedStoryHash[] = "9e39303931fb1b5337d116d66a9b03bf24c060e28e6b7971662de5e6a7dd7df6";
+constexpr char kEarlierStoryHash[] = "36b31655dda5c02323b4beca56ecf408726703c440ad9d79f7b38b5aace115a1";
 constexpr wchar_t kStory[] = L"main\\startup\\story.000", kOldStory[] = L"main\\startup\\story.dd_original";
 constexpr wchar_t kUnfinished[] = L"dd_setup.unfinished";   // lies in the copy until everything is done
 constexpr wchar_t kBackup[] = L"dd_backup";     // in the game itself: the files as they were before
@@ -281,7 +282,14 @@ bool setQuests(const fs::path &folder, bool fixed) {
     std::vector<uint8_t> now;
     const bool there = fs::exists(story, error);
     if (there && !readAll(story, now)) return false;
-    const std::string hash = hashOf(now);
+    std::string hash = hashOf(now);
+    if (hash == kEarlierStoryHash) {
+        // From here on as if this setup had made it. The saved file of GOG stays as it is; if it is missing, removing works it out.
+        now = changedStory(now, IDR_QUESTS_UPDATE, kFixedStoryHash);
+        if (now.empty()) return false;
+        hash = kFixedStoryHash;
+        if (fixed) return write(story, now.data(), now.size());
+    }
     if (fixed && hash == kStoryHash) {
         const std::vector<uint8_t> change = changedStory(now, IDR_QUESTS, kFixedStoryHash);
         std::vector<uint8_t> copy;
@@ -357,7 +365,7 @@ bool wantsQuests(const fs::path &folder) { return GetPrivateProfileIntW(L"setup"
 
 bool knownQuests(const fs::path &folder) {
     const std::string hash = hashOf(read(folder / kStory));
-    return hash == kStoryHash || hash == kFixedStoryHash;
+    return hash == kStoryHash || hash == kEarlierStoryHash || hash == kFixedStoryHash;
 }
 
 GameState checkGame(const fs::path &folder) {

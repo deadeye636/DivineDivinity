@@ -16,7 +16,7 @@ The version is in the file `VERSION` in the main folder. The setup carries it in
 2. It checks `div.exe` and `slash4.dll` by their SHA-256. Only the unchanged version 1.0.0.62 is accepted, because the renderer changes this one in memory.
 3. It saves the six files it changes in the folder `dd_backup` in the game: `div.exe`, `slash4.dll`, `config.div`, `init.cfg`, `slashed.cfg` and `slashed-software.cfg`.
 4. It replaces `slash4.dll`, keeps the original as `slash_original.dll`, lets `div.exe` use 4 GB of addresses, and writes the configuration. In `sinfo.000` it notes that the last run ended well, else the game would ask.
-5. Unless the mark is taken away, it adds the [quest fixes](../docs/quest-fixes.md) of the last official patch, which the GOG version does not have. They also work for games that are already saved.
+5. Unless the mark is taken away, it adds the [quest fixes](../docs/quest-fixes.md) of the last official patch, which the GOG version does not have, with one exception described there. They also work for games that are already saved. An update brings the quest fixes of earlier setups up to date.
 
 Started again, it offers **Update** and **Remove**. An update keeps settings and saved games. Remove puts the six files and the quests back and deletes everything of ours, including the settings of the renderer.
 Saved games stay. In `config.div` only the size of the picture is put back, so other settings of the game are kept. A `div.exe` or `slash4.dll` that GOG has updated in the meantime is left alone. Both are put

@@ -13,7 +13,7 @@ The readme of GOG says that the latest patch is included. For the program and it
 
 ## What the patch changes
 
-All objects of the story are the same in both, and two databases are new (`EndFightRunning`, `HeroKilledInEndFight`). 20 of the 478 goals differ. The effect in the third column is read from the rules; the quests themselves were not played.
+All objects of the story are the same in both, and two databases are new (`EndFightRunning`, `HeroKilledInEndFight`). 20 of the 478 goals differ. The effect in the third column is read from the rules; except for the arrest of Dorian, the quests themselves were not played.
 
 | Goal | Change in the patch | Likely effect |
 |---|---|---|
@@ -26,7 +26,7 @@ All objects of the story are the same in both, and two databases are new (`EndFi
 | Elrath, INIT Main Map | the key of the front door appears after the hero was thrown out | the house can be left or entered again |
 | Pedro_Sewers | the conversation needs the second clue about the caravan instead of a later state | Pedro speaks at the right time |
 | Mitox | the explosives are removed instead of hidden | they cannot be used again |
-| Dorian | the arrest no longer sends him to prison, and nothing else in the story does | the cattle thief stays at home, whether the hero exposed him or covered up for him, and his conversation in prison no longer starts. Nothing sets `dorian_arrested` any more. What needs it is left out: the notice on the bulletin board (`MONO_Bulletin_Board_7`), two lines with farmer Tom about the arrest, and one line each with citizens, poor citizens, farmers, town guards and tavern guests. Whether Larian wanted this is not known |
+| Dorian | the rule for his arrest is empty, see [below](#the-arrest-of-dorian) | **not taken over**: the cattle thief would stay at home, and nothing would tell of his arrest |
 | Dwarven_Towncrier | the goal is ended after the scene | the scene does not start again |
 | Ralph | the view goes back to the hero before the guards come | no camera left behind |
 | Talking Tree | the weather of the story stops at the end | no endless rain |
@@ -37,16 +37,29 @@ All objects of the story are the same in both, and two databases are new (`EndFi
 The texts of the dialogues are the same. One link in the dialogue tree and eight bytes of the first map differ as well. The start data of characters, items and regions differ in many places; what of it matters is
 not known.
 
+## The arrest of Dorian
+
+In the logic of GOG, the cattle thief goes to prison in the castle after the hero has exposed him, or after the hero has covered up for him and left the poor area. The patch keeps the rule, but it only ends the goal. So Dorian stays at
+home, his conversation in prison never starts, and nothing sets `dorian_arrested`. That switch is needed by the notice on the bulletin board (`MONO_Bulletin_Board_7`), two lines with farmer Tom, and one line each with citizens, poor
+citizens, farmers, town guards and tavern guests. It is the only switch that a line needs and that nothing sets any more because of the patch. Why Larian emptied the rule is not known.
+
+Our quest fixes therefore put the actions of GOG back into this rule. In this one place they differ from the patch.
+
+- Tried in the German game on 2026-12-29. Exposed, with a game saved under the logic of GOG: Dorian is in his cell, the door is locked, and he talks to the hero there. Covered up, with a game saved under 2.7.69: Tom tells about the arrest.
+- A new game starts with this logic as well.
+- The notice on the bulletin board was not looked at, its rule is that of GOG.
+- The setups 0.1.3 to 0.1.6 installed the logic without the arrest (2.7.69). In a game where Dorian was exposed or covered up for under it, the goal has already ended. He presumably stays at home there; this was not tried.
+
 ## How it gets into the game
 
 Only `main/startup/story.000` is needed. It is the same for every language. `story.001` beside it is a log that the game writes when saving and never reads.
 
 - **New games** start with the file.
 - **Saved games** carry the quest logic with them. When the game loads one whose story has a lower version than the installed file, it merges both (`0x516ff0`, `PrepareMerge` and `Merge` in `OsirisDLL.dll`): the rules come from
-  the installed file, the state from the saved game. The patch has the version 2.0.26 and GOG 2.7.68, so the merged file is given 2.7.69. What a rule does only at the start of the game, such as hiding the key
+  the installed file, the state from the saved game. The patch has the version 2.0.26 and GOG 2.7.68, so the file of the setup is given 2.7.70 (2.7.69 in the setups 0.1.3 to 0.1.6). What a rule does only at the start of the game, such as hiding the key
   of Elrath, does not happen again in such a game.
-- `installer/quest-fixes.py` makes the change from both files (40 KB, 164 bytes of it new). The setup applies it to the file of the player and checks the result by its SHA-256. The old file is kept beside it as
-  `story.dd_original`, and Remove puts it back; if it is missing, a second change file leads back. A game that was saved with the new logic keeps it and still loads after that (tried).
+- `installer/quest-fixes.py` makes the change from both files (40 KB, 163 bytes of it new). A second, small one brings the logic of the setups 0.1.3 to 0.1.6 up to the present one. The setup applies the change to the file of the player and checks the result by its SHA-256. The old file is kept beside it as
+  `story.dd_original`, and Remove puts it back; if it is missing, another change file leads back. A game that was saved with the new logic keeps it and still loads after that (tried).
 
 Tried on 2026-12-26 with the English and the German game: a new game starts and has the new rules; an old saved game in each language has them after loading and saving, and its 19,894 facts (English) are all there
 unchanged. A game whose story was changed by a mod is left alone.

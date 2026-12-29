@@ -1,6 +1,6 @@
 """Installs into a throwaway copy of the game, updates, removes, and compares every file with the one before.
 
-uv run --no-project python installer/test/check_direct.py <unchanged game> <empty folder for the test>
+uv run --no-project python installer/test/check_direct.py <unchanged game> <empty folder for the test> [<story.000 of the setups 0.1.3 to 0.1.6>]
 The setup has to be built already. The folder for the test stays and can be deleted afterwards."""
 import hashlib
 import pathlib
@@ -11,7 +11,8 @@ import sys
 SETUP = pathlib.Path(__file__).resolve().parents[2] / 'build' / 'installer' / 'DivineDivinityHD-Setup.exe'
 CHANGED = {'div.exe', 'slash4.dll', 'config.div', 'slashed.cfg', 'slashed-software.cfg', 'init.cfg'}
 STORY, OLD_STORY = 'main\\startup\\story.000', 'main\\startup\\story.dd_original'
-FIXED = '36b31655dda5c02323b4beca56ecf408726703c440ad9d79f7b38b5aace115a1'
+FIXED = '9e39303931fb1b5337d116d66a9b03bf24c060e28e6b7971662de5e6a7dd7df6'
+EARLIER = '36b31655dda5c02323b4beca56ecf408726703c440ad9d79f7b38b5aace115a1'
 STATE = 'sinfo.000'     # whether the last run ended well; the setup sets it
 
 
@@ -91,6 +92,27 @@ def main():
     setup('/into', game)
     (game / STORY).write_bytes(story)
     check('a repair by GOG in between does no harm', setup('/into', game) == 0 and hashes(game / 'main')['startup\\story.000'] == FIXED and setup('/remove', game) == 0)
+    if len(sys.argv) > 3:
+        earlier = pathlib.Path(sys.argv[3]).read_bytes()
+        check('the earlier quest logic is the right one', hashlib.sha256(earlier).hexdigest() == EARLIER)
+
+        def as_before(saved=story):
+            setup('/into', game)
+            (game / STORY).write_bytes(earlier)
+            (game / OLD_STORY).write_bytes(saved)
+        as_before()
+        check('an update brings the earlier quest fixes up', setup('/into', game) == 0 and hashes(game / 'main')['startup\\story.000'] == FIXED
+              and (game / OLD_STORY).read_bytes() == story and setup('/remove', game) == 0 and (game / STORY).read_bytes() == story)
+        as_before()
+        check('remove takes the earlier ones out', setup('/remove', game) == 0 and (game / STORY).read_bytes() == story and not (game / OLD_STORY).exists())
+        as_before(b'damaged')
+        check('also with a damaged saved file', setup('/remove', game) == 0 and (game / STORY).read_bytes() == story)
+        as_before()
+        (game / OLD_STORY).unlink()
+        check('an update without the saved file can still be removed', setup('/into', game) == 0 and hashes(game / 'main')['startup\\story.000'] == FIXED
+              and setup('/remove', game) == 0 and (game / STORY).read_bytes() == story)
+        as_before()
+        check('an update can take the earlier ones out', setup('/into', game, '/noquests') == 0 and (game / STORY).read_bytes() == story and setup('/remove', game) == 0)
     check('install and remove once more', setup('/into', game) == 0 and setup('/remove', game) == 0)
     check('the saved game is still there', save.exists())
     save.unlink()
