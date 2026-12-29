@@ -17,8 +17,8 @@ constexpr const wchar_t *kAttributeNames[kAttributes][2] = {{L"Strength", L"Stä
                                                             {L"Intelligence", L"Intelligenz"}, {L"Constitution", L"Konstitution"}};
 
 constexpr RECT freezeButton(int i) { return {220, 48 + 32 * i, 340, 76 + 32 * i}; }
-constexpr RECT kWearButton = freezeButton(kPools), kWeatherButton = freezeButton(kPools + 1);
-constexpr int attributeTop(int i) { return 218 + 32 * i; }
+constexpr RECT kWearButton = freezeButton(kPools), kWeightButton = freezeButton(kPools + 1), kWeatherButton = freezeButton(kPools + 2);
+constexpr int attributeTop(int i) { return 250 + 32 * i; }
 constexpr RECT lessButton(int i) { return {196, attributeTop(i), 228, attributeTop(i) + 28}; }
 constexpr RECT moreButton(int i) { return {308, attributeTop(i), 340, attributeTop(i) + 28}; }
 // Points for attributes and for skills: the lines below the attributes.
@@ -28,12 +28,12 @@ constexpr RECT pointButton(int i, int step) {
     constexpr int kLeft[] = {146, 180, 272, 306}, kRight[] = {176, 208, 302, 340};
     return {kLeft[step], attributeTop(kAttributes + i), kRight[step], attributeTop(kAttributes + i) + 28};
 }
-constexpr RECT kGoldButton{94, 420, 214, 448}, kLevelButton{220, 420, 340, 448}, kTeleportButton{24, 453, 179, 481},
-               kItemButton{185, 453, 340, 481}, kSkillButton{24, 486, 340, 514}, kMapButton{24, 519, 179, 547}, kAroundButton{185, 519, 340, 547};
+constexpr RECT kGoldButton{94, 452, 214, 480}, kLevelButton{220, 452, 340, 480}, kTeleportButton{24, 485, 179, 513},
+               kItemButton{185, 485, 340, 513}, kSkillButton{24, 518, 340, 546}, kMapButton{24, 551, 179, 579}, kAroundButton{185, 551, 340, 579};
 
 // The list of places, things or skills takes the place of everything else.
-constexpr int kRows = 13;
-constexpr RECT kSearch{24, 50, 340, 78}, kBackButton{220, 530, 340, 558};
+constexpr int kRows = 14;
+constexpr RECT kSearch{24, 50, 340, 78}, kBackButton{220, 562, 340, 590};
 constexpr RECT listRow(int i) { return {24, 88 + 34 * i, 340, 116 + 34 * i}; }
 // In the line of a skill
 constexpr RECT lowerButton(int i) { return {232, listRow(i).top, 262, listRow(i).bottom}; }
@@ -48,7 +48,7 @@ std::wstring wide(const std::string &text) {
 class CheatPanel final : public PanelWindow {
 public:
     // At the side, so it does not cover the player figure.
-    CheatPanel() : PanelWindow(360, 580, 'H', kRight, {&g_settings.cheatsPlace, "cheats_x", "cheats_y"}) {}
+    CheatPanel() : PanelWindow(360, 612, 'H', kRight, {&g_settings.cheatsPlace, "cheats_x", "cheats_y"}) {}
 
 private:
     bool allowed() const override { return cheatsAvailable(); }
@@ -122,6 +122,7 @@ private:
         for (int i = 0; i < kPools; ++i)
             if (over(freezeButton(i))) setFrozen(Pool(i), !isFrozen(Pool(i)));
         if (over(kWearButton)) setWear(!wearsOut());
+        if (over(kWeightButton)) setWeightLimit(!weightLimited());
         if (rainAvailable() && over(kWeatherButton)) forceWeather(Weather((forcedWeather() + 1) % kWeathers));
         for (int i = 0; i < kAttributes; ++i) {
             if (over(lessButton(i))) changeAttribute(Attribute(i), -1);
@@ -202,7 +203,7 @@ private:
     }
 
     void draw() override {
-        text(tr(L"Close: Ctrl+H or Esc", L"Schließen: Strg+H oder Esc"), {24, 556, 210, 576}, 11, DT_LEFT);
+        text(tr(L"Close: Ctrl+H or Esc", L"Schließen: Strg+H oder Esc"), {24, 588, 210, 608}, 11, DT_LEFT);
         if (m_view != kMain) {
             drawList();
             return;
@@ -222,12 +223,14 @@ private:
         }
         text(tr(L"Wear in combat", L"Verschleiß im Kampf"), {24, kWearButton.top, 216, kWearButton.bottom}, 15, DT_LEFT);
         button(kWearButton, wearsOut() ? tr(L"Turn off", L"Abschalten") : tr(L"Off", L"Abgeschaltet"), !wearsOut());
+        text(tr(L"Weight limit", L"Tragegrenze"), {24, kWeightButton.top, 216, kWeightButton.bottom}, 15, DT_LEFT);
+        button(kWeightButton, weightLimited() ? tr(L"Turn off", L"Abschalten") : tr(L"Off", L"Abgeschaltet"), !weightLimited());
         if (rainAvailable()) {
             const Weather weather = forcedWeather();
             text(tr(L"Weather", L"Wetter"), {24, kWeatherButton.top, 216, kWeatherButton.bottom}, 15, DT_LEFT);
             button(kWeatherButton, weather == kRain ? tr(L"Rain", L"Regen") : weather == kStorm ? tr(L"Storm", L"Sturm") : L"Normal", weather != kFromGame);
         }
-        line(210);
+        line(242);
         for (int i = 0; i < kAttributes; ++i) {
             const int top = attributeTop(i), bonus = m_shown.effective[i] - m_shown.attribute[i];
             text(tr(kAttributeNames[i][0], kAttributeNames[i][1]), {24, top, 190, top + 28}, 15, DT_LEFT);
@@ -247,7 +250,7 @@ private:
                 if (points > 0 || kSteps[step] > 0) button(pointButton(i, step), kLabels[step]);
             }
         }
-        line(412);
+        line(444);
         swprintf(value, 32, tr(L"Level %d", L"Stufe %d"), m_shown.level);
         text(value, {24, kLevelButton.top, 92, kLevelButton.bottom}, 15, DT_LEFT);
         button(kLevelButton, tr(L"Level +1", L"Stufe +1"));

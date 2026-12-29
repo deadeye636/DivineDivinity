@@ -302,8 +302,9 @@ Read in the code on 2026-12-23 and confirmed in the game with the zoom in `rende
   `0x658c04` at `+0x4a0` and `+0x4a4`; the object's first field points to the mouse (position at `+0x20` and `+0x24`).
 - In the middle of this, `0x4a3fd0` calls the user interface at `0x4a40d5` (`0x526f10`, depth from −1000).
 - **Names of things while Alt is held** (read on 2026-12-29): `0x4a5190`, called while the world is drawn (`0x4a9ee4`), works out each place as position minus camera and puts the text into a list at `0x6e00f0`. The list is drawn only later,
-  by `0x4f1c30` (called at `0x4ab5f3`), on top of the interface. The function also looks for the mouse in the area of each text; the thing found goes to `+0x540` of the game object. **Text over a character** (class
-  `CNPCTextPlate`, drawing at `0x530a00`) is a part of the interface and uses position minus camera as well.
+  by `0x4f1c30` (called at `0x4ab5f3`), on top of the interface. The function also looks for the mouse in the area of each text; the thing found goes to `+0x540` of the game object. `0x4f1b10` keeps the shown text inside the picture, the area for the mouse stays where it was, so a name held at the edge cannot be clicked there. **Text over a character** (class
+  `CNPCTextPlate`, drawing at `0x530a00`) is a part of the interface and uses position minus camera as well. `0x530ab0` puts its picture together in memory: black, the text, and the frame on top, which covers the rim of the text.
+  At another zoom than 1.0 our renderer converts the places of both (`addName` and `drawPlate` in `renderer/src/layers.cpp`), and leaves out the names of things that are completely outside of the screen.
 - After that follow the sorted sprites (`0x547000`) and further parts related to the camera: `0x4c72b0`, `0x4ccc20`, `0x4a9f50`,
   `0x4a9d60`, `0x4f5540`.
 - `0x75182c` describes the loaded part of the world: size in cells of 64 pixels at `+4` and `+8`, origin at `+0x3c` and
@@ -354,8 +355,9 @@ Constitution with equipment and maximum stamina are the same field; the game cal
   the store to the maximum and writes a 300th of it to `+0x8c` of the values (`0x42b12e`). So a change of `+0x8c` alone does not last (read on 2026-12-29).
 - **Carried weight** is in the character itself, at `+0x1a4`. The limit is not stored: it is (strength + 80) · 20, with the strength at `+0x80`, and where things are picked up or moved 1,000,000 for everyone whose number at `+0x28` is not 0. Eight places calculate it
   anew: `0x41c291` (may the hero pick this up?), `0x41cfb2`, `0x41d165`, `0x41de0c`, `0x41e15f` and `0x422d06` (something was added or taken, the last one only knows 75 % of the limit), `0x42b00b` (once per tick) and `0x52de87`
-  (the status window). Above 75 % the bit `0x40000000` at `+0x220` is set and a warning appears; above the limit bit 1 at `+0x224` is set as well, the change of the finer stamina per tick is set to −10, and nothing more can be picked up. The query
+  (the status window). Above 75 % the bit `0x40000000` at `+0x220` is set and a warning appears; above the limit the lowest bit at `+0x224` is set as well, the change of the finer stamina per tick is set to −10, and nothing more can be picked up. The query
   `PlayerWeight` of the story exists, but no rule uses it (read on 2026-12-29).
+  Things given by our cheat window count only after the next thing is picked up or moved. The cheat for the limit replaces the multiplication in all of these places but `0x52de87` (`kWeightSites` in `renderer/src/cheats.cpp`).
 - Level at `+0x1c`, experience at `+0x94`. Level L requires `1000 · (L³ − L) / 3` experience.
 - The game calculates the maximum values from the base values, with the method `+0x04` of the values (`0x55b9b0`). Anyone changing a base value must
   call it afterwards. `0x508440`, where the game enters distributed points, does the same.

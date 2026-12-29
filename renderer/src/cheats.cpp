@@ -25,6 +25,24 @@ constexpr uintptr_t kRecomputeSlot = 0x04, kRecompute = 0x55b9b0;  // method of 
 constexpr uintptr_t kRelocateSlot = 0x0c, kRelocate = 0x4409b0;
 // Three places where equipment wears out in a fight, each time if a random number divided by 50 or 20 leaves less than 1.
 constexpr uintptr_t kWearRolls[3] = {0x55a637, 0x55a8a3, 0x55cbf3}, kRandom = 0x5e5dec;
+// The limit of the carried weight, (strength + 80) * 20, is calculated anew in many places: 80 is added, then a few instructions multiply. They have room
+// for a single one with any factor. The one that only shows the limit in the status window, 0x52de87, is not among them.
+struct WeightSite {
+    uintptr_t address;      // of the instruction that adds 80
+    uint8_t registers;      // operands of the multiplication
+    int factor, size;       // of the usual one; all bytes after the addition
+    uint8_t usual[11];
+};
+constexpr WeightSite kWeightSites[] = {
+    {0x41c291, 0xd2, 20, 7, {0x8d, 0x14, 0x92, 0x03, 0xd2, 0x03, 0xd2}}, {0x41cfb2, 0xd8, 20, 7, {0x8d, 0x1c, 0x80, 0x03, 0xdb, 0x03, 0xdb}},
+    {0x41d165, 0xd8, 20, 7, {0x8d, 0x1c, 0x80, 0x03, 0xdb, 0x03, 0xdb}}, {0x41de0c, 0xe8, 20, 7, {0x8d, 0x2c, 0x80, 0x03, 0xed, 0x03, 0xed}},
+    {0x41e15f, 0xe8, 20, 7, {0x8d, 0x2c, 0x80, 0x03, 0xed, 0x03, 0xed}}, {0x42b00b, 0xe8, 20, 7, {0x8d, 0x2c, 0x80, 0x03, 0xed, 0x03, 0xed}},
+    {0x422d06, 0xc1, 60, 11, {0x8b, 0xc1, 0xc1, 0xe0, 0x04, 0x2b, 0xc1, 0x03, 0xc0, 0x03, 0xc0}}};
+constexpr int kNoLimit = 10'000;                    // times the usual one; three times that still fits into 32 bits
+constexpr uint32_t kWarnedFlag = 0x40000000, kOverloadedOffset = 0x224;     // in the flags, and the lowest bit of the other
+constexpr uintptr_t kUpdateHint = 0x4a6a60;         // whether the bar warns of weight or worn equipment
+constexpr uint32_t kStaminaStoreOffset = 0x354;     // of the character, 300 for each point; the game writes the value that is shown from it
+constexpr int kStaminaStore = 300;
 constexpr uintptr_t kObjects = 0x658bdc;            // object with the catalogue at +0x1c
 constexpr uint32_t kObjectSize = 0x94, kObjectCount = 7208;
 constexpr uintptr_t kTexts = 0x744784, kNoText = 0x650fc8, kGetText = 0x504cf0;  // texts of the current language
@@ -62,12 +80,14 @@ constexpr DWORD kPause = 500;            // ms without a picture of the world, f
 bool g_available = false;
 bool g_frozen[kPools]{};
 int g_floor[kPools]{};
+int g_storeFloor = 0;       // of the finer store of stamina
 uint32_t g_player = 0;      // the floors belong to this one
 int g_attributeChange[kAttributes]{};
 int g_levelUps = 0;
 int g_pointChange = 0;
 enum Discovery { kNothing, kAround, kWholeMap } g_discovery = kNothing;
 bool g_wearsOut = true;
+bool g_weightLimited = true;
 DWORD g_lastPicture = 0;    // of the world
 std::vector<Place> g_places;
 const Place *g_destination = nullptr;
@@ -120,6 +140,14 @@ void __fastcall onRecompute(uint32_t stats, int) {
 }
 
 int __cdecl onWearRoll() { return g_wearsOut ? reinterpret_cast<int(__cdecl *)()>(kRandom)() : 1; }
+
+bool weightSitesMatch() {
+    for (const WeightSite &site : kWeightSites) {
+        const uint8_t *code = reinterpret_cast<const uint8_t *>(site.address);
+        if (code[0] != 0x83 || code[2] != 80 || memcmp(code + 3, site.usual, site.size)) return false;
+    }
+    return true;
+}
 
 // The named places of the game: 23 bytes of title, title of the kind, count, then x, y, map and name for each.
 void readPlaces(const char *file) {
@@ -281,6 +309,7 @@ void startCheats() {
     known = known && callMatches(kSetCameraCall, kSetCamera) && callMatches(kReadPointsCall, kReadPoints) && callMatches(kAddPointsCall, kAddPoints) &&
             callMatches(kSetHintCall, kSetHint) && callMatches(kEndPauseCall, kEndPause);
     for (int i = 0; i < 3; ++i) known = known && at<uint32_t>(kPlayerTable + kHitSlots[i]) == kHitTargets[i];
+    known = known && weightSitesMatch();
     g_available = known && replaceSlot(kStatsTable + kRecomputeSlot, reinterpret_cast<void *>(&onRecompute)) &&
                   replaceSlot(kPlayerTable + kHitSlots[0], reinterpret_cast<void *>(&onHit<0, int, int, int, int>)) &&
                   replaceSlot(kPlayerTable + kHitSlots[1], reinterpret_cast<void *>(&onHit<1, int, int, int, int>)) &&
@@ -318,10 +347,27 @@ bool isFrozen(Pool pool) { return g_frozen[pool]; }
 void setFrozen(Pool pool, bool frozen) {
     g_frozen[pool] = frozen && g_available;
     g_floor[pool] = 0;
+    if (pool == kStamina) g_storeFloor = 0;
 }
 
 bool wearsOut() { return g_wearsOut; }
 void setWear(bool on) { g_wearsOut = on || !g_available; }
+
+bool weightLimited() { return g_weightLimited; }
+
+void setWeightLimit(bool on) {
+    if (!g_available || on == g_weightLimited) return;
+    g_weightLimited = on;
+    for (const WeightSite &site : kWeightSites) {
+        uint8_t code[sizeof site.usual];
+        memset(code, 0x90, sizeof code);
+        const int factor = site.factor * kNoLimit;
+        code[0] = 0x69;     // multiply by a number
+        code[1] = site.registers;
+        memcpy(code + 2, &factor, sizeof factor);
+        writeCode(site.address + 3, on ? site.usual : code, site.size);
+    }
+}
 
 std::vector<const Place *> findPlaces(const std::string &part) { return findByName(g_places, part); }
 
@@ -375,6 +421,7 @@ void updateCheats() {
     const DWORD now = GetTickCount();
     if (player.agent != g_player || now - g_lastPicture > kPause) {
         std::fill(std::begin(g_floor), std::end(g_floor), 0);
+        g_storeFloor = 0;
         std::fill(std::begin(g_attributeChange), std::end(g_attributeChange), 0);
         g_levelUps = g_pointChange = 0;
     }
@@ -389,6 +436,17 @@ void updateCheats() {
             int &value = at<int>(player.stats + kPoolOffset[i]);
             g_floor[i] = std::min(std::max(g_floor[i], value), at<int>(player.stats + kPoolMaxOffset[i]));
             value = std::max(value, g_floor[i]);
+            if (i != kStamina) continue;
+            int &store = at<int>(player.agent + kStaminaStoreOffset);
+            g_storeFloor = std::min(std::max(g_storeFloor, store), kStaminaStore * at<int>(player.stats + kPoolMaxOffset[i]));
+            store = std::max(store, g_storeFloor);
+        }
+        // The game takes this back only when something is put down.
+        uint32_t &flags = at<uint32_t>(player.agent + kFlagsOffset);
+        if (!g_weightLimited && (flags & kWarnedFlag)) {
+            flags &= ~kWarnedFlag;
+            at<uint32_t>(player.agent + kOverloadedOffset) &= ~1u;
+            reinterpret_cast<void(__thiscall *)(uint32_t)>(kUpdateHint)(at<uint32_t>(kGame));
         }
     }
     std::fill(std::begin(g_attributeChange), std::end(g_attributeChange), 0);

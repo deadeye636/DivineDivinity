@@ -35,6 +35,8 @@ constexpr uintptr_t kGame = 0x658c04;        // object with the camera at +0x4a0
 constexpr uintptr_t kSprites = 0x658be4;     // sorted sprites: camera at +0x14, +0x18, area under the mouse from +0x30
 constexpr uintptr_t kWorldCells = 0x75182c;  // loaded part of the world: size in cells at +4, +8, origin at +0x3c, +0x40
 constexpr uintptr_t kDrawWorld = 0x4a9df0;
+constexpr uintptr_t kAddName = 0x4f1a50;     // puts the name of a thing into the list that is drawn on top of the interface
+constexpr uintptr_t kPlateSlot = 0x619e9c, kDrawPlate = 0x530a00, kAgents = 0x658d50;    // text over a character, part of the interface
 
 // Offsets in slash4.dll of the same release.
 constexpr uint32_t kContainerVtable = 0x46814;
@@ -313,6 +315,11 @@ int shownPlace(int position, int size) {
     return static_cast<int>(std::floor(size / 2.0 + (position + 0.5 - size / 2.0) / g_zoom));
 }
 
+// The other way round: where a place of the unzoomed view is shown in the picture.
+int zoomedPlace(int position, int size) {
+    return static_cast<int>(std::floor(size / 2.0 + (position + 0.5 - size / 2.0) * g_zoom));
+}
+
 void shiftCamera(uint32_t returnAddress, bool readMouse) {
     Saved &saved = g_calls[g_depth++ & 7];
     saved = {returnAddress, 0, 0, 0, 0};
@@ -365,6 +372,40 @@ void leaveWorld() {
     at<int>(kScreenHeight) = g_interface.height;
     at<int>(kHalfWidth) = g_interface.halfWidth;
     at<int>(kHalfHeight) = g_interface.halfHeight;
+}
+
+// The game works out the places of the names shown with Alt while it draws the world, but the texts get into the interface.
+int __cdecl addName(void *list, int x, int y, uint32_t colour, float a, float b, float c, int d, const char *format, const char *text) {
+    bool outside = false;
+    if (g_inWorld) {
+        x = zoomedPlace(x + g_worldOffset.x, g_interface.width);
+        y = zoomedPlace(y + g_worldOffset.y, g_interface.height);
+        // All three callers keep the sprite in the same local variable, behind their ten arguments.
+        const uint32_t sprite = at<uint32_t>(reinterpret_cast<uintptr_t>(_AddressOfReturnAddress()) + 4 + 0x28 + 0x18);
+        const int *area = &at<int>(sprite + 0x40);     // left, top, right, bottom
+        outside = zoomedPlace(area[2] + g_worldOffset.x, g_interface.width) < 0 || zoomedPlace(area[0] + g_worldOffset.x, g_interface.width) >= g_interface.width ||
+                  zoomedPlace(area[3] + g_worldOffset.y, g_interface.height) < 0 || zoomedPlace(area[1] + g_worldOffset.y, g_interface.height) >= g_interface.height;
+    }
+    const int index = reinterpret_cast<int(__cdecl *)(void *, int, int, uint32_t, float, float, float, int, const char *, const char *)>(kAddName)(
+        list, x, y, colour, a, b, c, d, format, text);
+    // The world picture reaches a little beyond the screen, and the game would move the names from there to the edge. So the entry is given back at once.
+    if (outside && index >= 0) {
+        const uint32_t entry = at<uint32_t>(at<uint32_t>(reinterpret_cast<uintptr_t>(list)) + 4 * index);
+        at<int>(entry + 0x24) = 0;
+        at<int>(entry + 0xc) = at<int>(entry + 0x10) = -1;     // width and height, so the mouse does not find it either
+    }
+    return index;
+}
+
+// The text stands at the feet of the character, moved up by its height. Its size stays that of the interface.
+void __fastcall drawPlate(uint32_t plate, int, uint32_t container, int x, int y, int *depth) {
+    if (g_split && !g_inWorld) {
+        const uint32_t agent = at<uint32_t>(at<uint32_t>(at<uint32_t>(kAgents) + 0xc) + 4 * at<int>(plate + 0x50));
+        const int feetX = at<int>(agent + 4) + at<int>(agent + 0x1c) - cameraX(), feetY = at<int>(agent + 8) + at<int>(agent + 0x20) - cameraY();
+        x += zoomedPlace(feetX, at<int>(kScreenWidth)) - feetX;
+        y += zoomedPlace(feetY, at<int>(kScreenHeight)) - feetY;
+    }
+    reinterpret_cast<void(__thiscall *)(uint32_t, uint32_t, int, int, int *)>(kDrawPlate)(plate, container, x, y, depth);
 }
 
 uint32_t g_interfaceReturn, g_partReturn, g_spritesReturn;
@@ -501,6 +542,9 @@ void __cdecl drawWorld();
 struct Redirect { uintptr_t site, target; void(__cdecl *replacement)(); };
 const Redirect kRedirects[] = {
     {0x4ab561, kDrawWorld, &drawWorld},
+    {0x4a5392, kAddName, reinterpret_cast<void(__cdecl *)()>(&addName)},
+    {0x4a548f, kAddName, reinterpret_cast<void(__cdecl *)()>(&addName)},
+    {0x4a54d6, kAddName, reinterpret_cast<void(__cdecl *)()>(&addName)},
     {0x4ab571, 0x547000, &spritesCall547000},
     // Stacks the layers of a figure into one image.
     {0x50abfa, 0x557dd0, reinterpret_cast<void(__cdecl *)()>(&stackLayers)},
@@ -594,6 +638,7 @@ bool startLayers(HMODULE original, LoadInstance load) {
 
     bool known = true;
     for (const Redirect &r : kRedirects) known = known && callMatches(r.site, r.target);
+    known = known && at<uint32_t>(kPlateSlot) == kDrawPlate;
     const auto *nt = reinterpret_cast<IMAGE_NT_HEADERS *>(reinterpret_cast<uint8_t *>(original) +
                                                           reinterpret_cast<IMAGE_DOS_HEADER *>(original)->e_lfanew);
     known = known && nt->OptionalHeader.SizeOfImage == 0x5b000;
@@ -608,6 +653,7 @@ bool startLayers(HMODULE original, LoadInstance load) {
     }
     selectGlow(kMain);
     for (const Redirect &r : kRedirects) redirectCall(r.site, r.target, reinterpret_cast<void *>(r.replacement));
+    replaceSlot(kPlateSlot, reinterpret_cast<void *>(&drawPlate));
     g_supported = true;
     startCheats();
     startSkills();

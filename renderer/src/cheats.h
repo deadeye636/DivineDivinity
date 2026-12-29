@@ -22,6 +22,9 @@ HeroState heroState();
 // A frozen pool never falls, but may still rise.
 bool isFrozen(Pool pool);
 void setFrozen(Pool pool, bool frozen);
+// Whether there is a limit to what the hero can carry. Without one the weight itself stays as it is.
+bool weightLimited();
+void setWeightLimit(bool on);
 // These happen before the next picture of the world. Without one for a while, as on the map, they are dropped.
 void changeAttribute(Attribute attribute, int by);
 void levelUp();

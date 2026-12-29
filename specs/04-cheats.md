@@ -22,10 +22,11 @@ A window in the game that makes playing easier and allows places to be tested qu
 - [x] **A10** Give and take away bonus points and skill points (2026-12-26).
 - [x] **A11** Reveal the current map as a whole, or the surroundings of the character (2026-12-26).
 - [x] **A12** The gold is real money: it has the usual picture, merchants show and accept it. Up to version 0.1.5 the button gave coins that count as decoration (2026-12-28).
+- [x] **A13** The weight limit can be switched off, the real weight stays visible (2026-12-29).
 
 ## Intentional behaviour
 
-- Freezing and the weather only last until the game is closed. Attributes, level, gold, items, points, skills and the revealed map, however, are stored in the savegame.
+- Freezing, the switches for wear and weight and the weather only last until the game is closed. Attributes, level, gold, items, points, skills and the revealed map, however, are stored in the savegame.
 - Weapons and armour come without magical bonuses, containers are missing from the list.
 - A teleport can trigger a conversation because the character lands on a person or a story trigger. This is the normal behaviour of the game.
   Skipped parts of the story are not repaired, so save first.
@@ -34,4 +35,4 @@ A window in the game that makes playing easier and allows places to be tested qu
 
 - Skills other than Bless, Meteorstrike and Augment Damage, and the display of ranks from equipment
 
-Done on 2026-12-26: hits, poison and a spell of an enemy with frozen life, casting with frozen mana, special attacks with frozen stamina ([results](../renderer/README.md#cheats)).
+Done on 2026-12-26: hits, poison and a spell of an enemy with frozen life, casting with frozen mana, special attacks with frozen stamina, on 2026-12-29 running with frozen stamina ([results](../renderer/README.md#cheats)).

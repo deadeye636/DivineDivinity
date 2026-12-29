@@ -76,6 +76,8 @@ At zoom 1.0 the original renderer draws everything into one image. Otherwise thr
 2. The main instance draws only the interface, on black.
 3. The copy `white` repeats the interface on white. The difference shows how transparent each point is.
 
+The names of things shown with Alt and the text over a character belong to the interface, but have their places in the world. `layers.cpp` moves these places along with the zoom; the size of the text stays the same.
+
 Direct3D places the interface over the scaled world. While the world is being drawn, the DLL changes the image size and camera of the
 game and restores them afterwards. This is done through redirected calls in `div.exe`, which are changed only in memory. If
 the expected calls do not match, zoom stays off. The addresses are in [original-engine.md](../docs/original-engine.md#world-image-and-mouse-verified).
@@ -349,6 +351,8 @@ Ctrl+H opens a window at the top right, provided `dd_renderer.ini` contains `che
 - **Freeze** for health, mana and stamina: the value no longer drops; potions and level-ups still raise it. Hits happen as usual
   but do not kill. After a restart of the game everything is unfrozen again.
 - **Wear in combat** switched off: weapons and armor no longer lose durability. Broken things stay broken.
+- **Weight limit** switched off: the character can carry any weight, without the warning, without losing stamina and without being refused. The status window still shows the real
+  weight and the usual limit. Switched on again, or after a restart of the game, the usual limit holds at once, and whoever carries too much is overloaded.
 - **Weather**: each press goes on from normal to rain to storm. Normal leaves the weather to the game, where only the story lets it rain. The choice ends with the game and
   does not get into saved games.
 - **Teleport** to 1,826 named places on all five maps, with search. The names come from the game data and are in English; for a person's name you arrive at the starting place
@@ -382,6 +386,9 @@ Meteorstrike and Augment Damage; the other skills, and ranks from equipment, wer
 | Poison (the poison cloud cast on the own character) | 4 health per hit, four times | stays at 5 health after five hits |
 | Spell of an enemy (necromancer) | 5 health, killed by one spell | stays at 5 |
 | Stamina (special attack, 5 points each) | falls to 1 | back at 10 with the next picture |
+| Stamina (running, 2026-12-29) | falls from the first steps on | stays at 10, looked at 48 times in about a minute of running to and fro |
+
+The limit for the weight was tried on 2026-12-29 with a character carrying 4,781 of 1,900: switched off, there was no warning, stamina stayed and more could be taken out of a cupboard; switched on again, the warning, the loss of stamina and the refusal were back.
 
 The addresses are in [original-engine.md](../docs/original-engine.md#values-of-the-player-character-verified) and apply only to the GOG version 1.0.0.62.
 

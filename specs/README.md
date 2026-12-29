@@ -52,6 +52,7 @@
   - [x] Turn off wear, teleport to named places (2026-12-25)
   - [x] Items and gold (2026-12-25)
   - [x] Weather, skills and spells, points, revealing the map (2026-12-26)
+  - [x] Turn off the weight limit (2026-12-29)
 - [x] **M6** Interface, fonts, complete settings menu, installation
   - [x] Bar, icons, window parts and menu pictures in HD ([renderer](../renderer/README.md#interface), 2026-12-25)
   - [x] Texts enlarged smoothly, without a model ([renderer](../renderer/README.md#interface), 2026-12-25)
