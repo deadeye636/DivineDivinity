@@ -15,6 +15,7 @@ therefore writes to normal memory. Direct3D 11 scales the result up to the monit
 | `src/layers.cpp` | zoom: draw world and interface separately |
 | `src/text_images.cpp` | enlarge texts smoothly |
 | `src/weather.cpp` | rain, time of day and water of the game |
+| `src/dusk_light.cpp` | corrects the light of lamps during the dusk |
 | `src/motion.cpp` | pictures between the ticks of the game |
 | `src/gpu_times.cpp` | test runs: time of the graphics card per step |
 | `src/skin.cpp` | frames, buttons and letters of the game for our own windows |
@@ -41,6 +42,7 @@ therefore writes to normal memory. Direct3D 11 scales the result up to the monit
 | `build.ps1` | builds and installs to `game/work` |
 | `test/drive_game.py` | operates the running game for tests without taking over mouse and focus; the window ignores the real mouse and keyboard meanwhile |
 | `test/compare_hd.py` | measures how far the HD image deviates from the original |
+| `test/check_dusk_light.ps1` | compares the light of lamps at dusk and at night, without the game |
 
 ```powershell
 pwsh -NoProfile -File renderer/build.ps1 -Install                  # whole monitor
@@ -329,6 +331,10 @@ grass and stones in the water stay still. Which floor tiles are water comes from
 
 **Colours of the day**, adjustable from 0 to 100 %, default 50, with their own On/Off button: cool at night, warm in the morning, neutral at noon, golden in the evening. Where lamps shine the change is weaker, and
 underground there is none. How bright it is still comes from the game.
+
+**Light of lamps at dusk.** In the original the light around the hero and of many lamps jumped up at midnight and down again at 5 o'clock, because it was calculated too weak during the dusk
+([error](../docs/original-engine.md#light)). It now comes up slowly between 23 and 24 o'clock and goes down between 5 and 6. While rain or a storm darkens the day, lamps are brighter than in the original for the same reason. This belongs to no effect and has no switch; it also works without HD.
+`test/check_dusk_light.ps1` calls the calculation of the original directly, without the game, and compares dusk and night before and after the correction.
 
 **Relief in the light**, adjustable from 0 to 100 %, default 50, with its own On/Off button. Lamps light the side of a beam, a stone or a blanket that faces them. How high a surface is follows from the brightness of its
 picture, and the direction from where the coloured light gets stronger, so there are no further files and no further memory. Daylight has no direction and changes nothing.

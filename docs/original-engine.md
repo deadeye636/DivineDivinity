@@ -771,6 +771,15 @@ light sources on objects with `sb_light`. Lightning and magic fire are lines of 
 At night the game passes black, by day white; the transitions are at 5 to 6 and 23 to 24 o'clock.
 Underground it is always full night, and rain or storm darken the day (`lighting.md`).
 
+Read in `div.exe` and `slash4.dll` 1.0.0.62 on 2026-12-29:
+
+- `0x597740` in `div.exe` passes the color with a kind to `+0x7c` of the container: 0 day, 1 dusk, 2 night. The object at `+0x0c` of the container keeps the color at `+0x24`, the kind at `+0x3c`, the base at `+0x40` and
+  the full strength at `+0x44`. Base and strength are 0.5 each, or 0.25 and 0.75 if `+0x20` is set. A place without a lamp gets base + color × strength, so black still leaves half or a quarter of the brightness.
+- A lamp adds its color × strength, less with the distance. Several lamps do not add up, the brightest counts.
+- **Error at dusk:** two kinds of lamps (`0x10010b00`, `0x10013809`) multiply by full strength − ambient light instead of by 1 − ambient light / full strength. Towards midnight their light is only half or three quarters as strong as at night, depending on the full strength, and jumps up when the
+  kind changes from 1 to 2, and down at 5 o'clock. Among them is the light around the hero. `renderer/src/dusk_light.cpp` corrects both places, so the light comes up slowly between 23 and 24 and goes down between 5 and 6.
+  Lamps also gain by the same share while rain or a storm darkens the day, because the game uses kind 1 for that, too.
+
 The light object of the renderer lies at `+0x0c` of the container (read in `slash4.dll` and in the running game, 2026-12-29). A switch at its `+0x20` chooses between two sets of values at `+0x40` and `+0x44`: 0.5 and 0.5
 for 0, 0.25 and 0.75 for 1. With 1 shaded places are darker. The method `+0x78` of the container sets it. A new light object starts with 1, the configuration of GOG has 0 (`slashed-software.cfg` at `0x1c`).
 `DllSlashedInternalApplyConfiguration` passes this value and the next two (`0x20` by the method `+0xc0`, `0x24` by `+0xc8`) on only if they have changed. After a change of the size alone the new object therefore keeps 1.

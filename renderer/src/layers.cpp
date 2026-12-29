@@ -1,4 +1,5 @@
 #include "cheats.h"
+#include "dusk_light.h"
 #include "flames.h"
 #include "game_windows.h"
 #include "hd_images.h"
@@ -660,6 +661,7 @@ bool startLayers(HMODULE original, LoadInstance load) {
         return false;
     }
     selectGlow(kMain);
+    for (const Copy &copy : g_copies) correctDuskLight(copy.module);
     for (const Redirect &r : kRedirects) redirectCall(r.site, r.target, reinterpret_cast<void *>(r.replacement));
     replaceSlot(kPlateSlot, reinterpret_cast<void *>(&drawPlate));
     g_supported = true;
