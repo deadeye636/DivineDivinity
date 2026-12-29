@@ -20,9 +20,22 @@ foreach ($part in 'localizations\german', 'dat\German') {
     robocopy (Join-Path $cd $part) (Join-Path $target $part) /E /A-:R /NFL /NDL /NJH /NJS /NP | Out-Null
     if ($LASTEXITCODE -ge 8) { throw "copying failed ($LASTEXITCODE)" }
 }
-# The conversations of the CD are older than the program. Two lines of the conversation with the cattle thief in prison lack the condition
-# that the hero is a prisoner too, switch 4224 (docs/original-engine.md). Each change gives the place, the bytes replaced there and the new numbers.
-$changes = @(@(136176, 4, @(1, 4224)), @(136024, 8, @(2, 75, 4224)))   # from back to front, so the places stay right
+# The conversations of the CD are older than the program. In seven of them conditions, effects or links are missing or too many, so that the
+# hero could not join the thieves guild, for example. They get those of the English version, the German texts stay (docs/original-engine.md).
+# Each change gives the place, the bytes replaced there and the new numbers, from back to front, so that the places stay right.
+$changes = @(
+    @(604240, 12, @(3, 32, 33, 131)),                                          # Yoram: a question ends when Mardaneus is cured
+    @(447360, 12, @(1, 379)),                                                  # Rob: the bottle is enough for the second test
+    @(327912, 12, @(1, 8122)),                                                 # Lieutenant Robin: does not leave too early
+    # Lain: answers and offers the key. Not quite as in English: one link more (1, 5570597), as his own line is offered as an answer
+    # there, and who declines can still ask again.
+    @(307184, 28, @(5, 1, 5570595, 5, 5570597, 6, 5570592, 1, 5570597, 3, 5570597)),
+    @(307092, 4, @(1)),                                                        # Lain: declining ends the conversation
+    @(286088, 4, @(1, 6022)),                                                  # Kelp Dunatrim: tells about Sir Patrick
+    @(137448, 20, @(3, 1, 2162699, 3, 2162701, 6, 2162692)),                   # Dorian: is accused only once, three places
+    @(137360, 28, @(4, 1, 2162700, 1, 2162700, 3, 2162702, 6, 2162692)),
+    @(136796, 4, @(2, 75, 498)),
+    @(136176, 4, @(1, 4224)), @(136024, 8, @(2, 75, 4224)))                    # Dorian in prison: only for a hero who is a prisoner too
 foreach ($voice in 'male', 'female') {
     $file = Join-Path $target "localizations\german\$voice\dialogs.div"
     if ((Get-FileHash $file).Hash -ne 'D20BC997611D92B30405D457DB4F3503E2DED013AA4DF7243AED1D74712E7003') {
@@ -35,7 +48,7 @@ foreach ($voice in 'male', 'female') {
         $bytes.InsertRange($change[0], [byte[]]($change[2] | ForEach-Object { [BitConverter]::GetBytes([int]$_) }))
     }
     [IO.File]::WriteAllBytes($file, $bytes.ToArray())
-    if ((Get-FileHash $file).Hash -ne 'B47ECDD1134DF1B37EF5523D98F578F42F74C94BE519470855CBC080D0ED610F') { throw "changing $file failed" }
+    if ((Get-FileHash $file).Hash -ne '440B4CD8637507B7979E5358F71419868D3D9440436217217E3B99E4163F5F0F') { throw "changing $file failed" }
 }
 # The CD version has no hints yet, these stay English.
 Copy-Item (Join-Path $gog 'localizations\english\hints.txt') (Join-Path $target 'localizations\german')

@@ -55,8 +55,20 @@ Three CDs, `div.exe` file version 0.9.9.989 of 2002-07-05. The unmodified copies
   `renderer/german.ps1` adds the condition. The quest logic of GOG sets the switch by its number when the hero is locked up. `mpenzak_wants_to_trade` does not occur as a condition in any dialogue.
 - **When Dorian is in prison at all:** only with the quest logic of GOG or of the CD. That of the last patch, which our setup installs, no longer sends him there ([quest-fixes.md](quest-fixes.md)). The conversation is then
   left only in saved games in which he was already locked up.
-- **Other differences of the German dialogues** (2026-12-29, `scripts/analysis/read_dialogs.py diff`): conditions, effects or links differ in eight more conversations: Dorian at home, Kelp Dunatrim, Lain,
-  Lieutenant Robin, Magdalena, Rob, Yoram and the statue of the mad philosopher. They have not been changed.
+- **Other differences of the German dialogues** (2026-12-29, `scripts/analysis/read_dialogs.py diff`): conditions, effects or links differ in eight more conversations. `renderer/german.ps1` gives six of them those of the
+  English version:
+
+  | Conversation | In the files of the CD | Effect with the program and the quest logic of GOG |
+  |---|---|---|
+  | Rob (111), line 2f | also needs `rob_player_solves_second_mission_for`, which only the logic of the CD sets | the second test cannot be handed in, the hero never joins the thieves guild |
+  | Kelp Dunatrim (80), line 1b | does not set `dragon_armor_player_knows_about_sir_patrick` | Sir Patrick cannot be asked about the breastplate of the dragon armor |
+  | Lain (85), lines 23 and 24 | the answer to "can you still get in?" is not linked | the conversation stops, the key to the quarantined area is only offered when he is asked again |
+  | Lieutenant Robin (8045), line 9 | sets `lieutenant_robin_leaves` as soon as Pedro is reported | he may leave before the hero has told him about Tingalf |
+  | Dorian at home (33), lines 4, b, c | the accusation stays | he can be accused again after he was exposed |
+  | Yoram (159), line 1 | a question stays after Mardaneus was cured | harmless |
+
+  Lain differs from the English version in two links: his own line is not offered as an answer of the hero, and a hero who declines can ask again. In English that takes the question away for good. Two stay as they are: the statue of the mad philosopher (8027) has more lines for the same endings, and at Magdalena
+  (8071) the English version is wrong. Its line for women needs and forbids `player_is_female`, so it never appears.
 - **Books:** `dat/global.cmp` contains the 250 texts several times, for GOG in English, French and German, on the CD without French. The GOG file is sufficient for the German copy.
 - **Dialogue files:** `dialogtxt.dat` starts with two numbers (1 each) and the count. Then follow position and length for each text, then the texts in UTF-16, each character increased by 1.
   `dialogids.dat` contains length, name and number for each switch, then the same for the 490 conversations. The game never reads this file, it only knows the numbers.
@@ -76,7 +88,7 @@ Three CDs, `div.exe` file version 0.9.9.989 of 2002-07-05. The unmodified copies
   | order | rank among several lines, 0 counts as 1,000,000 |
   | one number | not known |
   | active | the line only appears if this is 1 |
-  | links | a count, then kind and number of each following line; the kinds 1, 2, 3, 5 and 6 occur, their meaning is open |
+  | links | a count, then kind and number of each following line; 2 offers an answer of the hero, 3 is what the other one says, 5 makes an inactive line active (all 294 inactive lines have such a link, no active one has). 1 and 6 seem to take a line away, for now or for good |
 
   A switch the DLL does not know counts as off (`0x100040a0`).
 - **Only in GOG:** the folder `dynamic`, the English texts and some configuration and additional files. Under

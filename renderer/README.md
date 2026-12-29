@@ -64,9 +64,9 @@ Verified on 2026-12-25: menu, character selection, two conversations with male a
 The voices match. A book appeared in German, and so did the first quest including its conversation
 and diary entry. The loading hints stay in English.
 
-The German conversations are older than the program. In two lines of the conversation with the cattle thief in prison the script adds the condition that the hero is locked up too; before, they also appeared for a visitor
-([details](../docs/original-engine.md#german-cd-version-verified-on-2026-12-23)). It changes only the known files of the CD, with any other version it says so and leaves the conversations alone. Checked on 2026-12-29 with
-the dialogue DLL of the game: as a visitor and as a prisoner the hero gets the same choices as in English. A game saved before still loads.
+The German conversations are older than the program. In seven of them conditions, effects or links did not fit, so the hero could not join the thieves guild, for example. The script gives them those of the English
+version and keeps the German texts ([details](../docs/original-engine.md#german-cd-version-verified-on-2026-12-23)). It changes only the known files of the CD, with any other version it says so and leaves the conversations
+alone. Checked on 2026-12-29 with the dialogue DLL of the game, and in the running game with Rob and Lain. A game saved before still loads and gets the changes too.
 
 ## Zoom
 
