@@ -380,9 +380,11 @@ void capture() {
     g_context->CopyResource(copy.Get(), back.Get());
     D3D11_MAPPED_SUBRESOURCE m;
     if (FAILED(g_context->Map(copy.Get(), 0, D3D11_MAP_READ, 0, &m))) return;
-    char name[64];
-    snprintf(name, sizeof name, "dd_capture_%02d.bmp", g_captures++ % 20);
-    if (FILE *f = fopen(besideDll(name).c_str(), "wb")) {
+    char number[32];
+    snprintf(number, sizeof number, "\\dd_capture_%02d.bmp", g_captures++ % 20);
+    const std::string name = g_settings.captureDir + number;
+    CreateDirectoryA(g_settings.captureDir.c_str(), nullptr);
+    if (FILE *f = fopen(name.c_str(), "wb")) {
         BITMAPFILEHEADER file{0x4d42, DWORD(54 + d.Width * d.Height * 4), 0, 0, 54};
         BITMAPINFOHEADER info{sizeof info, LONG(d.Width), -LONG(d.Height), 1, 32, BI_RGB};
         fwrite(&file, sizeof file, 1, f);
@@ -390,7 +392,9 @@ void capture() {
         for (UINT y = 0; y < d.Height; ++y)
             fwrite(static_cast<uint8_t *>(m.pData) + y * m.RowPitch, 4, d.Width, f);
         fclose(f);
-        logLine("frame %d saved as %s", g_frames, name);
+        logLine("frame %d saved as %s", g_frames, name.c_str());
+    } else {
+        logLine("frame %d not saved, %s cannot be written", g_frames, name.c_str());
     }
     g_context->Unmap(copy.Get(), 0);
 }

@@ -55,7 +55,7 @@ def post(message, first, second):
 
 
 def captures():
-    return [line.split()[-1] for line in LOG.read_text().splitlines() if ' saved as ' in line] if LOG.exists() else []
+    return [line.split(' saved as ')[1] for line in LOG.read_text().splitlines() if ' saved as ' in line] if LOG.exists() else []
 
 
 def shot(limit):

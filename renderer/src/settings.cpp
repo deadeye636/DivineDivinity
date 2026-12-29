@@ -73,6 +73,8 @@ void loadSettings() {
     char path[MAX_PATH];
     GetPrivateProfileStringA("display", "hd_path", besideDll("hd").c_str(), path, MAX_PATH, file.c_str());
     g_settings.hdPath = path;
+    GetPrivateProfileStringA("debug", "capture_dir", besideDll("").c_str(), path, MAX_PATH, file.c_str());
+    g_settings.captureDir = path;
     g_settings.highMemory = number("debug", "high_memory", 0) != 0;
     g_settings.hdView = number("debug", "hd_view", 0);
     g_settings.windowWidth = number("display", "window_width", 0);

@@ -44,6 +44,7 @@ struct Settings {
     int hdView = 0;             // shows a step of the HD drawing: 1 without light, 2 light, 3 additions, 4 interface parts without HD
     bool highMemory = false;    // blocks the free addresses below 2 GB, to test that the game copes with those above
     int captureInterval = 0;    // frames between two captures of the output, 0 = off
+    std::string captureDir;     // folder for them
     bool testInput = false;     // accept cursor positions from a test script and keep running without focus
 };
 

@@ -28,7 +28,7 @@ RECT shownOfPage();
 
 // 256 values from 0 to 65535 per channel
 void setGammaRamp(const WORD *red, const WORD *green, const WORD *blue);
-// Saves the next picture as dd_capture_<n>.bmp.
+// Saves the next picture as dd_capture_<n>.bmp in the folder capture_dir.
 void requestCapture();
 // Number of pictures shown so far
 int presentedFrames();

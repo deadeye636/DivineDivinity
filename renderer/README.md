@@ -415,6 +415,7 @@ The addresses are in [original-engine.md](../docs/original-engine.md#values-of-t
 | `settings_x`, `settings_y`, `cheats_x`, `cheats_y` | place of the windows in 1/10000 of the free room, -1 for the usual place |
 | `vsync` | 1 waits for the monitor (default) |
 | `capture_interval` | saves every nth frame as `dd_capture_<n>.bmp` |
+| `capture_dir` | folder for these pictures and for those of `drive_game.py shot`. `build.ps1 -Install` sets `build/captures`; without the setting it is the folder of the game |
 | `hd_view` | shows an intermediate step instead of the world: 1 HD without light, 2 factor, 3 addition. 4 marks the parts of the interface without HD |
 | `high_memory` | blocks the free addresses below 2 GB and so tests the game with high addresses (`build.ps1 -HighMemory`) |
 | `test_input` | accepts pointer positions from `drive_game.py` and keeps running without focus |

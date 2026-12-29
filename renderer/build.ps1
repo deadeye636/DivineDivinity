@@ -71,7 +71,7 @@ if ($Install) {
     }
     @('[display]') + $chosen + @("hd_path=$(Join-Path $root 'assets\hd\packs')", "view_height=$ViewHeight", "window_width=$WindowWidth", "window_height=$WindowHeight",
         '[keys]') + $keys + @('[debug]',
-        "capture_interval=$CaptureInterval", "test_input=$([int]$TestInput.IsPresent)", "hd_view=$HdView", "high_memory=$([int]$HighMemory.IsPresent)") |
+        "capture_interval=$CaptureInterval", "capture_dir=$(Join-Path $root 'build\captures')", "test_input=$([int]$TestInput.IsPresent)", "hd_view=$HdView", "high_memory=$([int]$HighMemory.IsPresent)") |
         Set-Content -Encoding ascii (Join-Path $work 'dd_renderer.ini')
 
     # slashed.cfg selects the plugin, counted from 0. In the settings file width is at 0x0c, height at 0x10 and
