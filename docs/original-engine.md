@@ -490,6 +490,8 @@ Read in `div.exe` 1.0.0.62 and `slash4.dll` on 2026-12-25 and tried out in the g
   start (`0x40daee`) and when a game is loaded (`0x50236e`) the game takes `back.tga` (800×600) unless the picture is 640 or 1024 wide; only `0x4ad120` asks `0x4ae230`. `0x502e0b` shows
   the picture of a saved game (`shot.xxx`), as wide as the screen was. The first one is prepared before the game loads the renderer.
   Return addresses of the images: `0x4ac758` picture (`[0x6ddcec]`, centred, depth 0), `0x4ac79e` frame of the bar and `0x4ac818` its parts (depth −1, at the lower edge). `0x4ac866` draws the hint with `0x4f95b0` (x, y, width, format, text).
+- **Pictures of a saved game** (read in the code and in saved games, 2026-12-29): `0x4a9350` writes `shot.xxx`, a TGA picture with 24 bits in the size of the screen. The loading screen copies it into the middle pixel by pixel, without scaling;
+  what is larger gets cut off, beside a smaller one the picture before stays. `0x4a9690` squeezes the whole screen into the small picture for the list of saved games, 158×118 with 16 bits in `quickinfo.000` from byte 204.
 - `width` and `height` are in `config.div` and `config.lcl`. OpenDivine gives 1024×768 and 800×600 there; our
   GOG installation had 1600×1200 and 800×600 on 2026-12-22.
 - The floor loop runs over width and height from `0x64d9b8` and `0x64d9bc` (verified). A larger internal resolution
@@ -692,3 +694,7 @@ The game has an ambient light whose color comes from `static\gradsmal.tga` and t
 light sources on objects with `sb_light`. Glow is drawn additively through the `GlowDraw` functions.
 At night the game passes black, by day white; the transitions are at 5 to 6 and 23 to 24 o'clock.
 Underground it is always full night, and rain or storm darken the day (`lighting.md`).
+
+The light object of the renderer lies at `+0x0c` of the container (read in `slash4.dll` and in the running game, 2026-12-29). A switch at its `+0x20` chooses between two sets of values at `+0x40` and `+0x44`: 0.5 and 0.5
+for 0, 0.25 and 0.75 for 1. With 1 shaded places are darker. The method `+0x78` of the container sets it. A new light object starts with 1, the configuration of GOG has 0 (`slashed-software.cfg` at `0x1c`).
+`DllSlashedInternalApplyConfiguration` passes this value and the next two (`0x20` by the method `+0xc0`, `0x24` by `+0xc8`) on only if they have changed. After a change of the size alone the new object therefore keeps 1.
