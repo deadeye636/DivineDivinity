@@ -40,6 +40,7 @@ therefore writes to normal memory. Direct3D 11 scales the result up to the monit
 | `src/settings.cpp` | `dd_renderer.ini`, log, calculation of the image size |
 | `build.ps1` | builds and installs to `game/work` |
 | `german.ps1` | sets up a German copy of the game |
+| `german-hints.txt` | hints for the loading screen of the German copy |
 | `test/drive_game.py` | operates the running game for tests without taking over mouse and focus |
 | `test/compare_hd.py` | measures how far the HD image deviates from the original |
 
@@ -63,7 +64,10 @@ pwsh -NoProfile -File renderer/build.ps1 -Install -Game work_de
 With `-Force` the script renews an existing copy. Savegames are kept, key bindings and renderer are reset; run `build.ps1` once more afterwards.
 Verified on 2026-12-25: menu, character selection, two conversations with male and female forms of address, trading and the quest page.
 The voices match. A book appeared in German, and so did the first quest including its conversation
-and diary entry. The loading hints stay in English.
+and diary entry.
+
+The German CD has no hints for the loading screen. `german-hints.txt` holds 36 in our own words, one per line, on much the same topics as the English ones. They name the keys the copy starts with, and a few belong to the renderer, such as
+the zoom. The script writes them to `localizations/german/hints.txt`, with one byte per character. A line should stay below about 140 characters, then it takes three rows at most.
 
 The German conversations are older than the program. In seven of them conditions, effects or links did not fit, so the hero could not join the thieves guild, for example. The script gives them those of the English
 version and keeps the German texts ([details](../docs/original-engine.md#german-cd-version-verified-on-2026-12-23)). It changes only the known files of the CD, with any other version it says so and leaves the conversations

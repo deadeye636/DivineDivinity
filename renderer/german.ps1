@@ -50,8 +50,10 @@ foreach ($voice in 'male', 'female') {
     [IO.File]::WriteAllBytes($file, $bytes.ToArray())
     if ((Get-FileHash $file).Hash -ne '440B4CD8637507B7979E5358F71419868D3D9440436217217E3B99E4163F5F0F') { throw "changing $file failed" }
 }
-# The CD version has no hints yet, these stay English.
-Copy-Item (Join-Path $gog 'localizations\english\hints.txt') (Join-Path $target 'localizations\german')
+# The CD version has no hints for the loading screen, so there are some of our own. The game wants one byte per character and an end after
+# every line, else the last letter is missing.
+$hints = Get-Content (Join-Path $PSScriptRoot 'german-hints.txt') -Encoding utf8 | Where-Object { $_ }
+[IO.File]::WriteAllText((Join-Path $target 'localizations\german\hints.txt'), (($hints -join "`r`n") + "`r`n"), [Text.Encoding]::Latin1)
 $config = Join-Path $target 'config.lcl'
 [IO.File]::WriteAllText($config, ([IO.File]::ReadAllText($config) -replace '(?m)^language \d+', 'language 2'))
 Write-Host "German game ready in $target"

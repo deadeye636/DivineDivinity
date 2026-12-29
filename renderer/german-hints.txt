@@ -1,0 +1,36 @@
+Vor einem schweren Kampf schnell Strg+S. Geht er schief, bringt dich Strg+L zurück.
+Die Leertaste hält das Spiel an. Auch in der Pause kannst du Befehle geben.
+Ist eine Truhe geöffnet, nimmst du mit der Leertaste alles auf einmal heraus.
+Halte Alt gedrückt, dann zeigen herumliegende Gegenstände ihren Namen.
+Was liegt hinter dem Bildrand? Umschalttaste halten und die Maus dorthin bewegen.
+Im Getümmel daneben geklickt? Mit gedrückter Strg-Taste erwischst du den nächsten Gegner auch ungefähr.
+Mit C schaltest du den Kampfmodus ein und aus.
+Mit R schaltest du das ständige Rennen ein und aus.
+M blendet die kleine Übersichtskarte ein und aus, A öffnet die große.
+I öffnet dein Inventar, B zeigt deine Ausrüstung und Q deine Aufträge.
+Zeige auf einen Trank oder eine Fähigkeit und drücke eine Funktionstaste. Ab dann genügt diese Taste.
+Ein Rechtsklick auf ein Fenster schließt es.
+Mit Strg und dem Mausrad holst du die Welt näher heran oder siehst mehr von ihr.
+Strg+Z öffnet die Einstellungen für Zoom, HD-Texturen und Effekte.
+Speichere ab und zu unter einem neuen Namen. Dann kannst du auch weiter zurück.
+Aktiviere jeden Teleporter, an dem du vorbeikommst. Das spart dir später lange Wege.
+Lass einen Teleporterstein an einem sicheren Ort liegen und behalte den anderen. So kommst du schnell dorthin zurück.
+Schlaf bringt dich wieder zu Kräften und kostet keinen einzigen Trank.
+Nicht jedes Bett ist frei. Manche Besitzer sehen es nicht gern, wenn du dich hineinlegst.
+Achte auf die Haltbarkeit deiner Waffen und Rüstungen und lass sie rechtzeitig reparieren.
+Jede Reparatur füllt die Kasse des Händlers. Bezahle sie zuerst und verkaufe ihm danach deine Beute.
+Stammkunden zahlen weniger. Bleib einem Händler treu, dann werden seine Preise besser.
+Ist ein Händler schlecht auf dich zu sprechen, hilft manchmal ein Geschenk.
+Nicht nur Händler handeln. Achte im Gespräch auf das Symbol dafür.
+Erledigte Aufträge verbessern oft deinen Ruf, und mit einem guten Ruf begegnen dir viele freundlicher.
+Dein Tagebuch merkt sich jedes Gespräch. Dort findest du auch, was du längst vergessen hast.
+Weglaufen ist keine Schande. Zwei Stufen später sieht derselbe Gegner viel kleiner aus.
+Manche Fähigkeiten gibt es erst ab einer höheren Stufe. Heb dir dafür ein paar Punkte auf.
+Kisten, Fässer und vieles andere kannst du verschieben. Sieh ruhig nach, was darunter liegt.
+Mit der Fähigkeit Alchemie stellst du deine Tränke selbst her.
+Zieh einen Gegenstand auf einen anderen. Manche lassen sich miteinander verbinden.
+Speisen und Getränke wirken unterschiedlich. Probieren geht über Studieren.
+Du trägst zu viel mit dir herum? Mit mehr Stärke schaffst du auch mehr Gewicht.
+Eine Zelle hat eine Tür, Wände und meistens auch eine schwache Stelle.
+Sprich mit jedem, der dir begegnet. Hinter manchem Geschwätz steckt ein Auftrag.
+Otho hängt sehr an seinen beiden Schweinen. Das ist kein Vorschlag.
