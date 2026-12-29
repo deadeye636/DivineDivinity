@@ -22,12 +22,12 @@
   tested. Fibres and lines in the floor fixed, wall seams and slanted walls much better.
   Animation runs smoothly. Full run started on 2026-12-22. [Packs](02-hd-textures.md#packs) for all banks except the
   animations built on 2026-12-23, animations and figures on 2026-12-24
-- [ ] **M3** Display: original graphics in 4K with a fixed view and zoom, and a simple menu for the zoom
+- [x] **M3** Display: original graphics in 4K with a fixed view and zoom, and a simple menu for the zoom
   - [x] Our own output with Direct3D 11, fixed view, mouse converted ([renderer](../renderer/README.md), 2026-12-23).
-    Tested in a window of 1280×800, not yet in full screen at 3840×2400
+    Tested in a window of 1280×800 at first, in full screen on 2026-12-26
   - [x] World drawn apart from the interface; zoom from 0.5 to 2.0 with Ctrl and the mouse wheel, the interface keeps its size (2026-12-23)
   - [x] Menu for the zoom: a window of its own in the game with Ctrl+Z (E10, 2026-12-23)
-  - [ ] Test in full screen with a real mouse: combat, spells, dropping items, scrolling at the edge, Alt+Tab
+  - [x] Test in full screen with a real mouse: combat, spells, dropping items, scrolling at the edge, Alt+Tab (2026-12-26)
 - [ ] **M4** HD textures in the game, loading on demand, switch and detail slider
   - [x] Floor, objects and roofs in HD, light taken from the original picture, loading, switch and slider in the window with Ctrl+Z
     ([renderer](../renderer/README.md#hd-textures), 2026-12-24)
