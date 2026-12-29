@@ -20,6 +20,23 @@ foreach ($part in 'localizations\german', 'dat\German') {
     robocopy (Join-Path $cd $part) (Join-Path $target $part) /E /A-:R /NFL /NDL /NJH /NJS /NP | Out-Null
     if ($LASTEXITCODE -ge 8) { throw "copying failed ($LASTEXITCODE)" }
 }
+# The conversations of the CD are older than the program. Two lines of the conversation with the cattle thief in prison lack the condition
+# that the hero is a prisoner too, switch 4224 (docs/original-engine.md). Each change gives the place, the bytes replaced there and the new numbers.
+$changes = @(@(136176, 4, @(1, 4224)), @(136024, 8, @(2, 75, 4224)))   # from back to front, so the places stay right
+foreach ($voice in 'male', 'female') {
+    $file = Join-Path $target "localizations\german\$voice\dialogs.div"
+    if ((Get-FileHash $file).Hash -ne 'D20BC997611D92B30405D457DB4F3503E2DED013AA4DF7243AED1D74712E7003') {
+        Write-Warning "$file is an unknown version, its conversations stay as they are"
+        continue
+    }
+    $bytes = [Collections.Generic.List[byte]][IO.File]::ReadAllBytes($file)
+    foreach ($change in $changes) {
+        $bytes.RemoveRange($change[0], $change[1])
+        $bytes.InsertRange($change[0], [byte[]]($change[2] | ForEach-Object { [BitConverter]::GetBytes([int]$_) }))
+    }
+    [IO.File]::WriteAllBytes($file, $bytes.ToArray())
+    if ((Get-FileHash $file).Hash -ne 'B47ECDD1134DF1B37EF5523D98F578F42F74C94BE519470855CBC080D0ED610F') { throw "changing $file failed" }
+}
 # The CD version has no hints yet, these stay English.
 Copy-Item (Join-Path $gog 'localizations\english\hints.txt') (Join-Path $target 'localizations\german')
 $config = Join-Path $target 'config.lcl'

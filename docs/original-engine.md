@@ -50,12 +50,35 @@ Three CDs, `div.exe` file version 0.9.9.989 of 2002-07-05. The unmodified copies
 - **German with the GOG version:** It understands `language 2` in `config.lcl` and accepts `localizations/german` and `dat/German` from the CD. If `dat/German` is missing, it exits
   at startup with `0xC0000417`. All 490 speakers and 1,453 of 1,455 dialogue switches match, including their numbers; the CD lacks `player_in_prison` and
   `mpenzak_wants_to_trade`. The start data is language-neutral in both versions; the CD also has English books there.
-- **The two missing switches** (numbers 4224 and 4225, compared on 2026-12-25): In the English dialogues, `player_in_prison` is checked by two answers of the
-  cattle thief in prison. The German dialogues have the same sentences without this condition, so they can also appear when the character is only visiting.
-  `mpenzak_wants_to_trade` does not occur as a condition in any dialogue.
+- **The two missing switches** (numbers 4224 and 4225, compared on 2026-12-25, checked with the DLL of the game on 2026-12-29): In the English dialogues, `player_in_prison` is needed by two lines of
+  the cattle thief Dorian in prison (dialogue 4162, lines 4 and 7). The German dialogues have both without this condition, so a visitor could also talk about the lockpick that only a prisoner has.
+  `renderer/german.ps1` adds the condition. The quest logic of GOG sets the switch by its number when the hero is locked up. `mpenzak_wants_to_trade` does not occur as a condition in any dialogue.
+- **When Dorian is in prison at all:** only with the quest logic of GOG or of the CD. That of the last patch, which our setup installs, no longer sends him there ([quest-fixes.md](quest-fixes.md)). The conversation is then
+  left only in saved games in which he was already locked up.
+- **Other differences of the German dialogues** (2026-12-29, `scripts/analysis/read_dialogs.py diff`): conditions, effects or links differ in eight more conversations: Dorian at home, Kelp Dunatrim, Lain,
+  Lieutenant Robin, Magdalena, Rob, Yoram and the statue of the mad philosopher. They have not been changed.
 - **Books:** `dat/global.cmp` contains the 250 texts several times, for GOG in English, French and German, on the CD without French. The GOG file is sufficient for the German copy.
 - **Dialogue files:** `dialogtxt.dat` starts with two numbers (1 each) and the count. Then follow position and length for each text, then the texts in UTF-16, each character increased by 1.
-  `dialogids.dat` contains length, name and number for each switch, `dialogs.div` the branches.
+  `dialogids.dat` contains length, name and number for each switch, then the same for the 490 conversations. The game never reads this file, it only knows the numbers.
+- **`dialogs.div`** holds the branches (read completely in both languages on 2026-12-29, order of the fields from `0x10002f90` in `DivDialogSystem.dll`, SHA-256 `aa1ed27b…3a87`). All values are 32-bit numbers. It starts with 1, 6, 11
+  and the count of conversations. Each conversation has its number, the count of its lines and the lines:
+
+  | Field | Meaning |
+  |---|---|
+  | number | conversation × 65536 + line |
+  | text | index in `dialogtxt.dat` |
+  | first | 1 for a line that can open the conversation |
+  | name | length and characters, always empty |
+  | two numbers | not used by the DLL, according to OpenDivine |
+  | four lists | each a count and the numbers of switches: must be on, must be off, are switched on, are switched off by this line |
+  | ends | presumably 1 if the conversation ends here |
+  | once | presumably 1 if the line is said only once |
+  | order | rank among several lines, 0 counts as 1,000,000 |
+  | one number | not known |
+  | active | the line only appears if this is 1 |
+  | links | a count, then kind and number of each following line; the kinds 1, 2, 3, 5 and 6 occur, their meaning is open |
+
+  A switch the DLL does not know counts as off (`0x100040a0`).
 - **Only in GOG:** the folder `dynamic`, the English texts and some configuration and additional files. Under
   `static` the CD version lacks nothing.
 

@@ -62,9 +62,11 @@ pwsh -NoProfile -File renderer/build.ps1 -Install -Game work_de
 With `-Force` the script renews an existing copy. Savegames are kept, key bindings and renderer are reset; run `build.ps1` once more afterwards.
 Verified on 2026-12-25: menu, character selection, two conversations with male and female forms of address, trading and the quest page.
 The voices match. A book appeared in German, and so did the first quest including its conversation
-and diary entry. The loading hints stay in English. Two dialog switches from the newer version are missing in the German texts
-([comparison](../docs/original-engine.md#german-cd-version-verified-on-2026-12-23)). This only affects two
-answers of a prisoner, which can also appear when the character is not in prison.
+and diary entry. The loading hints stay in English.
+
+The German conversations are older than the program. In two lines of the conversation with the cattle thief in prison the script adds the condition that the hero is locked up too; before, they also appeared for a visitor
+([details](../docs/original-engine.md#german-cd-version-verified-on-2026-12-23)). It changes only the known files of the CD, with any other version it says so and leaves the conversations alone. Checked on 2026-12-29 with
+the dialogue DLL of the game: as a visitor and as a prisoner the hero gets the same choices as in English. A game saved before still loads.
 
 ## Zoom
 
