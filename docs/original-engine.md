@@ -500,7 +500,15 @@ Read in `div.exe` 1.0.0.62 and `slash4.dll` on 2026-12-25 and tried out in the g
 - **Rain and storm** hang at `[0x658c4c]`: pointers to the weathers at `+0`, their number at `+4`; 0 is rain, 1 storm. In a weather `+0x28` other than 0 switches it off. It has a centre (floats at
   `+0xc` and `+0x10`) that wanders through the world. It rains while the camera (`+4`, `+8`) is closer to it than `+0x20` (8192 at the start), most in the middle; `+0x14` is the
   strength (1 rain, 4 storm). The method that shows the lightning (`0x5982b0`, `0x597f00`) checks the same distance again. `0x5981a0` runs once per tick. Both are off in a new game; the story switches them with
-  `0x597f50` (on) and `0x597f80` (off), called from `0x511b30`, presumably the calls `StartStoryWeather` and `StopStoryWeather` listed by the StoryEditor. Where the story does so is open.
+  `0x597f50` (on) and `0x597f80` (off), called from `0x511b30` for the calls `StartStoryWeather` and `StopStoryWeather`. A second place, `0x4d8406` and `0x4d03cb`, also switches a storm on and off; what it belongs to is open.
+- **There is no weather of its own accord**, neither by the hour nor by chance (read in the quest logic on 2026-12-29). The story only ever starts storms, never plain rain, and only in three places:
+
+  | Goal | Starts | Stops |
+  |---|---|---|
+  | 390, talking tree | the hero enters `REGION_Talking_Tree` while the tree lives | the hero leaves it, or the goal ends |
+  | 117, dragon rider | the scene with the dragon rider starts, in one of four regions | Zandalor brings the hero back to life |
+  | 22, pocket universe | `z_pocket_universe_vase1` is opened | when the last of three short timers has run out |
+- A storm rolls the dice with every tick while no lightning is shown (`0x597d60`): in 3 of 200 cases there is a new one, with thunder.
 - The number of drops is in `0x741f20`, set again with every tick, at most 200 in each of three layers. `0x5012b0` draws them through `+0x28`, additive, from bank 4, and leaves out cells with bit `4`
   (indoors). It would also rain in the cellar at the start, whose cells lack that bit. Underground is the lower half of a map, y from `0x8000` (`0x59db04`). The drops are hardly visible in HD. `0x751824` counts up while it rains and darkens the light.
 
