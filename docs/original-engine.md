@@ -487,11 +487,16 @@ Read in `div.exe` 1.0.0.62 and `slash4.dll` on 2026-12-25 and tried out in the g
 - The version line comes last: `0x47b9ef` calls `sprintf` with `\r%cDivine Divinity-%s`, the colour 4 and the text at `[0x6e012c]`, into a buffer of 128 bytes. `0x4f6ac0` measures it, and `0x47ba35` calls `0x4f6cc0` (x, y, format, …) to draw
   it 8 pixels from the right and 16 above the lower edge of the picture, not of the page.
 - `0x4acbe0` (0, steps of the bar, file) prepares the loading screen, `0x4ac630` draws it, `0x4acb50` frees it. The files `static\backe.tga`, `back.tga` and `backs.tga` hold the same pictures as the background of the menu. At the
-  start (`0x40daee`) and when a game is loaded (`0x50236e`) the game takes `back.tga` (800×600) unless the picture is 640 or 1024 wide; only `0x4ad120` asks `0x4ae230`. `0x502e0b` shows
-  the picture of a saved game (`shot.xxx`), as wide as the screen was. The first one is prepared before the game loads the renderer.
+  start (`0x40daee`) the game takes `back.tga` (800×600) unless the picture is 640 or 1024 wide; only `0x4ad120` asks `0x4ae230`. `0x50236e` belongs to saving (`0x502170`) and shows the picture its caller names: `dynamic\shot.xxx`, or
+  `back.tga` or `backs.tga` from `0x499578` (corrected on 2026-12-29, read in the code). `0x502e0b` shows the picture of a saved game (`shot.xxx`) while it loads, as wide as the screen was. A new game comes the same way (`0x4996f0` with `main\startup`), its `main\startup\shot.xxx` holds the same picture as `back.tga`. The first one is prepared before the game loads the renderer.
   Return addresses of the images: `0x4ac758` picture (`[0x6ddcec]`, centred, depth 0), `0x4ac79e` frame of the bar and `0x4ac818` its parts (depth −1, at the lower edge). `0x4ac866` draws the hint with `0x4f95b0` (x, y, width, format, text).
 - **Pictures of a saved game** (read in the code and in saved games, 2026-12-29): `0x4a9350` writes `shot.xxx`, a TGA picture with 24 bits in the size of the screen. The loading screen copies it into the middle pixel by pixel, without scaling;
   what is larger gets cut off, beside a smaller one the picture before stays. `0x4a9690` squeezes the whole screen into the small picture for the list of saved games, 158×118 with 16 bits in `quickinfo.000` from byte 204.
+  - `0x504950` (pixels, width, height, file; cdecl) reads the TGA files, called for the loading screen at `0x4acc6e`. The pixels come from `malloc` (`0x4fa4b0`), from the top to the bottom, blue first. A missing file gives no pixels, then the
+    game loads without a loading screen. With a file that is too short it shows an error message (read in the code, not tried).
+  - The list of saved games (load and save) reads `quickinfo.000` in `0x51e390` when an entry is chosen: `fopen` at `0x51e4bb`, then `0x5587f0` (pixels, width, height, 0) at `0x51e51b` makes the sprite, a copy of the pixels. Width and height are at `+0x44`
+    and `+0x48` of the file, the object keeps the file at `+0x44` and the sprite at `+0x48`. `0x51e050` draws it. Confirmed in the game with `renderer/src/saved_pictures.cpp` on 2026-12-29.
+- **Only one instance:** at `0x40d889` the game creates a semaphore named after its version and ends silently if it exists, so `game/work` and `game/work_de` cannot run at the same time (seen and read in the code, 2026-12-29).
 - `width` and `height` are in `config.div` and `config.lcl`. OpenDivine gives 1024×768 and 800×600 there; our
   GOG installation had 1600×1200 and 800×600 on 2026-12-22.
 - The floor loop runs over width and height from `0x64d9b8` and `0x64d9bc` (verified). A larger internal resolution

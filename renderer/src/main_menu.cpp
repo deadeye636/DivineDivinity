@@ -5,6 +5,7 @@
 #include "pictures.h"
 #include "presenter.h"
 #include "resource.h"
+#include "saved_pictures.h"
 #include "settings.h"
 
 #include <algorithm>
@@ -71,25 +72,9 @@ void __cdecl drawHint(int x, int y, int width, const char *format, const char *t
 
 // --- files ------------------------------------------------------------------------------------------------------
 
-// A picture of the game: 24 bits without compression.
-bool readTga(const Background &from, Pixels *to) {
-    FILE *f = fopen(besideDll(from.file).c_str(), "rb");
-    if (!f) return false;
-    uint8_t head[18];
-    std::vector<uint8_t> data(size_t(from.width) * from.height * 3);
-    const bool whole = fread(head, sizeof head, 1, f) == 1 && head[2] == 2 && head[16] == 24 && (head[12] | head[13] << 8) == from.width &&
-                       (head[14] | head[15] << 8) == from.height && !fseek(f, 18 + head[0], SEEK_SET) && fread(data.data(), data.size(), 1, f) == 1;
-    fclose(f);
-    if (!whole) return false;
-    to->width = from.width;
-    to->height = from.height;
-    to->data.resize(size_t(from.width) * from.height);
-    const bool downwards = head[17] & 0x20;
-    for (int y = 0; y < from.height; ++y) {
-        const uint8_t *in = data.data() + size_t(downwards ? y : from.height - 1 - y) * from.width * 3;
-        for (int x = 0; x < from.width; ++x, in += 3) to->data[size_t(y) * from.width + x] = 0xff000000u | in[0] << 16 | in[1] << 8 | in[2];
-    }
-    return true;
+// A picture of the game from its file.
+bool readFile(const Background &from, Pixels *to) {
+    return readTga(besideDll(from.file), to) && to->width == from.width && to->height == from.height;
 }
 
 bool readResources(Pixels *behind, Pixels *masks) {
@@ -132,7 +117,7 @@ std::vector<Colour> sceneOf(const Pixels &picture, const Pixels &behind, const P
 
 bool compose(Wide &to, const uint8_t *background) {
     Pixels picture, behind, masks;
-    if (!readTga(kLargest, &picture) || !readResources(&behind, &masks)) return false;
+    if (!readFile(kLargest, &picture) || !readResources(&behind, &masks)) return false;
     const int width = to.place.right - to.place.left, height = to.place.bottom - to.place.top;
     const std::vector<Colour> scene = sceneOf(picture, behind, masks);
     behind = {};
@@ -207,7 +192,7 @@ bool shows(const uint8_t *image, const Background &picture) {
     mark = now;
     answer = false;
     Pixels file;
-    if (!readTga(picture, &file)) return false;
+    if (!readFile(picture, &file)) return false;
     for (int j = 1; j < 10; ++j)
         for (int i = 1; i < 10; ++i) {
             const int x = size[0] * i / 10, y = size[1] * j / 10;
@@ -296,7 +281,15 @@ std::vector<std::shared_ptr<HdImage>> buildImages(ID3D11Device *device, const Wi
 
 } // namespace
 
+bool isMenuPicture(const Pixels &picture) {
+    Pixels file;
+    return std::any_of(std::begin(kBackgrounds), std::end(kBackgrounds), [&](const Background &b) {
+        return picture.width == b.width && picture.height == b.height && readFile(b, &file) && file.data == picture.data;
+    });
+}
+
 void startMainMenu() {
+    startSavedPictures();
     if (callMatches(kFormatCall, kFormat) && callMatches(kDrawCall, kDrawText) && callMatches(kHintCall, kDrawHint)) {
         redirectCall(kFormatCall, kFormat, reinterpret_cast<void *>(&formatVersion));
         redirectCall(kDrawCall, kDrawText, reinterpret_cast<void *>(&drawVersion));
@@ -318,7 +311,7 @@ bool changeMenuImage(const uint32_t *arguments, uint32_t caller, uint32_t *chang
     const auto *image = reinterpret_cast<const uint8_t *>(arguments[0]);
     int16_t width;
     memcpy(&width, image + 8, sizeof width);
-    if (width > pageSize(viewSize()).cx) *wide = true;      // a saved game shows its own picture, as wide as the screen was
+    if (width > pageSize(viewSize()).cx) *wide = true;      // a saved game shows its own picture, as wide as the screen
     if (!g_available) return false;
     const int number = caller == kDrawsMenu ? *reinterpret_cast<const int *>(*reinterpret_cast<const uint32_t *>(kMenu) + 0x34) : 0;
     const bool known = std::any_of(std::begin(kBackgrounds), std::end(kBackgrounds), [&](const Background &b) { return number ? b.number == number : shows(image, b); });

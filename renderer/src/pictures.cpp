@@ -5,6 +5,7 @@
 
 #include <wincodec.h>
 #include <cmath>
+#include <cstdio>
 #include <cstring>
 
 using Microsoft::WRL::ComPtr;
@@ -30,6 +31,34 @@ bool readResource(int number, int width, int height, Pixels *to) {
     to->height = height;
     to->data.resize(size_t(width) * height);
     return SUCCEEDED(converted->CopyPixels(nullptr, w * 4, w * h * 4, reinterpret_cast<BYTE *>(to->data.data())));
+}
+
+bool readTga(const std::string &file, Pixels *to) {
+    FILE *f = fopen(file.c_str(), "rb");
+    if (!f) return false;
+    uint8_t head[18];
+    std::vector<uint8_t> data;
+    int width = 0, height = 0;
+    bool whole = fread(head, sizeof head, 1, f) == 1 && head[2] == 2 && head[16] == 24;
+    if (whole) {
+        width = head[12] | head[13] << 8;
+        height = head[14] | head[15] << 8;
+        const int64_t start = 18 + head[0], size = int64_t(width) * height * 3;
+        whole = size && !fseek(f, 0, SEEK_END) && ftell(f) >= start + size && !fseek(f, long(start), SEEK_SET);     // a broken file could ask for any size
+        if (whole) data.resize(size_t(size));
+        whole = whole && fread(data.data(), data.size(), 1, f) == 1;
+    }
+    fclose(f);
+    if (!whole) return false;
+    to->width = width;
+    to->height = height;
+    to->data.resize(size_t(width) * height);
+    const bool downwards = head[17] & 0x20;
+    for (int y = 0; y < height; ++y) {
+        const uint8_t *in = data.data() + size_t(downwards ? y : height - 1 - y) * width * 3;
+        for (int x = 0; x < width; ++x, in += 3) to->data[size_t(y) * width + x] = 0xff000000u | in[0] << 16 | in[1] << 8 | in[2];
+    }
+    return true;
 }
 
 float maskAt(const Pixels &masks, int channel, double x, double y) {

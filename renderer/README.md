@@ -19,9 +19,10 @@ therefore writes to normal memory. Direct3D 11 scales the result up to the monit
 | `src/gpu_times.cpp` | test runs: time of the graphics card per step |
 | `src/skin.cpp` | frames, buttons and letters of the game for our own windows |
 | `src/main_menu.cpp` | main menu and loading screen on wide screens, version line |
+| `src/saved_pictures.cpp` | pictures of saved games on the loading screen and in the list |
 | `src/journal.cpp` | journal and bar of the map on wide screens |
 | `src/trade_window.cpp` | larger window for trading |
-| `src/pictures.cpp` | what the three have in common: files built into the DLL, masks, the formats of the game and in HD |
+| `src/pictures.cpp` | what they have in common: files built into the DLL, TGA files of the game, masks, the formats of the game and in HD |
 | `src/videos.cpp` | takes the videos over from the Bink library |
 | `src/map_zoom.cpp` | more zoom levels for the map in the journal |
 | `src/window_parts.cpp` | notes what the game draws into the buffers of windows |
@@ -233,6 +234,9 @@ The pages of the game are 1024×768 at most, so 104 columns are left on each sid
   - Everything else comes from `static/backe.tga` of the game. The finished picture takes the place of that of the game when it is submitted, so the original draws it below all texts.
   - In HD there are three layers instead: the picture from the HD pack, the background behind the logo, and the logo from the HD pack.
   - The loading screen of the game takes the picture of 800×600 unless the screen is exactly 640 or 1024 wide. Bar and hint stay at the lower edge of the visible part.
+- **Pictures of saved games:** the game stores a picture of the screen with every saved game, in the size it ran at. `saved_pictures.cpp` fits it while it is shown and changes no files, so it also helps games saved earlier.
+  - While a game loads, its picture is scaled until it fills the screen, and what sticks out is cut off evenly. A picture of the same size stays as it is. A new game brings the picture of the main menu, which is enlarged like there.
+  - The small picture in the list holds the whole screen, squeezed to 4:3. The renderer makes it anew from the middle of the large one, `shot.xxx`. If that file is missing or broken, the small picture of the game appears.
 - **Journal and map:** `journal.cpp` puts new stone behind the parchment, wide enough for 16:9. On wider screens the stone goes on as its own mirror image.
   - The stone comes from `src/journal-stone.jpg`, and `src/journal-masks.png` says where parchment and buttons lie, for the pages of 1024, 800 and 640 pixels. Both are built into the DLL, made by
     [`journal.py`](../tools/textures/README.md#stone-behind-the-journal). Parchment and buttons come from the game or the HD pack.

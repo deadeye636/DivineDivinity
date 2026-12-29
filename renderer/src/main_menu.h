@@ -8,8 +8,12 @@
 #include <vector>
 
 struct HdImage;
+struct Pixels;
 
 void startMainMenu();   // changes the game in memory, if it is the known version
+
+// Whether this is one of the pictures of the menu, as read from its file. A new game brings one of them as its own `shot.xxx`.
+bool isMenuPicture(const Pixels &picture);
 
 // The game submits an image of the interface, with the arguments of the container method +0x28 and the place in the game it comes from. True if
 // `changed` has to take the place of the arguments. `wide` is set if the picture fills the screen, leaving nothing beside the page.

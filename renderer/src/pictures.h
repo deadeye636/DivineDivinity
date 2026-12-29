@@ -5,6 +5,7 @@
 #include <wrl/client.h>
 #include <cstdint>
 #include <memory>
+#include <string>
 #include <vector>
 
 struct HdImage;
@@ -21,6 +22,8 @@ inline Colour mixed(Colour a, Colour b, float part) { return {a.r + (b.r - a.r) 
 
 // A picture built into the DLL. False if it does not have this size. Needs COM.
 bool readResource(int number, int width, int height, Pixels *to);
+// A picture of the game: TGA, 24 bits without compression. False if the file is missing or broken.
+bool readTga(const std::string &file, Pixels *to);
 // The value of a mask between its pixels, 0 to 1. Nothing outside.
 float maskAt(const Pixels &masks, int channel, double x, double y);
 // The pixels of a row of a sprite of the game, null if it has holes.
