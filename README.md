@@ -36,7 +36,7 @@ The window for trading shows several things side by side:
 
 ## Installing
 
-You need Windows 11, a graphics card for Direct3D 11 and your own copy of the game from GOG, version 1.0.0.62. The renderer does not work with other versions.
+You need Windows 11, a graphics card for Direct3D 11 and your own copy of the game from GOG, version 1.0.0.62. The renderer does not work with other versions. That includes the CD version from 2002, with or without a patch.
 
 1. Download `DivineDivinityHD-Setup.exe` from the [releases](https://github.com/deadeye636/DivineDivinity/releases) and start it. It is not signed, so Windows may warn.
 2. Press Install. If the setup does not find the game by itself, choose its folder.
@@ -74,7 +74,7 @@ This takes many hours and can be paused at any time. The [guide](docs/create-hd-
 | Shortcuts | ESC closes the topmost window, the space bar empties an open container |
 | Quests | Fixes of the last official patch that the GOG version does not have, such as for the final fight and the Merchants Guild ([list](docs/quest-fixes.md)) |
 | Cheats | Window with Ctrl+H: freeze values, attributes, points, level, gold, items, skills and spells, teleport, map, weather. Off by default |
-| Languages | English (GOG), German with the texts and voices of the German CD version |
+| Languages | English. GOG also offers the game in German, French and Russian, but these have not been tried with the renderer |
 
 The settings (Ctrl+Z), with the pages for the picture and the effects:
 

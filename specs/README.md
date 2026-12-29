@@ -82,6 +82,7 @@ E1 to E7 were decided on 2026-12-19, E2 and E7 extended on 2026-12-22. New point
 - [x] **E2** Game version: GOG in `game/original/`, English only. The CD version in `game/original_cd/` was added later
   (all three CDs since 2026-12-23). Git ignores both.
   German has been running since 2026-12-25 as the GOG version with the texts of the CD ([setup](../renderer/README.md#german-version)).
+  Since 2026-12-29 only the GOG version counts, nothing is built for the CD version. GOG offers the game in English, German, French and Russian; the German one gets checked next.
 - [x] **E3** No GPL code, so that the project can be published. MIT license since 2026-12-25.
 - [x] **E4** Reference size of the view: 768 world pixels high.
 - [x] **E5** Widescreen: fixed height, width follows the monitor, so more world at the sides than with 4:3.

@@ -50,6 +50,10 @@ Three CDs, `div.exe` file version 0.9.9.989 of 2002-07-05. The unmodified copies
 - **German with the GOG version:** It understands `language 2` in `config.lcl` and accepts `localizations/german` and `dat/German` from the CD. If `dat/German` is missing, it exits
   at startup with `0xC0000417`. All 490 speakers and 1,453 of 1,455 dialogue switches match, including their numbers; the CD lacks `player_in_prison` and
   `mpenzak_wants_to_trade`. The start data is language-neutral in both versions; the CD also has English books there.
+- **Where the German files lie:** all on disc 3 (checked on 2026-12-29). `localizations/german/voice.cmp` is there as it is, the other texts and dialogues are in `localizations.rar`, `dat/German/itemgen.cmp` is in `dat.rar`. Both archives are
+  RAR 2.9; `tar.exe` of Windows 11 (libarchive 3.8.9) unpacks them, all ten files equal those of the installed version.
+- **Saved games in the other language:** a game saved in English loads and runs in the German copy (tried on 2026-12-29). Names that the game has saved with it stay as they were: of figures, items and spells in `data.000` and `items.000`, of places in
+  `mapflags.000`. Saves made in the German copy hold some English names as well.
 - **The two missing switches** (numbers 4224 and 4225, compared on 2026-12-25, checked with the DLL of the game on 2026-12-29): In the English dialogues, `player_in_prison` is needed by two lines of
   the cattle thief Dorian in prison (dialogue 4162, lines 4 and 7). The German dialogues have both without this condition, so a visitor could also talk about the lockpick that only a prisoner has.
   `renderer/german.ps1` adds the condition. The quest logic of GOG sets the switch by its number when the hero is locked up. `mpenzak_wants_to_trade` does not occur as a condition in any dialogue.
