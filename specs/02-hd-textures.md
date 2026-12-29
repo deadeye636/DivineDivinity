@@ -129,6 +129,16 @@ Tested on 2026-12-22: 9 floor pieces, 16 objects.
 Implemented in `tools/textures/walls.py` and `probe.py`, viewed in both scenes. A faint line is still
 visible at the archway. The color deviation of the objects rises slightly: house from 3.2 to 3.3, cellar from 3.0 to 3.3.
 
+Bank 0 was measured completely on 2026-12-29 (#28) and viewed in samples and nine assembled scenes. Straightened walls do not look worse than
+straight ones: color deviation 2.2 against 2.2, and the joints to neighbors differ no more from the original. Rough straight walls
+show more invented fibers than slanted ones. 1,040 images with 1,156 surfaces are straightened; a search in banks 3 to 8, 10 and 12 found no
+slanted walls, bank 1 and the roofs were not checked. What remains:
+
+- **Rare walls are not straightened.** An image that stands fewer than three times in the world never counts as a wall part. This affects 55
+  images with a slanted wall, 77 places. At zoom 2, twelve of them have wavy or fibrous joints, for example `CPacked.0/2453`, `1249` and `612`.
+- **Surfaces under 12 columns** (327 images) are mostly the narrow ends of straight walls. In 14 viewed, the bricks are uneven but hardly noticeable.
+- **Level patterns with a slanted edge**, such as paving (`CPacked.0/1610`), are straightened by mistake. It changes almost nothing.
+
 ### The full run
 
 `tools/textures/full_run.py` sends all images through ComfyUI, including the averaging of both models. It can be aborted at any
