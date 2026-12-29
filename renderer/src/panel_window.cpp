@@ -22,7 +22,8 @@ RECT PanelWindow::closeButton() const {
 RECT PanelWindow::place() const {
     const int width = scaled(wholeWidth()), height = scaled(wholeHeight());
     const int across = std::max<int>(0, m_output.cx - width), down = std::max<int>(0, m_output.cy - height);
-    POINT at{m_side == kMiddle ? across / 2 : std::max(0, across - scaled(24)), std::min(down, scaled(m_side == kCorner ? 24 : 40))};
+    POINT at{m_side == kMiddle ? across / 2 : m_side == kLeftCorner ? std::min(across, scaled(24)) : std::max(0, across - scaled(24)),
+             std::min(down, scaled(sign() ? 24 : 40))};
     if (m_moving) at = m_at;
     else if (m_kept.place && m_kept.place->x >= 0 && m_kept.place->y >= 0) at = {MulDiv(across, m_kept.place->x, 10000), MulDiv(down, m_kept.place->y, 10000)};
     return {at.x, at.y, at.x + width, at.y + height};
@@ -257,7 +258,7 @@ PanelImage PanelWindow::image(SIZE output) {
     }
     if (outdated() || m_dirty) {
         const RECT whole{0, 0, scaled(wholeWidth()), scaled(wholeHeight())};
-        if (m_side == kCorner) {
+        if (sign()) {
             box(whole, kGroove);
         } else if (m_skinned) {
             GdiFlush();

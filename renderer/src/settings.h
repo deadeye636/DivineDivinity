@@ -31,6 +31,7 @@ struct Settings {
     double flameSpeed = 0.5;    // of the pictures of fires and lamps, 1 as in the original
     double tradeHeight = 0.4;   // of the window for trading: 0 as in the original, 1 as tall as the picture
     int tradeColumns = 2;       // how many things the outer lists of that window show side by side, 1 to 3
+    bool clock = false;         // a sign with the time of day in the game
     bool escCloses = true;      // ESC closes the topmost window of the game before it opens the menu
     int takeAllKey = VK_SPACE;  // virtual key that empties an open container, 0 for none
     // Where the player has put our own windows, in 1/10000 of the free room. -1: the usual place.

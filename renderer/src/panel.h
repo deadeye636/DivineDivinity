@@ -12,4 +12,7 @@ bool panelMessage(UINT message, WPARAM wParam, LPARAM lParam);
 // The window to show, at most one.
 PanelImage panelImage(SIZE output);
 
+// The sign with the time of day, shown in addition. Only for a picture with the world.
+PanelImage clockImage(SIZE output);
+
 PanelWindow &cheatPanel();

@@ -18,7 +18,7 @@ struct PanelImage {
 // Layout in units; one unit is a pixel at an output height of 900.
 class PanelWindow {
 public:
-    enum Side { kMiddle, kRight, kCorner };     // kCorner: a small sign at the top right that only shows something
+    enum Side { kMiddle, kRight, kCorner, kLeftCorner };    // the corners: a small sign at the top right or left that only shows something
     // Where the player has moved it, and the settings that remember that.
     struct Kept { POINT *place; const char *x, *y; };
     // Ctrl and the key open and close it.
@@ -48,6 +48,7 @@ protected:
     virtual bool wheel(int) { return false; }              // steps, positive is up; true if the game must not see them
     virtual bool outdated() { return false; }              // shown values have changed; remembers the new ones
 
+    RECT place() const;                                    // on the output
     double unit() const;
     int scaled(int value) const;
     RECT scaled(const RECT &r) const;
@@ -61,6 +62,7 @@ protected:
     void button(const RECT &units, const wchar_t *label, bool lit = false);
 
     POINT m_mouse{-1, -1};
+    SIZE m_output{};
     HDC m_dc = nullptr;
 
     static constexpr COLORREF kBack = RGB(16, 38, 40), kFrame = RGB(148, 122, 72), kText = RGB(228, 208, 154),
@@ -68,7 +70,6 @@ protected:
                               kButtonLit = RGB(112, 84, 34), kRow = RGB(40, 66, 67);  // of a list; plain like a button, but not in the look of the game
 
 private:
-    RECT place() const;
     // With the look of the game the frame lies around the content, and the button to close is part of it.
     static constexpr int kSide = 8, kTop = 16, kBottom = 64;
     int wholeWidth() const { return m_width + (framed() ? 2 * kSide : 0); }
@@ -77,7 +78,8 @@ private:
     Canvas canvas() const { return {m_pixels, scaled(wholeWidth()), scaled(wholeHeight())}; }
     RECT closeButton() const;
     void drawSkinBox(const RECT &pixels, SkinPart part);
-    bool framed() const { return m_skinned && m_side != kCorner; }
+    bool sign() const { return m_side == kCorner || m_side == kLeftCorner; }
+    bool framed() const { return m_skinned && !sign(); }
     void moveTo(POINT mouse);
     void endMove();
     bool createImage();
@@ -96,7 +98,6 @@ private:
     bool m_dropCharacter = false;   // of a key that takeKey has used
     WPARAM m_ownKey = 0;    // key pressed for the window and not released yet
     bool m_swallowed[256]{};    // keys pressed while typing and not released yet
-    SIZE m_output{};
     HBITMAP m_bitmap = nullptr;
     HGDIOBJ m_noBitmap = nullptr;
     uint32_t *m_pixels = nullptr;

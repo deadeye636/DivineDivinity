@@ -80,7 +80,7 @@ bool isIndoors(int x, int y) {
 double hourOfDay() {
     const uintptr_t clock = g_available ? at(kClock) : 0;
     if (!clock || at(clock + 0x10) <= 0) return -1;
-    return (at(clock + 0xc) + at(kFirstHour)) % 24 + std::clamp(double(at(clock)) / at(clock + 0x10), 0.0, 1.0);
+    return (at(clock + 0xc) + at(kFirstHour)) % 24 + std::clamp(1 - double(at(clock + 4)) / at(clock + 0x10), 0.0, 1.0);
 }
 
 bool isWater(int x, int y) {

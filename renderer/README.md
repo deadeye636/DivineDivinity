@@ -70,6 +70,9 @@ saved.
 
 The windows for the settings and the cheats can be moved: hold the left button on the frame or beside the title. The place is remembered. "Reset page" on the page Game puts both back.
 
+"Show the time" on the page Game puts a small sign with the time of day in the game at the top left, in steps of ten minutes. Off by default. It is there while the bar of the game is there, so not on the map, in conversations or in
+the menu, and it makes room for a window of the game that reaches into that corner. The [small map and the sign for the pause](../docs/original-engine.md#world-image-and-mouse-verified) are at the top right.
+
 At zoom 1.0 the original renderer draws everything into one image. Otherwise three copies of it run:
 
 1. The copy `world` draws only the world. Its image is larger or smaller than usual, so at zoom 0.5 it is twice as wide and high.
@@ -412,6 +415,7 @@ The addresses are in [original-engine.md](../docs/original-engine.md#values-of-t
 | `fog_strength`, `rain_strength` | how thick the fog and how visible the drops are in percent, 0 to 100, default 50 |
 | `trade_height` | height of the [trade window](#trade-window) in percent, 0 for that of the original, default 40 |
 | `trade_columns` | things side by side in its outer lists, 1 to 3, default 2 |
+| `clock` | 1 shows the time of day in the game, default 0 |
 | `hd_memory_mb` | memory for images of the world, from 64, default 1536, at most 2560; without the 4 GB flag the maximum is 512 |
 | `cheats` | 1 allows the cheat window, default 0 |
 | `hd_path` | folder with the packs |

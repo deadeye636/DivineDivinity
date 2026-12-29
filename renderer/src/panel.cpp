@@ -1,5 +1,6 @@
 #include "panel.h"
 #include "flames.h"
+#include "game_windows.h"
 #include "hd_images.h"
 #include "hd_world.h"
 #include "layers.h"
@@ -11,6 +12,7 @@
 #include <cwchar>
 #include <iterator>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -118,6 +120,8 @@ const Row kGame[] = {
      [](bool on) { g_settings.escCloses = on; saveKeySetting("esc_closes_windows", on); }},
     {L"Cheats (Ctrl+H)", L"Cheats (Strg+H)", always, nullptr, nullptr, nullptr, isOn<&Settings::cheats>,
      [](bool on) { g_settings.cheats = on; saveSetting("cheats", on); }, 0.5, false},
+    {L"Show the time", L"Uhrzeit anzeigen", rainAvailable, nullptr, nullptr, nullptr, isOn<&Settings::clock>,
+     [](bool on) { g_settings.clock = on; saveSetting("clock", on); }, 0.5, false},
 };
 
 struct Page { const wchar_t *english, *german; const Row *rows; int count; };
@@ -312,8 +316,38 @@ private:
     DWORD m_until = 0;
 };
 
+// The time of day in the game. A minute there takes a bit more than a second, so it goes in steps of ten.
+class ClockSign final : public PanelWindow {
+public:
+    ClockSign() : PanelWindow(96, 40, 0, kLeftCorner) {}
+
+    // Not above a window of the game. The size of the output is known from the picture before.
+    bool covers() const {
+        if (!m_output.cy) return false;
+        const RECT r = place();
+        const int height = g_settings.viewHeight;
+        return !freePlace({MulDiv(r.left, height, m_output.cy), MulDiv(r.top, height, m_output.cy), MulDiv(r.right, height, m_output.cy), MulDiv(r.bottom, height, m_output.cy)});
+    }
+
+private:
+    bool visible() override { return g_settings.clock && hourOfDay() >= 0; }
+    void press() override {}
+    bool outdated() override {
+        const int now = static_cast<int>(hourOfDay() * 6) % (24 * 6);
+        return std::exchange(m_shown, now) != now;
+    }
+    void draw() override {
+        wchar_t time[8];
+        swprintf(time, 8, L"%d:%02d", m_shown / 6, m_shown % 6 * 10);
+        text(time, {8, 0, 88, 40}, 18, DT_CENTER);
+    }
+
+    int m_shown = -1;   // in steps of ten minutes
+};
+
 SettingsPanel g_settingsPanel;
 ZoomSign g_zoomSign;
+ClockSign g_clockSign;
 PanelWindow *g_shownLast = nullptr;
 
 } // namespace
@@ -339,6 +373,11 @@ bool panelMessage(UINT message, WPARAM wParam, LPARAM lParam) {
     if (!settingsOpen && g_settingsPanel.isOpen() && cheatPanel().isOpen()) cheatPanel().toggle();
     if (!cheatsOpen && cheatPanel().isOpen() && g_settingsPanel.isOpen()) g_settingsPanel.toggle();
     return first || second;
+}
+
+PanelImage clockImage(SIZE output) {
+    // Asked first: a new time that is drawn but not shown would be lost.
+    return g_settings.clock && !g_clockSign.covers() ? g_clockSign.image(output) : PanelImage{};
 }
 
 PanelImage panelImage(SIZE output) {

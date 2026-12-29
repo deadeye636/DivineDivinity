@@ -325,6 +325,7 @@ Read in the code on 2026-12-23 and confirmed in the game with the zoom in `rende
   a black world until the pause ends. `0x5327f0` sets the pause and `0x505b20` ends it, but not while the counter `0x744790` is above 0. `0x505b40` tells whether the flag or the counter is set.
 - `0x4a9be0`, called at `0x4a9f1c` during the drawing of the world, writes the sign for the pause into the upper right corner of the picture, at x = image width minus its own width and y = 0.
   It asks `0x505b40`, and stays away if `+0x108` of the settings (`[0x65b3d0]`) is not 0.
+- The small map (`CMinimapPlate`, vtable `0x60d19c`, 200×200 pixels) opens at x = image width minus 232 and y = 32 (`0x44e850`, read on 2026-12-29). It can be moved with the mouse. The size of a window is at `+0x08` and `+0x0c`.
 - **Scenes of the story** (2026-12-29, read in the code and in the quest logic, the first one seen in the game) block saving: a command of the story sets `+0x4ec` of the object `0x658c04` to 0 (`0x4a6c30`). They also switch off the darkness over unexplored places. The first visit to map 2 is
   such a scene, too: it hides items of quests, and ends when the last one is in its place.
 
@@ -511,8 +512,8 @@ Read in `div.exe` 1.0.0.62 and `slash4.dll` on 2026-12-25 and tried out in the g
 
 ## Frame rate and resolution
 
-- `config.lcl` contains `game rate 40 fps`. The game clock counts ticks, 2880 for one game hour: `[0x658c1c]` has the ticks of the hour
-  at `+0`, those left at `+4`, the hour at `+0xc` and 2880 at `+0x10`. Measured on 2026-12-25 over 15 to 20 seconds: 29.4 to 29.8 ticks per second at 60 pictures
+- `config.lcl` contains `game rate 40 fps`. The game clock counts ticks, 2880 for one game hour: `[0x658c1c]` has a count of ticks that goes on over the hour
+  at `+0`, those left of the hour at `+4`, the hour at `+0xc` and 2880 at `+0x10`. Measured on 2026-12-25 over 15 to 20 seconds: 29.4 to 29.8 ticks per second at 60 pictures
   per second with VSync and at 64 without, 23.7 when the computer reached only 32 pictures. So a game hour takes about 97 seconds instead of the 72
   that 40 ticks would give. The reason is probably the clock of Windows, which moves in steps of 15.6 ms. The main loop did not get beyond 64 pictures per second in this test.
   More pictures than ticks need intermediate frames; faster ticks would speed up the game.

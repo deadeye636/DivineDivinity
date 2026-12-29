@@ -36,7 +36,7 @@ struct Texture {
     SIZE size{};
     bool raw = false;   // RGB565 as the game draws it, converted by the GPU
 };
-Texture g_onBlack, g_onWhite, g_world, g_panel, g_brightness;
+Texture g_onBlack, g_onWhite, g_world, g_panel, g_clock, g_brightness;
 Texture g_picture;                  // the interface with its opacity, made from the two above by the graphics card
 ComPtr<ID3D11RenderTargetView> g_pictureTarget;
 ComPtr<ID3D11PixelShader> g_unpackShader;
@@ -416,17 +416,17 @@ bool updateBrightness() {
 }
 
 // The panel uses the same shader with one texture pixel per output pixel.
-void drawPanel(const PanelImage &image) {
+void drawPanel(const PanelImage &image, Texture &texture) {
     if (!image.pixels) return;
     const int width = image.place.right - image.place.left, height = image.place.bottom - image.place.top;
-    const bool fresh = !g_panel.texture;
-    if (!ensureTexture(g_panel, "panel", width, height)) return;
+    const bool fresh = !texture.texture;
+    if (!ensureTexture(texture, "panel", width, height)) return;
     if (fresh || image.changed) {
         D3D11_MAPPED_SUBRESOURCE m;
-        if (FAILED(g_context->Map(g_panel.texture.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &m))) return;
+        if (FAILED(g_context->Map(texture.texture.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &m))) return;
         for (int y = 0; y < height; ++y)
             memcpy(static_cast<uint8_t *>(m.pData) + y * m.RowPitch, image.pixels + size_t(y) * width, size_t(width) * 4);
-        g_context->Unmap(g_panel.texture.Get(), 0);
+        g_context->Unmap(texture.texture.Get(), 0);
     }
     ID3D11ShaderResourceView *const none[7]{};
     g_context->PSSetShaderResources(1, 7, none);
@@ -434,7 +434,7 @@ void drawPanel(const PanelImage &image) {
     g_context->UpdateSubresource(g_constants.Get(), 0, nullptr, &c, 0, 0);
     const D3D11_VIEWPORT viewport{float(image.place.left), float(image.place.top), float(width), float(height), 0, 1};
     g_context->RSSetViewports(1, &viewport);
-    g_context->PSSetShaderResources(0, 1, g_panel.view.GetAddressOf());
+    g_context->PSSetShaderResources(0, 1, texture.view.GetAddressOf());
     g_context->Draw(3, 0);
 }
 
@@ -552,7 +552,7 @@ void stopPresenter() {
     g_videoSize = {};
     g_soft[0] = g_soft[1] = {};
     g_world = {};
-    g_panel = {};
+    g_panel = g_clock = {};
     g_constants.Reset();
     g_sampler.Reset();
     g_pixelShader.Reset();
@@ -623,7 +623,7 @@ bool showVideo(const VideoPicture &video) {
     g_context->PSSetSamplers(0, 1, g_sampler.GetAddressOf());
     g_context->Draw(3, 0);
     g_context->PSSetShader(g_pixelShader.Get(), nullptr, 0);
-    drawPanel(panel);
+    drawPanel(panel, g_panel);
     finishShowing();
     return true;
 }
@@ -672,7 +672,7 @@ void show(bool again) {
     const Mapping m = mapping();
     DXGI_SWAP_CHAIN_DESC1 d{};
     g_chain->GetDesc1(&d);
-    const PanelImage panel = panelImage(out);   // may draw, so before everything else
+    const PanelImage panel = panelImage(out), clock = g_fullPage ? PanelImage{} : clockImage(out);  // may draw, so before everything else
     gpuStep(g_context.Get(), "upload");
     ID3D11ShaderResourceView *hdPicture = nullptr;
     if (zoomed && wantHd) {
@@ -719,7 +719,8 @@ void show(bool again) {
     g_context->PSSetShaderResources(0, 6, views);
     g_context->PSSetSamplers(0, 1, g_sampler.GetAddressOf());
     g_context->Draw(3, 0);
-    drawPanel(panel);
+    drawPanel(clock, g_clock);
+    drawPanel(panel, g_panel);
     gpuStep(g_context.Get(), "output");
     endGpuTimes(g_context.Get());
     finishShowing();

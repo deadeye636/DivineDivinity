@@ -164,6 +164,22 @@ void startGameWindows() {
     logLine(g_available ? "window shortcuts available" : "no window shortcuts, unknown game version");
 }
 
+bool freePlace(const RECT &place) {
+    if (!g_available || !layer(kStatusLayer).visible) return false;
+    for (int i = 0; i < layerCount(); ++i) {
+        const Layer l = layer(i);
+        for (int k = 0; l.visible && k < l.count; ++k) {
+            const uintptr_t window = l.window(k);
+            if (kind(window) == kStatusBar || kind(window) == kBasePlate) continue;     // as wide as the picture
+            const int x = at<int>(l.entries + 12 * k + 4), y = at<int>(l.entries + 12 * k + 8);
+            const RECT area{x, y, x + at<int>(window + 8), y + at<int>(window + 0xc)};
+            RECT common;
+            if (IntersectRect(&common, &area, &place)) return false;
+        }
+    }
+    return true;
+}
+
 bool gameWindowMessage(UINT message, WPARAM wParam, LPARAM lParam) {
     if (!g_available) return false;
     if (g_swallowed && message == WM_KEYUP && wParam == g_swallowed) {

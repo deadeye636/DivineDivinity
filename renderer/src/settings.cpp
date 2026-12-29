@@ -62,6 +62,7 @@ void loadSettings() {
     g_settings.flameSpeed = std::clamp(number("display", "flame_speed", 50), 25, 100) / 100.0;
     g_settings.tradeHeight = std::clamp(number("display", "trade_height", 40), 0, 100) / 100.0;
     g_settings.tradeColumns = std::clamp(number("display", "trade_columns", 2), 1, 3);
+    g_settings.clock = number("display", "clock", 0) != 0;
     g_settings.escCloses = number("keys", "esc_closes_windows", 1) != 0;
     g_settings.takeAllKey = std::clamp(number("keys", "take_all", VK_SPACE), 0, 254);
     auto place = [&](const char *x, const char *y) {

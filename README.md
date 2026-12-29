@@ -70,7 +70,7 @@ This takes many hours and can be paused at any time. The [guide](docs/create-hd-
 | Videos | Fill the height of the monitor; larger ones in 720p, 1080p or 4K can be [added](installer/README.md#sharper-videos-optional) |
 | Effects | Torches, candles and spells light up their surroundings, and that light flickers faintly; shadows have soft edges, the speed of flames is adjustable; fog drifts and rain is visible; ponds move, fires throw sparks, lamps bring out the relief of what they light, the colours follow the time of day. Each can be switched off |
 | Motion | Pictures between the ticks of the game: 60 per second while walking instead of 40, with the same speed of the game |
-| Settings | Window with Ctrl+Z: picture, effects, keys. This window and the one for the cheats can be moved with the mouse |
+| Settings | Window with Ctrl+Z: picture, effects, keys, a sign with the time of day in the game. This window and the one for the cheats can be moved with the mouse |
 | Shortcuts | ESC closes the topmost window, the space bar empties an open container |
 | Quests | Fixes of the last official patch that the GOG version does not have, such as for the final fight and the Merchants Guild, and repairs of 20 errors that were left in ([list](docs/quest-fixes.md)) |
 | Cheats | Window with Ctrl+H: freeze values, no weight limit, attributes, points, level, gold, items, skills and spells, teleport, map, weather. Off by default |
