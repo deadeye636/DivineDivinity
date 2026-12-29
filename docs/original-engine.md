@@ -298,6 +298,13 @@ Read in the code on 2026-12-23 and confirmed in the game with the zoom in `rende
 - `0x4a9600` writes screenshots from the video memory (`CVideoMem`). `0x4a9350` and `0x4a9690` also read it;
   they create `dynamic\shot.xxx`.
 - `+0x3c` and `+0x40` of the container receive the video memory (`CVideoMem`) as an argument.
+- **Pause** (2026-12-29, read in the running game): the clock `0x658c44` counts the steps of 25 ms, done at `+0x00` and due at `+0x04`. `+0x18` is 1 while the game is paused, by the space bar or after
+  saving through the menu. Then no steps happen, but pictures are still drawn. Explored places are only uncovered in such a step. So a teleport during a pause to a place not explored before shows
+  a black world until the pause ends. `0x5327f0` sets the pause and `0x505b20` ends it, but not while the counter `0x744790` is above 0. `0x505b40` tells whether the flag or the counter is set.
+- `0x4a9be0`, called at `0x4a9f1c` during the drawing of the world, writes the sign for the pause into the upper right corner of the picture, at x = image width minus its own width and y = 0.
+  It asks `0x505b40`, and stays away if `+0x108` of the settings (`[0x65b3d0]`) is not 0.
+- **Scenes of the story** (2026-12-29, read in the code and in the quest logic, the first one seen in the game) block saving: a command of the story sets `+0x4ec` of the object `0x658c04` to 0 (`0x4a6c30`). They also switch off the darkness over unexplored places. The first visit to map 2 is
+  such a scene, too: it hides items of quests, and ends when the last one is in its place.
 
 ### Values of the player character (verified)
 

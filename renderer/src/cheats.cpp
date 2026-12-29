@@ -48,6 +48,7 @@ constexpr int kMaps = 5, kMapWidth = 32768, kMapHeight = 65536;
 constexpr int kHighestLevel = 100, kHighestAttribute = 999;
 constexpr int kPadding = 100'000'000;
 constexpr uintptr_t kGame = 0x658c04, kSetCameraCall = 0x49aa11, kSetCamera = 0x4a3d20, kScreenWidth = 0x64d9b8, kScreenHeight = 0x64d9bc;
+constexpr uintptr_t kClock = 0x658c44, kEndPauseCall = 0x5126cc, kEndPause = 0x505b20;    // does nothing while a window of the game holds the pause with its counter
 // Points for attributes: functions that take the number of the character.
 constexpr uintptr_t kReadPoints = 0x52b7e0, kReadPointsCall = 0x42a8bd, kAddPoints = 0x52b820, kAddPointsCall = 0x42adb6, kSetHint = 0x5207f0, kSetHintCall = 0x42ae0c;
 constexpr uint32_t kNumberOffset = 0x214;
@@ -278,7 +279,7 @@ void startCheats() {
                  at<uint32_t>(kPlayerTable + kRelocateSlot) == kRelocate;
     for (const uintptr_t site : kWearRolls) known = known && callMatches(site, kRandom);
     known = known && callMatches(kSetCameraCall, kSetCamera) && callMatches(kReadPointsCall, kReadPoints) && callMatches(kAddPointsCall, kAddPoints) &&
-            callMatches(kSetHintCall, kSetHint);
+            callMatches(kSetHintCall, kSetHint) && callMatches(kEndPauseCall, kEndPause);
     for (int i = 0; i < 3; ++i) known = known && at<uint32_t>(kPlayerTable + kHitSlots[i]) == kHitTargets[i];
     g_available = known && replaceSlot(kStatsTable + kRecomputeSlot, reinterpret_cast<void *>(&onRecompute)) &&
                   replaceSlot(kPlayerTable + kHitSlots[0], reinterpret_cast<void *>(&onHit<0, int, int, int, int>)) &&
@@ -358,6 +359,8 @@ void finishRequests() {
     // Cells are 32 pixels wide and high, but the columns run diagonally.
     reinterpret_cast<int(__thiscall *)(uint32_t, int, int, int)>(kRelocate)(player.agent, (place->x + place->y) / 32, place->y / 32, place->map);
     centerCamera(player.agent);
+    // The places around the hero get uncovered only while time passes, so a new place would stay black.
+    reinterpret_cast<void(__thiscall *)(uint32_t)>(kEndPause)(at<uint32_t>(kClock));
 }
 
 void changeAttribute(Attribute attribute, int by) { g_attributeChange[attribute] += by; }

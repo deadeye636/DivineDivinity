@@ -360,7 +360,7 @@ Ctrl+H opens a window at the top right, provided `dd_renderer.ini` contains `che
 - **Skills**: all 96 skills and spells with search and their rank from 0 to 5. `+` learns a skill or raises it by one rank, without using up points. `−` lowers it, and at 0 it is
   forgotten. The usual conditions of the game, such as the level, do not apply. A second number such as `2 +1` shows ranks from equipment.
 
-After a teleport a conversation may start, because the character is standing on a person or a trigger of the story. This is normal.
+A teleport ends a pause, because the game does not uncover the new place while it is paused. After a teleport a conversation may start, because the character is standing on a person or a trigger of the story. This is normal.
 
 Attributes, level, teleport, gold, items, points, skills and the map work only while the world is visible, not on the map.
 

@@ -487,6 +487,7 @@ WRAP_CALL(screenshotCall4a9690, 0x4a9690, beforeScreenshot, afterScreenshot)
 WRAP_CALL(mouseCall4a8320, 0x4a8320, beforeMouseCall, afterMouseCall)
 WRAP_CALL(mouseCall505bc0, 0x505bc0, beforeMouseCall, afterMouseCall)
 WRAP_CALL(interfaceCall526f10, 0x526f10, beforeInterface, afterInterface)
+WRAP_CALL(interfaceCall4a9be0, 0x4a9be0, beforeInterface, afterInterface)
 WRAP_CALL(worldCall4c72b0, 0x4c72b0, beforeWorldPart, afterWorldPart)
 WRAP_CALL(worldCall4ccc20, 0x4ccc20, beforeWorldPart, afterWorldPart)
 WRAP_CALL(worldCall4a9f50, 0x4a9f50, beforeWorldPart, afterWorldPart)
@@ -513,6 +514,8 @@ const Redirect kRedirects[] = {
     {0x45aec1, 0x559340, reinterpret_cast<void(__cdecl *)()>(&cutImage)},
     // The interface is drawn in the middle of the world.
     {0x4a40d5, 0x526f10, &interfaceCall526f10},
+    // The sign for the pause, at the upper edge. In the larger picture of the world it would lie outside the part shown.
+    {0x4a9f1c, 0x4a9be0, &interfaceCall4a9be0},
     // Further parts of the world, drawn after it with the camera position.
     {0x4ab5a9, 0x4c72b0, &worldCall4c72b0}, {0x4ab5d7, 0x4ccc20, &worldCall4ccc20}, {0x4ab659, 0x4a9f50, &worldCall4a9f50},
     {0x4ab65e, 0x4a9d60, &worldCall4a9d60}, {0x4ab678, 0x4f5540, &worldCall4f5540},
