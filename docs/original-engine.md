@@ -316,7 +316,7 @@ Read in the code on 2026-12-23 and confirmed in the game with the zoom in `rende
 - The renderer stores discovered places in the container: object at `+0x1c`, memory block of 0x80601 bytes at `+0x4054`. The methods
   `+0xd4` to `+0xec` read and change it.
 - `+0x48` to `+0x5c` of the container register lights for one frame and receive pointers to light objects of the game. `+0x6c` registers a
-  function that the renderer calls back while drawing (`+0x3c`); this is how glow effects are created through the `GlowDraw` functions.
+  function with a depth that the renderer calls back while drawing (`+0x3c`), before the first sprite that is nearer; lightning is drawn this way, see [Spells](#spells).
 - `0x4a9600` writes screenshots from the video memory (`CVideoMem`). `0x4a9350` and `0x4a9690` also read it;
   they create `dynamic\shot.xxx`.
 - `+0x3c` and `+0x40` of the container receive the video memory (`CVideoMem`) as an argument.
@@ -510,6 +510,25 @@ Read in `div.exe` 1.0.0.62 and `slash4.dll` on 2026-12-25 and tried out in the g
 - `slash4.dll` collects these tiles as rectangles in the object of the floor (number at `+0x70`). If there are any, it draws upright things once more upside down below them, with flag `0x40` and half opacity.
 - In the world files a row starts with 512 offsets of 16 bit, the cells follow after them, so 1024 bytes later. Marked cells per map: 2,644, 417, 19,655, none, 14,502.
 
+### Spells
+
+Read in `div.exe` 1.0.0.62 and `slash4.dll` and seen in the game on 2026-12-29. A spell can reach the picture in three ways:
+
+- **Lines of light**, `DllSlashedGlowDrawLine(x1, y1, x2, y2, color, width at the start, width at the end, video memory)`. Lightning and the magic fire around the caster (seen with Burning Wall) consist of them. `0x4c6cf0` makes
+  a jagged line of 8 pieces with random corners, anew for every picture, even during a pause. `0x4c6ea0` and `0x4c6e30` draw it; the second one starts with width 0. One spell takes 16 to 120 pieces per picture.
+  The software renderer (`0x100243f0`) adds the RGB565 color to the picture, up to white. It is brightest in the middle and falls off evenly to both sides, over half the width. It measures the width level for steep lines and upright for flat ones,
+  and ignores the width at the start.
+  - Lightning (`0x538810`) is registered as a function with a depth, so walls and figures can cover it. The list is at `+0x8c` of the sprite list, with 12 bytes for each entry (depth, function, argument), the count at `+0x94` and the
+    one that comes next at `+0x98`.
+  - Magic fire (`0x4eda50`) is drawn after the sprites, on top of the whole world. It takes the video memory from `[0x746a5c]` instead of from the renderer. In our renderer that is the picture of the interface, so `takeGlowLine`
+    (`renderer/src/hd_world.cpp`) sends the fire to the picture of the world.
+- **Masks** (bank 7, one byte per pixel) are entries of the sprite list with the flag `0x8000` (color times mask is added) or `0x800000` (mixed: the mask is the opacity). The color is `0xRRGGBB` at `+0x2c` of the parameters.
+  Opacity and mirroring do not apply. The flag `0x4000` (outline) is checked first. When lightning strikes, the game cuts such a mask (images 194 to 219) to the shape of the figure and
+  changes its color with every picture.
+- **Ordinary sprites** with colors of their own, for example the shield of Aura of Guarding: 114×108 pixels, flag `0x200000`, opacity `0xbf`.
+
+`DllSlashedGlowDrawSquare` is called when lightning strikes, but does nothing in the software renderer. `GlowDrawRect` and `GlowDrawQuad` were not called by these spells.
+
 ## Frame rate and resolution
 
 - `config.lcl` contains `game rate 40 fps`. The game clock counts ticks, 2880 for one game hour: `[0x658c1c]` has a count of ticks that goes on over the hour
@@ -633,7 +652,7 @@ banks, unpack cleanly; so do all 28,890 roof tiles.
 
 The 420 images with `flags = 9` in bank 7 are sprites with **one byte per pixel** instead of two, otherwise structured the same (verified on all
 420, 2026-12-24). The byte is a brightness in 31 levels from 8 to 248. They show light glows, lightning, sparks and
-magic rings without a color of their own. Presumably the game tints them and adds them to the image.
+magic rings without a color of their own. The game gives them a color when it draws them, see [Spells](#spells).
 
 In bank 1, only 24 % of the rectangle area is visible.
 
@@ -740,7 +759,7 @@ The images found come from banks 8 and 12. The addresses are return addresses of
 ## Light
 
 The game has an ambient light whose color comes from `static\gradsmal.tga` and the game time, and
-light sources on objects with `sb_light`. Glow is drawn additively through the `GlowDraw` functions.
+light sources on objects with `sb_light`. Lightning and magic fire are lines of light, see [Spells](#spells).
 At night the game passes black, by day white; the transitions are at 5 to 6 and 23 to 24 o'clock.
 Underground it is always full night, and rain or storm darken the day (`lighting.md`).
 

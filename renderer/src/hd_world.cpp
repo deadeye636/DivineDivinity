@@ -12,6 +12,7 @@
 
 #include <d3dcompiler.h>
 #include <algorithm>
+#include <climits>
 #include <cmath>
 #include <deque>
 #include <map>
@@ -26,7 +27,7 @@ namespace {
 constexpr int kTile = 64;
 
 enum Kind { kPlain, kLamp, kUnknown };    // what may glow: nothing, everything bright, or bright and colorful things
-struct Item { std::shared_ptr<HdImage> image; int x, y; bool mirrored, flipped; float opacity; Kind kind = kPlain; const RECT *clip = nullptr; float rise = -1; float sparks = 0; int mover = -1; };
+struct Item { std::shared_ptr<HdImage> image; int x, y; bool mirrored, flipped; float opacity; Kind kind = kPlain; const RECT *clip = nullptr; float rise = -1; float sparks = 0; int mover = -1; int line = -1; };    // line: a line of light instead of an image
 // The shadow of an image on the floor. The original draws the outline once more: upright things at half the height and slanted to the
 // right, the others as they are. `lift` is how high the thing is above the floor.
 struct Shadow { std::shared_ptr<HdImage> image; int x, y, lift; bool upright, mirrored, flipped; };
@@ -62,7 +63,7 @@ template <class T> T field(const void *object, int offset) {
     return value;
 }
 
-struct Drawn { uint32_t address; int x, y; uint32_t flags; int depth, alpha, lift; bool lies; };
+struct Drawn { uint32_t address; int x, y; uint32_t flags; int depth, alpha, lift; bool lies; int line = -1; };
 
 constexpr uint32_t kMirrored = 0x20, kFlipped = 0x40, kFloorPart = 0x2000, kShadow = 8;
 // Shadows are entries of their own, or an image draws its shadow with it. Either way a flag tells whether it stands upright.
@@ -85,6 +86,12 @@ bool plain(uint32_t flags) {
 
 struct Tile { uint32_t base, overlay; int x, y; };
 
+// Lightning, magic fire: the game draws them as lines of light, a new shape for every picture.
+struct GlowLine { int x[2], y[2], width[2], depth; uint16_t colour; };
+std::vector<GlowLine> g_lines;      // of this picture, the lowest first
+const uint8_t *g_takesLines = nullptr;      // the sprite list of the original while it draws the world
+uint32_t g_worldTarget = 0;         // video memory of the world while drawn lines belong to it
+
 // The lists of the original renderer, in the order it draws them. Offsets in slash4.dll of release 1.0.0.62.
 void readLists(const uint8_t *container, std::vector<Tile> *floor, std::vector<Drawn> *sprites, std::vector<Drawn> *shadows) {
     const auto *ground = field<const uint8_t *>(container, 0x10);
@@ -106,6 +113,14 @@ void readLists(const uint8_t *container, std::vector<Tile> *floor, std::vector<D
     const auto *const *records = field<const uint8_t *const *>(list, 0x40);
     const auto *const *extra = field<const uint8_t *const *>(list, 0xb0);
     const int count = field<int>(list, 0x7c), extraCount = field<int>(list, 0xac);
+    size_t line = 0;
+    auto linesBelow = [&](int depth) {      // the original draws them before the first sprite that is nearer
+        for (; line < g_lines.size() && g_lines[line].depth > depth; ++line) {
+            Drawn d{};
+            d.line = int(line);
+            sprites->push_back(d);
+        }
+    };
     for (int i = 0, k = 0; i < count || k < extraCount;) {
         if (i < count && field<int>(records[i], 8)) { // kept from an earlier picture
             ++i;
@@ -113,6 +128,7 @@ void readLists(const uint8_t *container, std::vector<Tile> *floor, std::vector<D
         }
         const bool fromExtra = k < extraCount && (i >= count || field<int>(records[i], 0x30) <= field<int>(extra[k], 0x24));
         const Drawn d = drawnFrom(fromExtra ? extra[k++] : records[i++] + 0xc);
+        linesBelow(d.depth);
         if ((d.flags & kFloorPart) && !(d.flags & (kShadow | 2))) {
             // An overlay the original submits as sprite of its own. The packs know the floor with its overlay.
             const auto place = places.find({d.x, d.y});
@@ -123,6 +139,7 @@ void readLists(const uint8_t *container, std::vector<Tile> *floor, std::vector<D
         // The original draws shadows for the first list only, and none for glowing or single-coloured images.
         if (!fromExtra && !(d.flags & kNoShadow) && (d.flags & (kIsShadow | kShadow | kOnlyShadow))) shadows->push_back(d);
     }
+    linesBelow(INT_MIN);
 }
 
 bool readListsSafely(const uint8_t *container, std::vector<Tile> *floor, std::vector<Drawn> *sprites, std::vector<Drawn> *shadows) {
@@ -281,6 +298,27 @@ float4 lightedItem(float4 colour, Varying v) {
     float depth = relief(v);
     [branch] if (colour.a < 1.0 / 512) return 0;
     return float4(lighted(saturate(colour.rgb / colour.a * depth), v.id, v.position.xy - v.shift * factor), 1) * colour.a * v.opacity;
+}
+// A line of light: `at` is the place from its start, `size` leads to its end, `shift` and `kind` are half the width at both, `opacity`
+// its colour. It fades in and out over its ends so that the pieces of a flash are as bright where they meet as elsewhere.
+float3 lineColour(Varying v) {
+    float reach = max(length(v.size), 0.001), wide = v.kind;
+    float2 along = v.size / reach;
+    float t = dot(v.at, along), away = abs(v.at.x * along.y - v.at.y * along.x);
+    float here = lerp(v.shift.x, wide, saturate(t / reach));
+    // The original measures the width level or upright, whatever the direction of the line. On average that makes it thinner.
+    uint c = uint(v.opacity);
+    return float3((c >> 11) / 31.0, (c >> 5 & 63) / 63.0, (c & 31) / 31.0) *
+           (saturate(1 - away / (0.85 * here)) * here / max(here - 1, 1) * saturate((t + wide) / (2 * wide)) * saturate((reach + wide - t) / (2 * wide)));
+}
+float4 linePixel(Varying v) : SV_Target { return float4(lineColour(v), 0); }
+// Its share of the light around it, by the same rules as glowing(). t1: world of the original, t2: ids; half as large here.
+float4 lineGlow(Varying v) : SV_Target {
+    int3 at = int3(int2(v.position.xy) * 2, 0);
+    if (drawnIds.Load(at).r > v.id) return 0;     // something stands in front of it
+    float3 c = lineColour(v), whole = saturate(drawn.Load(at).rgb + c);
+    float high = max(whole.r, max(whole.g, whole.b)), low = min(whole.r, min(whole.g, whole.b));
+    return float4(c * smoothstep(0.6, 0.95, high) * smoothstep(0.35, 0.65, (high - low) / max(high, 0.01)) * smoothstep(0.2, 0.45, max(whole.g, whole.b) / max(whole.r, 0.01)), 0);
 }
 Output originalPixel(Varying v) { return finish(image.Sample(nearest, v.at), v); }
 
@@ -782,7 +820,7 @@ struct Target {
 struct Graphics {
     ComPtr<ID3D11Device> device;
     ComPtr<ID3D11VertexShader> itemVertex, wholeVertex, shadowVertex;
-    ComPtr<ID3D11PixelShader> originalPixel, sharpPixel, hdPixel, figurePixel, stackPixel, floorDetail, floorPixel, floorLightPixel, shadowPixel, shadowNear, softShadowPixel, flickerPixel, flickerGain, flickerApply, fogPixel, airPixel, rainPixel, waterPixel, sparkPixel, moodPixel, warpPixel, groundPixel, lightPixel, glowSource, glowCalm,
+    ComPtr<ID3D11PixelShader> originalPixel, linePixel, lineGlow, sharpPixel, hdPixel, figurePixel, stackPixel, floorDetail, floorPixel, floorLightPixel, shadowPixel, shadowNear, softShadowPixel, flickerPixel, flickerGain, flickerApply, fogPixel, airPixel, rainPixel, waterPixel, sparkPixel, moodPixel, warpPixel, groundPixel, lightPixel, glowSource, glowCalm,
         glowStep, glowPixel, interfaceSharp, interfaceHd, interfaceFigure, interfacePixel;
     ComPtr<ID3D11InputLayout> layout;
     ComPtr<ID3D11Buffer> constants, figureConstants, instances;
@@ -1006,6 +1044,24 @@ Instance hdInstance(const Item &item, int id) {
     return i;
 }
 
+Instance lineInstance(const GlowLine &l, int id) {
+    const float x = l.x[0] + 0.5f, y = l.y[0] + 0.5f, dx = float(l.x[1] - l.x[0]), dy = float(l.y[1] - l.y[0]);
+    const float wide = l.width[1] / 2 + 1.f, room = std::max(wide, l.width[0] / 2 + 1.f);
+    Instance i{};
+    const float place[] = {std::min(x, x + dx) - room, std::min(y, y + dy) - room, std::max(x, x + dx) + room, std::max(y, y + dy) + room};
+    for (int k = 0; k < 4; ++k) {
+        i.place[k] = place[k];
+        i.area[k] = place[k] - (k & 1 ? y : x);
+    }
+    i.size[0] = dx;
+    i.size[1] = dy;
+    i.opacity = l.colour;
+    i.id = float(id);
+    i.kind = wide;
+    i.shift[0] = l.width[0] / 2 + 1.f;
+    return i;
+}
+
 // Stacks the layers of a figure, once per image. Changes render targets, shaders and blending.
 void stackFigure(ID3D11DeviceContext *context, HdImage &image) {
     D3D11_TEXTURE2D_DESC d{};
@@ -1222,7 +1278,7 @@ bool startHdWorld(ID3D11Device *device) {
                                                {"RISE", 0, DXGI_FORMAT_R32_FLOAT, 0, 52, each, 1},
                                                {"SHIFT", 0, DXGI_FORMAT_R32G32_FLOAT, 0, 56, each, 1}};
     device->CreateInputLayout(layout, 8, items->GetBufferPointer(), items->GetBufferSize(), &g.layout);
-    if (!pixelShader("originalPixel", &g.originalPixel) || !pixelShader("sharpPixel", &g.sharpPixel) ||
+    if (!pixelShader("originalPixel", &g.originalPixel) || !pixelShader("linePixel", &g.linePixel) || !pixelShader("lineGlow", &g.lineGlow) || !pixelShader("sharpPixel", &g.sharpPixel) ||
         !pixelShader("hdPixel", &g.hdPixel) || !pixelShader("floorDetail", &g.floorDetail) ||
         !pixelShader("figurePixel", &g.figurePixel) || !pixelShader("stackPixel", &g.stackPixel) ||
         !pixelShader("floorPixel", &g.floorPixel) || !pixelShader("shadowPixel", &g.shadowPixel) || !pixelShader("shadowNear", &g.shadowNear) ||
@@ -1391,6 +1447,13 @@ int moverOf(const Drawn &d, const HdImage &image, POINT camera) {
     return best;
 }
 
+Item lineItem(int line) {
+    static const auto none = std::make_shared<HdImage>();
+    Item item{none, 0, 0, false, false, 1};
+    item.line = line;
+    return item;
+}
+
 void recordScene(const uint8_t *container, POINT camera) {
     if (!hdEnabled()) return;
     dropScene();
@@ -1411,6 +1474,10 @@ void recordScene(const uint8_t *container, POINT camera) {
         static std::unordered_map<uint32_t, Shines> objects;
         if (effectsEnabled() && (glowStrength() > 0 || lightFlickers() || sparksFly() || g_settings.relief || g_settings.smoothMotion)) collectObjects(&objects);
         for (const Drawn &d : sprites) {
+            if (d.line >= 0) {
+                g_scene.sprites.push_back(lineItem(d.line));
+                continue;
+            }
             const auto object = objects.find(d.address);
             const Shines shines = object == objects.end() ? Shines::kNot : object->second;
             const Kind kind = object == objects.end() ? kUnknown : shines != Shines::kNot ? kLamp : kPlain;
@@ -1431,6 +1498,37 @@ void recordScene(const uint8_t *container, POINT camera) {
     } catch (const std::bad_alloc &) { // this picture shows the original
         dropScene();
     }
+}
+
+void takeLines(const uint8_t *container) {
+    g_lines.clear();
+    g_takesLines = hdEnabled() && !g_settings.hdView ? field<const uint8_t *>(container, 0x18) : nullptr;
+}
+
+void endLines() { g_takesLines = nullptr; }
+
+void linesInWorld(uint32_t target) { g_worldTarget = target; }
+
+bool __cdecl takeGlowLine(int *a) {
+    if (g_worldTarget) a[7] = int(g_worldTarget);
+    // Lightning comes from functions in the sprite list, with a depth and the most distant first; the one running now is the next.
+    // Magic fire is drawn later, on top of the finished world.
+    const bool later = !g_takesLines;
+    if (g_lines.size() >= 4096 || (later && !(g_worldTarget && g_recorded && hdEnabled() && !g_settings.hdView))) return false;
+    const int next = later ? 0 : field<int>(g_takesLines, 0x98);
+    const int depth = !later && next < field<int>(g_takesLines, 0x94) ? field<int>(field<const uint8_t *>(g_takesLines, 0x8c), next * 12) : INT_MIN + 1;
+    try {
+        g_lines.push_back({{a[0], a[2]}, {a[1], a[3]}, {a[5], a[6]}, depth, uint16_t(a[4])});
+        if (later) g_scene.sprites.push_back(lineItem(int(g_lines.size()) - 1));
+    } catch (const std::bad_alloc &) {
+        return false;
+    }
+    return true;
+}
+
+void drawTakenLines(void *original, uint32_t target) {
+    for (const GlowLine &l : g_lines)
+        reinterpret_cast<void(__cdecl *)(int, int, int, int, int, int, int, uint32_t)>(original)(l.x[0], l.y[0], l.x[1], l.y[1], l.colour, l.width[0], l.width[1], target);
 }
 
 void noteInterface(const uint32_t *arguments, uint32_t caller) {
@@ -1628,7 +1726,8 @@ ID3D11ShaderResourceView *drawHdWorld(ID3D11DeviceContext *context, ID3D11Shader
     }
     int id = 0;
     for (const Item &i : g_scene.sprites) {
-        instances.push_back(originalInstance(i, ++id));
+        ++id;
+        instances.push_back(i.line >= 0 ? Instance{} : originalInstance(i, id));    // the original did not draw the lines here
         views.push_back(i.image->original.Get());
     }
     const size_t additions = instances.size();
@@ -1640,6 +1739,12 @@ ID3D11ShaderResourceView *drawHdWorld(ID3D11DeviceContext *context, ID3D11Shader
     const size_t enlarged = instances.size();
     id = 0;
     for (const Item &i : g_scene.sprites) {
+        if (i.line >= 0) {
+            instances.push_back(lineInstance(g_lines[i.line], ++id));
+            views.push_back(nullptr);
+            hd.push_back(g.linePixel.Get());
+            continue;
+        }
         const bool ready = i.image->ready.load(std::memory_order_acquire);
         instances.push_back(onItsWay(ready ? hdInstance(i, ++id) : originalInstance(i, ++id), i));
         views.push_back(ready ? i.image->hd.Get() : i.image->original.Get());
@@ -1880,6 +1985,16 @@ ID3D11ShaderResourceView *drawHdWorld(ID3D11DeviceContext *context, ID3D11Shader
         ID3D11ShaderResourceView *sources[] = {original, g.added.view.Get(), g.plainIds.view.Get()};
         context->PSSetShaderResources(0, 3, sources);
         whole(g.glowSource.Get());
+        if (std::any_of(g_scene.sprites.begin(), g_scene.sprites.end(), [](const Item &i) { return i.line >= 0; })) {
+            begin(g.glow[0], nullptr, 0.5f, 0, 0);
+            ID3D11ShaderResourceView *behind[] = {original, g.plainIds.view.Get()};
+            context->PSSetShaderResources(1, 2, behind);
+            items();
+            context->OMSetBlendState(g.add.Get(), nullptr, 0xffffffff);
+            context->PSSetShader(g.lineGlow.Get(), nullptr, 0);
+            for (size_t i = enlarged; i < shadowed; ++i)
+                if (g_scene.sprites[i - enlarged].line >= 0) draw(i);
+        }
         static POINT camera{};
         static ULONGLONG last = 0;
         const ULONGLONG now = GetTickCount64();

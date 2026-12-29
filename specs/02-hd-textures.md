@@ -154,8 +154,8 @@ no new run.
 - The sheets from both methods match: recomputed sheets deviate on average by 0.01 (bank 1, sheets 1000 and 1050) to
   0.06 of 255 (floor 5; objects 50: 0.04), at most by 9, and no more at the transitions than elsewhere (`full_run.py compare`).
 - Order: floor, objects, slanted surfaces, remaining banks and roofs, and finally the animations (bank 1).
-- Not included: 420 glow masks from bank 7 (`flags = 9`) and fonts. Glow comes from the image of the original; the masks
-  are needed only for an effect of our own (M5). The figure layers run separately, see
+- Not included: 420 glow masks from bank 7 (`flags = 9`) and fonts. HD versions of the masks were dropped on 2026-12-29 (#37): lightning and magic fire
+  are lines that our renderer draws itself, and the one mask seen in use is cut to the shape of a figure at that moment. The figure layers run separately, see
   [Figures](#figures).
 - The last 45 sheets from bank 1 and two roof sheets were computed on a second computer on 2026-12-24.
 

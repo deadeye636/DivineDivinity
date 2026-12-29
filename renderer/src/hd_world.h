@@ -34,6 +34,18 @@ void followTiles(POINT camera, SIZE world);
 // Takes the fog out of the original renderer before it draws, if we draw our own.
 void takeFog(uint8_t *container);
 
+// Lightning and magic fire are lines of light. With HD our renderer draws them, sharp at every zoom. Between these two the lines have a
+// place among the sprites of this list, later ones lie on top.
+void takeLines(const uint8_t *container);
+void endLines();
+// A line the game draws, with the arguments of DllSlashedGlowDrawLine: both ends, colour, width at both (the original uses the second
+// one), target. True if our renderer draws it; false if it is up to the original.
+bool __cdecl takeGlowLine(int *arguments);
+// Has the original draw the lines of this picture after all, on top of everything, for a screenshot.
+void drawTakenLines(void *original, uint32_t target);
+// From now on lines belong to the world and go into this video memory. The game hands over that of the interface for some. 0 ends it.
+void linesInWorld(uint32_t target);
+
 // Notes what the original renderer has just drawn. `container` is its CSpriteContainer. The images are read here, because the
 // game may free them later.
 // `camera` is the place of its first pixel in the world.

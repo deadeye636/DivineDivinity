@@ -11,7 +11,7 @@ can be switched off individually; with everything switched off the result is the
 
 | ID | Effect | Needs |
 |---|---|---|
-| F1 | Soft light from torches, candles and spells with bloom, **implemented** | the lights marked by the game, and bright, colored areas for spells; the `GlowDraw` calls were not needed |
+| F1 | Soft light from torches, candles and spells with bloom, **implemented** | the lights marked by the game, and bright, colored areas for spells; lines of light, such as lightning, are drawn by our renderer and add their share |
 | F2 | Day and night mood with a finer color gradient, **implemented** | ambient light of the game |
 | F3 | Smoother motion beyond 40 frames per second, **implemented** | the way of the camera and the figures between two ticks |
 | F4 | Soft shadows, **implemented** | the shadow entries of the original renderer |

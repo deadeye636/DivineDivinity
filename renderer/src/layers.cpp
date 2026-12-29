@@ -194,7 +194,10 @@ uint32_t __cdecl dispatch(int s, const uint32_t *arguments) {
         const uint32_t target = videoMemory(kWorld);
         const bool outside = !g_inWorld;
         if (outside) enterWorld();
+        auto *const container = g_copies[kWorld].container();
+        takeLines(container);
         const uint32_t result = forward(kWorld, s, &target);
+        endLines();
         const SurfaceView whole = surfaceOf(kWorld);
         followMotion(gameTicks(), {cameraX(), cameraY()});
         followTiles({cameraX(), cameraY()}, {whole.width, whole.height});
@@ -361,11 +364,13 @@ void enterWorld() {
     cameraY() += g_worldOffset.y;
     g_inWorld = true;
     selectGlow(kWorld);
+    linesInWorld(videoMemory(kWorld));
 }
 
 void leaveWorld() {
     g_inWorld = false;
     selectGlow(kMain);
+    linesInWorld(0);
     cameraX() -= g_worldOffset.x;
     cameraY() -= g_worldOffset.y;
     at<int>(kScreenWidth) = g_interface.width;
@@ -464,7 +469,7 @@ uint32_t __cdecl afterSprites() {
 
 // The game reads the main picture for screenshots and for dynamic\shot.xxx, so it gets world and interface together for that
 // moment.
-std::vector<WORD> g_interfacePixels;
+std::vector<WORD> g_interfacePixels, g_worldPixels;
 uint32_t g_screenshotReturn;
 
 void __cdecl beforeScreenshot(uint32_t returnAddress) {
@@ -473,6 +478,8 @@ void __cdecl beforeScreenshot(uint32_t returnAddress) {
     if (!g_worldMissing) return;
     const SurfaceView top = surfaceOf(kMain), white = surfaceOf(kWhite), world = surfaceOf(kWorld);
     g_interfacePixels.assign(top.pixels, top.pixels + size_t(top.width) * top.height);
+    g_worldPixels.assign(world.pixels, world.pixels + size_t(world.width) * world.height);
+    if (g_copies[kWorld].module) drawTakenLines(g_glow[kWorld][0], videoMemory(kWorld));
     for (int y = 0; y < top.height; ++y) {
         const int fromY = shownPlace(y, top.height) - g_worldOffset.y;
         for (int x = 0; x < top.width; ++x) {
@@ -487,6 +494,7 @@ void __cdecl beforeScreenshot(uint32_t returnAddress) {
             top.pixels[i] = static_cast<WORD>(r << 11 | g << 5 | b);
         }
     }
+    std::copy(g_worldPixels.begin(), g_worldPixels.end(), world.pixels);
 }
 
 uint32_t __cdecl afterScreenshot() {

@@ -106,9 +106,14 @@ We do not recalculate the light, we take it from the image of the original:
 If an HD image is missing, the original is drawn in its place. Things the renderer does not know at all, such as fog, fire or
 labels, get into the image through the comparison. They keep the resolution of the original.
 
-What the comparison adds, such as spells, damage numbers and flames, is enlarged with cubic weights. Until 2026-12-29 it kept hard pixels, and at zoom 2.0 a spell
+What the comparison adds, such as most spells, damage numbers and flames, is enlarged with cubic weights. Until 2026-12-29 it kept hard pixels, and at zoom 2.0 a spell
 consisted of square blocks. The smoother weights used for the light would blur the damage numbers. Mostly nothing is added to the floor, so the GPU checks that first
 and skips the sixteen accesses.
+
+**Lightning and magic fire** are [lines of light](../docs/original-engine.md#spells) that the game has drawn piece by piece. With HD our renderer takes these lines and draws them at the
+resolution of the output (`takeGlowLine` and `lineColour` in `hd_world.cpp`), so they are smooth at every zoom. They follow the color, width and brightness of the original and keep its place among the sprites, so what stands in front covers them.
+For a screenshot or the picture of a saved game the original renderer draws them once more, on top of everything. Without HD they come from the original as before.
+Lightning that strikes a figure is a mask that the game cuts to its shape at that moment. It stays as the original draws it.
 
 A spell also brightens the wall behind it, so an edge that is already in the picture of the wall stands out. In the room where the character wakes up, this is the bright
 column in `CPacked.0/4237` next to the pillar. The original shows it at the same place.
@@ -281,6 +286,7 @@ stays black, so unexplored areas stay hidden. What counts as light:
 
 - **Lamps**: the game marks torches, candles, fires, lanterns and glowing crystals itself ([mark](../docs/original-engine.md#animated-objects-verified)). Everything bright on them glows, even the small flame of a candle.
 - **Other objects and the floor** do not glow. Only what is drawn on top of them can, such as a spell.
+- **Lightning and magic fire** add their light themselves, by the rule of the next point.
 - **Everything else**, so spells and figures, glows if it is a bright, strongly colored area. Pale spells do not glow, and colored damage numbers can glow faintly. White text and the red under the mouse pointer do not.
 
 The calculation uses world pixels, so the halo grows with the zoom.

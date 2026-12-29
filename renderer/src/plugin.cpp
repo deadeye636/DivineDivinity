@@ -6,6 +6,7 @@
 #include "cheats.h"
 #include "ddraw_shim.h"
 #include "game_windows.h"
+#include "hd_world.h"
 #include "layers.h"
 #include "panel.h"
 #include "presenter.h"
@@ -309,7 +310,20 @@ extern "C" int __cdecl DllSlashedEndFrame() {
 }
 
 // Glowing shapes belong to the world or the interface, depending on who draws them.
-extern "C" __declspec(naked) void DllSlashedGlowDrawLine() { __asm jmp dword ptr [glowTargets] }
+// Lines of a spell are drawn by our own renderer if it can, see takeGlowLine.
+extern "C" __declspec(naked) void DllSlashedGlowDrawLine() {
+    __asm {
+        lea eax, [esp + 4]
+        push eax
+        call takeGlowLine
+        add esp, 4
+        test al, al
+        jz untaken
+        ret
+    untaken:
+        jmp dword ptr [glowTargets]
+    }
+}
 extern "C" __declspec(naked) void DllSlashedGlowDrawRect() { __asm jmp dword ptr [glowTargets + 4] }
 extern "C" __declspec(naked) void DllSlashedGlowDrawSquare() { __asm jmp dword ptr [glowTargets + 8] }
 extern "C" __declspec(naked) void DllSlashedGlowDrawQuad() { __asm jmp dword ptr [glowTargets + 12] }
