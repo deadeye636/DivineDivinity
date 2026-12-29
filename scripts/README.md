@@ -10,6 +10,7 @@
 | `analysis/count_renderer_calls.py` | Counts the vtable calls from `div.exe` to the renderer objects |
 | `analysis/read_story.py` | Reads the compiled quest logic (`story.000`), shows its rules or compares two versions (standard library only) |
 | `analysis/read_dialogs.py` | Reads the conversations (`dialogs.div`), shows one or compares two versions (standard library only) |
+| `analysis/check_story.py` | Searches the quest logic for conditions nothing can meet and for switches nothing sets, for [quest-errors.md](../docs/quest-errors.md) (standard library only) |
 | `analysis/play_dialog.cpp` | Plays a conversation with the `DivDialogSystem.dll` of the game, without the game, and prints every way through it, up to five answers in a row |
 | `analysis/DumpDecompiled.java` | Ghidra script: writes the decompiled code of all functions to a file, usage in the file header |
 

@@ -22,10 +22,9 @@ class Story:
         self.at += 132
         self.key = 0xAD
         self.objects = [(self.text(), self.skip(17))[0] for _ in range(self.number())]
+        self.forms = {}  # {(name, count of arguments): (kind, node)}, a name can have several forms
         self.functions = [self.function() for _ in range(self.number())]
-        self.arity = {}
-        for name, types in self.functions:
-            self.arity[name] = max(len(types), self.arity.get(name, 0))
+        self.arity = {node: count for (_, count), (_, node) in self.forms.items()}
         self.nodes = {i + 1: self.node() for i in range(self.number())}
         self.adaptors = dict(self.adaptor() for _ in range(self.number()))
         self.facts = [self.base() for _ in range(self.number())]
@@ -77,10 +76,14 @@ class Story:
         return self.text()
 
     def function(self):
-        self.skip(33)
+        self.numbers(3)
+        node, kind = self.number(), self.byte()
+        self.skip(16)
         name = self.text()
         self.skip(self.number())
-        return name, self.numbers(self.byte())
+        types = self.numbers(self.byte())
+        self.forms[name, len(types)] = kind, node
+        return name, types
 
     def actions(self):
         found = []
@@ -89,10 +92,11 @@ class Story:
             if name:
                 if self.byte():
                     for _ in range(self.byte()):
-                        kind, value = self.byte(), self.value()
-                        extra = self.data[self.at:self.at + (6 if kind else 3)]
+                        variable, value = self.byte(), self.value()
+                        extra = self.data[self.at:self.at + (6 if variable else 3)]
                         self.skip(len(extra))
-                        values.append(f'v{extra[3]}' if kind and value == '_' else value)
+                        # The value of a variable is left over from the last run of the rule.
+                        values.append(f'v{extra[3]}' if variable else value)
                 negated = self.byte()
                 name = ('NOT ' if negated else '') + f"{name}({', '.join(values)})"
             special = self.number()
@@ -155,11 +159,8 @@ class Story:
         if node['kind'] == 6:
             sides = [f'v{v}' if v != 255 else value for v, value in zip(node['variables'], node['values'])]
             return self.condition(node['left'], node['left_adaptor']) + [f"{sides[0]} {OPERATORS[node['operator']]} {sides[1]}"]
-        # Saved games fill up the list to five.
-        arguments = self.adaptors[adaptor][:self.arity.get(node['name'], 99)]
-        while arguments and arguments[-1] == '_':
-            arguments = arguments[:-1]
-        return [f"{node['name']}({', '.join(arguments)})"]
+        # Saved games fill up the list to five. All places are shown: PreStartDialog(x) and PreStartDialog(x, _) are different.
+        return [f"{node['name']}({', '.join(self.adaptors[adaptor][:self.arity.get(number, 99)])})"]
 
     def rules(self):
         """{goal name: [rule as text]}"""

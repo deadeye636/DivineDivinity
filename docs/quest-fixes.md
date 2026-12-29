@@ -3,6 +3,8 @@
 The GOG version has the newest program, but not the newest quest logic. Its compiled story is older than the last patch for the CD version. The [setup](../installer/README.md) puts the newer logic in, unless the
 player takes the mark away.
 
+Errors that are still in the game after this patch are in [quest-errors.md](quest-errors.md).
+
 | Version | Program | Story compiled on |
 |---|---|---|
 | German CD, 0.9.9.989 | 2002-07-05 | 2002-07-04 |
@@ -13,7 +15,7 @@ The readme of GOG says that the latest patch is included. For the program and it
 
 ## What the patch changes
 
-All objects of the story are the same in both, and two databases are new (`EndFightRunning`, `HeroKilledInEndFight`). 20 of the 478 goals differ. The effect in the third column is read from the rules; except for the arrest of Dorian, the quests themselves were not played.
+All objects of the story are the same in both, and two databases are new (`EndFightRunning`, `HeroKilledInEndFight`). 19 of the 478 goals differ; between GOG and the file our setup installs it is 18, because Dorian stays as in GOG. The effect in the third column is read from the rules; except for the arrest of Dorian, the quests themselves were not played.
 
 | Goal | Change in the patch | Likely effect |
 |---|---|---|
@@ -21,7 +23,7 @@ All objects of the story are the same in both, and two databases are new (`EndFi
 | Victor | Victor and Antoinette are removed when each has reached the exit, not by one timer | the scene cannot cut them off or leave them behind |
 | Zombie Jake Poor Graveyard Cellar | the scene is started and ended properly | the game does not stay locked in the scene |
 | Merchants_Guild | the entry fee of 10,000 gold is taken once | no second payment |
-| Malcolm | checks the money before the conversation | answers match the money of the hero |
+| Malcolm | counts the money before the conversation; the rule of GOG for it never ran | the Merchants' Guild can be joined for 10,000 gold |
 | Finnigan, INIT Verdistis | the lockpicks are put into the desk when the mission is accepted, and given to Garth afterwards; extra reward | the quest item can be found and does not get lost |
 | Elrath, INIT Main Map | the key of the front door appears after the hero was thrown out | the house can be left or entered again |
 | Pedro_Sewers | the conversation needs the second clue about the caravan instead of a later state | Pedro speaks at the right time |
@@ -31,8 +33,8 @@ All objects of the story are the same in both, and two databases are new (`EndFi
 | Ralph | the view goes back to the hero before the guards come | no camera left behind |
 | Talking Tree | the weather of the story stops at the end | no endless rain |
 | Joram, Story Npcs | Joram is a character of the story | he is protected like the others |
-| Npc Traders, Trade | Garth is no longer set up as a trader | fits to the change at Finnigan |
-| Dialogs | another setting for the first dialogue of Zanadrix | not clear |
+| Npc Traders | Garth is no longer set up as a trader | fits to the change at Finnigan |
+| Dialogs | the conversation with Zaknadrix cannot be closed half way | his offer to go to the pocket universe does not get lost |
 
 The texts of the dialogues are the same. One link in the dialogue tree and eight bytes of the first map differ as well. The start data of characters, items and regions differ in many places; what of it matters is
 not known.
