@@ -59,7 +59,7 @@ Three CDs, `div.exe` file version 0.9.9.989 of 2002-07-05. The unmodified copies
   the same `div.exe` 1.0.0.34 of 2003-05-02 (`e5664343da564bf015cd0136e50fd1a79fc1af1b84eafe4d9a8760c17e427639`) without copy protection, plus dialogues and
   start data in their language. Our addresses do not apply to this file either.
 - **The quest logic of GOG is older than that patch** (read on 2026-12-26): the program of GOG was built in 2013, but its `main/startup/story.000` dates from 2002-08-19, that of the patch from 2003-04-16, and
-  that of the CD from 2002-07-04. 19 parts of the logic differ, see [quest-fixes.md](quest-fixes.md), which also tells how the game brings saved games up to a newer logic. `tar` of Windows unpacks the archive in the patch wrongly without saying so for each file
+  that of the CD from 2002-07-04. 19 parts of the logic differ, see [quest-fixes.md](quest-fixes.md), which also tells how the game brings saved games up to a newer logic and how our repairs get in. `tar` of Windows unpacks the archive in the patch wrongly without saying so for each file
   (zeros after 640 KB); 7-Zip unpacks it with correct checksums.
 - **German with the GOG version:** It understands `language 2` in `config.lcl` and accepts `localizations/german` and `dat/German` from the CD. If `dat/German` is missing, it exits
   at startup with `0xC0000417`. All 490 speakers and 1,453 of 1,455 dialogue switches match, including their numbers; the CD lacks `player_in_prison` and
@@ -301,6 +301,9 @@ Read in the code on 2026-12-23 and confirmed in the game with the zoom in `rende
 - `0x4ab4a0` is the loop for one frame. `0x4a9df0` draws the world (call at `0x4ab561`). The camera is in the object
   `0x658c04` at `+0x4a0` and `+0x4a4`; the object's first field points to the mouse (position at `+0x20` and `+0x24`).
 - In the middle of this, `0x4a3fd0` calls the user interface at `0x4a40d5` (`0x526f10`, depth from −1000).
+- **Names of things while Alt is held** (read on 2026-12-29): `0x4a5190`, called while the world is drawn (`0x4a9ee4`), works out each place as position minus camera and puts the text into a list at `0x6e00f0`. The list is drawn only later,
+  by `0x4f1c30` (called at `0x4ab5f3`), on top of the interface. The function also looks for the mouse in the area of each text; the thing found goes to `+0x540` of the game object. **Text over a character** (class
+  `CNPCTextPlate`, drawing at `0x530a00`) is a part of the interface and uses position minus camera as well.
 - After that follow the sorted sprites (`0x547000`) and further parts related to the camera: `0x4c72b0`, `0x4ccc20`, `0x4a9f50`,
   `0x4a9d60`, `0x4f5540`.
 - `0x75182c` describes the loaded part of the world: size in cells of 64 pixels at `+4` and `+8`, origin at `+0x3c` and
@@ -347,6 +350,12 @@ Read on 2026-12-24 in `div.exe` 1.0.0.62 and confirmed in the game with `rendere
 
 Constitution with equipment and maximum stamina are the same field; the game calls it `MaxStamina`.
 
+- Stamina has a finer store in the character itself, at `+0x354`: 300 for each point. Running takes 5 of it at a time (`0x442285`), a special attack 1,500, and at 0 the character stops running (`0x441797`). `0x42af30` limits
+  the store to the maximum and writes a 300th of it to `+0x8c` of the values (`0x42b12e`). So a change of `+0x8c` alone does not last (read on 2026-12-29).
+- **Carried weight** is in the character itself, at `+0x1a4`. The limit is not stored: it is (strength + 80) · 20, with the strength at `+0x80`, and where things are picked up or moved 1,000,000 for everyone whose number at `+0x28` is not 0. Eight places calculate it
+  anew: `0x41c291` (may the hero pick this up?), `0x41cfb2`, `0x41d165`, `0x41de0c`, `0x41e15f` and `0x422d06` (something was added or taken, the last one only knows 75 % of the limit), `0x42b00b` (once per tick) and `0x52de87`
+  (the status window). Above 75 % the bit `0x40000000` at `+0x220` is set and a warning appears; above the limit bit 1 at `+0x224` is set as well, the change of the finer stamina per tick is set to −10, and nothing more can be picked up. The query
+  `PlayerWeight` of the story exists, but no rule uses it (read on 2026-12-29).
 - Level at `+0x1c`, experience at `+0x94`. Level L requires `1000 · (L³ − L) / 3` experience.
 - The game calculates the maximum values from the base values, with the method `+0x04` of the values (`0x55b9b0`). Anyone changing a base value must
   call it afterwards. `0x508440`, where the game enters distributed points, does the same.
@@ -368,6 +377,17 @@ Constitution with equipment and maximum stamina are the same field; the game cal
   (plus `+0x1c` and `+0x20`).
   The camera stays where it was, unless the game has to load another part of the map. `0x4a3d20(x, y)` with `this` = `[0x658c04]` moves it. To center the hero, `0x49aa11` passes
   x = `[+0x04] + [+0x1c]` minus half the image width and y = `[+0x08] + [+0x20] − [+0x14]` minus half the image height.
+- **Rules of the quest logic** (2026-12-29, tried with the `OsirisDLL.dll` of the game through `scripts/analysis/play_story.py`): a rule whose condition `NOT fact` becomes true because the fact is taken away runs again at that moment,
+  if its other conditions are facts too. A rule that starts with an event does not. A goal that has ended runs none of its rules any more, so the rule that ends it has to be the last one for its event. Merging a saved game with a newer logic runs no
+  rules, so a new rule on facts that are there already needs an event of its own. `Drop` (`0x51511c`) takes the item out of the inventory of the character and puts it on the ground where he is; it does not ask whether he is alive, and if he does
+  not have the item, it only writes a line to the log.
+- **Deaths, talks and control in the story** (2026-12-29, read in `div.exe` 1.0.0.62 and seen in the game):
+  - `NpcKilled` comes only from the functions for hits (`0x510100`, called at `0x41773f`, `0x417f55`, `0x418708`, `0x4d035b` and `0x4dd170`; the first two only if there is a killer). The command `Kill` does not report the death, so the story itself has to write `Dead(…)` after it, as it does in many of its own scenes.
+  - A character on another map gets nothing from `PutObjectInInventory`, and `Drop` then finds nothing to drop. An item dropped stays on the ground when the hero leaves the map and comes back, while the game takes the body away.
+  - A timer of the story counts ticks of the game, about 40 per second.
+  - `InterfaceDisabled` is a switch at `[0x658c04] + 0x47c`: 0 free, 1 locked, 2 a talk is open. While it is locked, the menu does not offer to save. While a talk is open the command only changes what its window restores (`+0x54`, for a monologue `+0x40`).
+    But a talk that began while the switch was 1 sets it to 1 again at its end (`0x4724eb` and `0x4726bc`, for a monologue `0x4fb947` and `0x4fb7e7`), whatever the story has done meanwhile. So the story has to free the control after
+    `DialogEnds` or after the last event of the monologue.
 - **Named places** are in `global/location.000` (1,602, story), `.001` (225, stairways up and down) and `.002` (464, enemies). Each entry has four numbers
   (x, y, map, length of the name) and the name.
 - **Items** are put into the inventory by the script command `add # instances of object # to inventory` from `0x434819` (confirmed in the game on 2026-12-25). The character's inventory is a pair
