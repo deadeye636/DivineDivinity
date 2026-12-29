@@ -79,10 +79,10 @@ M2 and M3 do not depend on each other.
 E1 to E7 were decided on 2026-12-19, E2 and E7 extended on 2026-12-22. New points get the next free ID.
 
 - [x] **E1** Technical way: keep the original engine, our own renderer as a plugin. Confirmed by M1 on 2026-12-22.
-- [x] **E2** Game version: GOG in `game/original/`, English only. The CD version in `game/original_cd/` was added later
+- [x] **E2** Game version: GOG, English in `game/original/` and since 2026-12-29 German in `game/original_de/`. The CD version in `game/original_cd/` was added later
   (all three CDs since 2026-12-23). Git ignores both.
-  German has been running since 2026-12-25 as the GOG version with the texts of the CD ([setup](../renderer/README.md#german-version)).
-  Since 2026-12-29 only the GOG version counts, nothing is built for the CD version. GOG offers the game in English, German, French and Russian; the German one gets checked next.
+  German ran from 2026-12-25 on as the GOG version with the texts of the CD, since 2026-12-29 as the German version of GOG ([setup](../renderer/README.md#german-version)).
+  Since 2026-12-29 only the GOG version counts, nothing is built for the CD version. GOG offers the game in English, German, French and Russian; the German one works with the setup and the renderer ([comparison](../docs/original-engine.md#german-gog-version-verified-on-2026-12-29)).
 - [x] **E3** No GPL code, so that the project can be published. MIT license since 2026-12-25.
 - [x] **E4** Reference size of the view: 768 world pixels high.
 - [x] **E5** Widescreen: fixed height, width follows the monitor, so more world at the sides than with 4:3.

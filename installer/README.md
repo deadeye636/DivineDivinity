@@ -56,9 +56,9 @@ The 4K version is made for 16:9 and shows about a quarter less at the top and bo
 
 Full paths are needed. The quest fixes are put in unless `/noquests` is given; an update keeps the last choice. It returns 0 if all went well, 1 with a message in the console if not, and 2 for an unknown option.
 
-## Tested on 2026-12-26
+## Tested
 
-Into the installed game: installing, updating, going on after a stop, removing. Afterwards every file was the same as before (`test/check_direct.py`). While the game runs, the setup refuses to change it.
+Into the installed game, English and German (2026-12-29): installing, updating, going on after a stop, removing. Afterwards every file was the same as before (`test/check_direct.py`), except `sinfo.000`, which the game itself writes. While the game runs, the setup refuses to change it.
 
-Into a copy: installing, starting the copy, updating, going on after a stop. Refused as intended: a folder without the game, a target inside the game, a folder with other files, the CD version, one of our copies as source, a
+Into a copy (2026-12-26): installing, starting the copy, updating, going on after a stop. Refused as intended: a folder without the game, a target inside the game, a folder with other files, the CD version, one of our copies as source, a
 folder without packs. Not tested: a computer where GOG has registered the game, a full disk, a user name with letters outside of the code page.

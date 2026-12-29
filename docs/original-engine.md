@@ -17,7 +17,21 @@ GOG, file version 1.0.0.62, only English under `localizations`.
 OpenDivine worked with the Steam version (`div.exe` `cd9f7a07…`). The hash is different, but the function addresses
 we looked up match.
 
+### German GOG version (verified on 2026-12-29)
+
+GOG has an installer of its own for German (`setup_divine_divinity_german_2.0.0.21.exe`), with texts and voices. Compared with the English one of the same number:
+
+- **Program:** `div.exe`, `slash4.dll` and the quest logic `main/startup/story.000` are the same files. All addresses hold, and the setup accepts the game and adds the quest fixes.
+- **Language:** `config.lcl` holds `language 2`. Only the folder of its own language is there, `localizations/german` and `dat/German`. Voices, `mono.cmp` and `itemgen.cmp` are those of the CD.
+- **Conversations:** newer than those of the CD. Conditions, effects and links are the same as in English in all 490 (`scripts/analysis/read_dialogs.py diff`), so the errors of the CD listed below are not in there. It shares the two errors of the
+  English version instead, at Lain and Magdalena. SHA-256 of `dialogs.div`: `08705ad7…` (male), `d0cae299…` (female). A second set in `dlg.v2` differs in four lines; no text in `div.exe` names this folder.
+- **Hints:** `hints.txt` is German, in Windows-1252.
+- **Not there before the first start:** `init.cfg`, `sinfo.000` and `dynamic/`.
+- **In the game:** menu, choice of a character, new game, and a game saved in the German copy made from the CD, which loads.
+
 ### German CD version (verified on 2026-12-23)
+
+Only for comparison since the GOG version is there in German.
 
 Three CDs, `div.exe` file version 0.9.9.989 of 2002-07-05. The unmodified copies are in
 `game/original_cd/disc1/` to `disc3/`, the checksums next to them in `disc1.sha256` to `disc3.sha256`.
@@ -32,9 +46,9 @@ Three CDs, `div.exe` file version 0.9.9.989 of 2002-07-05. The unmodified copies
 
 - **Copy protection:** `div.exe` carries the SafeDisc markers `BoG_ *90.0&!!`, `stxt774` and `stxt371`. The code is
   probably encrypted on disk. The addresses in this document do not apply to this file.
-- **Comparison with GOG:** Of 338 files, 166 are identical, 156 differ and 16 exist only on the CD. Among those that
+- **Comparison with the English GOG version:** Of 338 files, 166 are identical, 156 differ and 16 exist only on the CD. Among those that
   differ are `div.exe`, `slash1.dll` to `slash4.dll`, all fonts and almost all start data in `main/startup`.
-- **Only on the CD:** German texts and speech (`localizations/german`), `dat/German/itemgen.cmp`,
+- **Not in the English GOG version:** German texts and speech (`localizations/german`), `dat/German/itemgen.cmp`,
   `dat/props.dat`, `dat/skillcosts.txt`, `dat/skillprops.dat`, `static/cdv.bik` and `Osiris.dll`.
 - **Graphics banks** (`static/imagelists`, from disc 1): 50 of 55 files are identical to GOG, including all
   `CPacked` banks except bank 1. `CPackedb.1c`, `CPackedi.1c`, `APackedb.0`, `Collide.1` and
@@ -56,10 +70,10 @@ Three CDs, `div.exe` file version 0.9.9.989 of 2002-07-05. The unmodified copies
   `mapflags.000`. Saves made in the German copy hold some English names as well.
 - **The two missing switches** (numbers 4224 and 4225, compared on 2026-12-25, checked with the DLL of the game on 2026-12-29): In the English dialogues, `player_in_prison` is needed by two lines of
   the cattle thief Dorian in prison (dialogue 4162, lines 4 and 7). The German dialogues have both without this condition, so a visitor could also talk about the lockpick that only a prisoner has.
-  `renderer/german.ps1` adds the condition. The quest logic of GOG sets the switch by its number when the hero is locked up. `mpenzak_wants_to_trade` does not occur as a condition in any dialogue.
+  The German GOG version has the condition. The quest logic of GOG sets the switch by its number when the hero is locked up. `mpenzak_wants_to_trade` does not occur as a condition in any dialogue.
 - **When Dorian is in prison at all:** with the quest logic of GOG or of the CD, and with that of our setup since 2.7.70. The logic of the last patch no longer sends him there ([quest-fixes.md](quest-fixes.md#the-arrest-of-dorian)).
-- **Other differences of the German dialogues** (2026-12-29, `scripts/analysis/read_dialogs.py diff`): conditions, effects or links differ in eight more conversations. `renderer/german.ps1` gives six of them those of the
-  English version:
+- **Other differences of the German dialogues** (2026-12-29, `scripts/analysis/read_dialogs.py diff`): conditions, effects or links differ in eight more conversations. The German GOG version has none of
+  these differences. Six of them:
 
   | Conversation | In the files of the CD | Effect with the program and the quest logic of GOG |
   |---|---|---|
@@ -70,9 +84,9 @@ Three CDs, `div.exe` file version 0.9.9.989 of 2002-07-05. The unmodified copies
   | Dorian at home (33), lines 4, b, c | the accusation stays | he can be accused again after he was exposed |
   | Yoram (159), line 1 | a question stays after Mardaneus was cured | harmless |
 
-  Lain differs from the English version in two links: his own line is not offered as an answer of the hero, and a hero who declines can ask again. In English that takes the question away for good. Two stay as they are: the statue of the mad philosopher (8027) has more lines for the same endings, and at Magdalena
+  In the English and the German GOG version, one of Lain's own lines is offered as an answer of the hero, and declining takes the question away for good. The other two: on the CD, the statue of the mad philosopher (8027) has more lines for the same endings, and at Magdalena
   (8071) the English version is wrong. Its line for women needs and forbids `player_is_female`, so it never appears.
-- **Books:** `dat/global.cmp` contains the 250 texts several times, for GOG in English, French and German, on the CD without French. The GOG file is sufficient for the German copy.
+- **Books:** `dat/global.cmp` contains the 250 texts several times, for GOG in English, French and German, on the CD without French. Both GOG versions have the same file.
 - **Dialogue files:** `dialogtxt.dat` starts with two numbers (1 each) and the count. Then follow position and length for each text, then the texts in UTF-16, each character increased by 1.
   `dialogids.dat` contains length, name and number for each switch, then the same for the 490 conversations. The game never reads this file, it only knows the numbers.
 - **`dialogs.div`** holds the branches (read completely in both languages on 2026-12-29, order of the fields from `0x10002f90` in `DivDialogSystem.dll`, SHA-256 `aa1ed27b…3a87`). All values are 32-bit numbers. It starts with 1, 6, 11
@@ -494,7 +508,7 @@ Read in `div.exe` 1.0.0.62 and `slash4.dll` on 2026-12-25 and tried out in the g
   start (`0x40daee`) the game takes `back.tga` (800×600) unless the picture is 640 or 1024 wide; only `0x4ad120` asks `0x4ae230`. `0x50236e` belongs to saving (`0x502170`) and shows the picture its caller names: `dynamic\shot.xxx`, or
   `back.tga` or `backs.tga` from `0x499578` (corrected on 2026-12-29, read in the code). `0x502e0b` shows the picture of a saved game (`shot.xxx`) while it loads, as wide as the screen was. A new game comes the same way (`0x4996f0` with `main\startup`), its `main\startup\shot.xxx` holds the same picture as `back.tga`. The first one is prepared before the game loads the renderer.
   Return addresses of the images: `0x4ac758` picture (`[0x6ddcec]`, centred, depth 0), `0x4ac79e` frame of the bar and `0x4ac818` its parts (depth −1, at the lower edge). `0x4ac866` draws the hint with `0x4f95b0` (x, y, width, format, text).
-- **Hints of the loading screen** (read in the code, confirmed with the German copy on 2026-12-29): `0x4acbe0` reads `localizations\<language>\hints.txt`, one hint per line, with `0x4ac4c0`, or with `0x4ac960` if the file starts with the
+- **Hints of the loading screen** (read in the code, confirmed with a file of our own on 2026-12-29): `0x4acbe0` reads `localizations\<language>\hints.txt`, one hint per line, with `0x4ac4c0`, or with `0x4ac960` if the file starts with the
   mark of UTF-16. Otherwise a character is one byte (Windows-1252, umlauts included). The last character of every line is dropped as its end, so the last line needs one too. Lines of fewer than two characters are left out.
   `0x4faa60` breaks a row at the first space from its 62nd character on. The hints come in turn, counted at `[0x658cd8]`; the list is at `[0x6ddd00]`.
 - **Pictures of a saved game** (read in the code and in saved games, 2026-12-29): `0x4a9350` writes `shot.xxx`, a TGA picture with 24 bits in the size of the screen. The loading screen copies it into the middle pixel by pixel, without scaling;

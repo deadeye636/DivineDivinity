@@ -31,7 +31,7 @@ cmd /c $cmdFile
 if ($LASTEXITCODE -ne 0) { throw "Build failed ($LASTEXITCODE)" }
 
 if ($Install) {
-    if (-not (Test-Path (Join-Path $work 'div.exe'))) { throw "$work is missing. Copy game/original to game/work, or run german.ps1 for work_de." }
+    if (-not (Test-Path (Join-Path $work 'div.exe'))) { throw "$work is missing. Copy game/original to game/work, or game/original_de to game/work_de." }
     if (-not $WindowWidth) {
         # The primary monitor in physical pixels, like outputSize() in settings.cpp.
         Add-Type -Namespace Native -Name Screen -MemberDefinition @'

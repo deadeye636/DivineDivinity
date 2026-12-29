@@ -51,7 +51,9 @@ def main():
     settings = game / 'dd_renderer.ini'
     settings.write_text('[display]\nzoom_percent=130\n')
     check('update', setup('/into', game) == 0 and 'zoom_percent=130' in settings.read_text())
-    check('the backup is still the old one', hashes(game / 'dd_backup') == {f: before[f] for f in CHANGED if f in before})
+    # A game that was never started has no init.cfg yet. Then the backup notes that it was not there.
+    check('the backup is still the old one', hashes(game / 'dd_backup') == {f: before[f] for f in CHANGED if f in before}
+          | {f'{f}.absent': hashlib.sha256(b'').hexdigest() for f in CHANGED if f not in before})
     check('a copy of a changed game is refused', setup('/from', game, '/to', game.with_name(game.name + '_copy'), '/noshortcut') == 1)
     with open(game / 'div.exe', 'rb+'):     # stands for a running game
         check('refused while the game is in use', setup('/remove', game) == 1 and settings.exists())
@@ -64,14 +66,15 @@ def main():
     (game / 'dd_backup.old').mkdir()
     (game / 'dd_backup.old' / 'div.exe').write_bytes(b'half')
     (game / 'dd_backup.old' / 'of others.txt').write_bytes(b'stays')
-    (game / 'dd_backup' / 'init.cfg').unlink()
+    (game / 'dd_backup' / 'init.cfg').unlink(missing_ok=True)
     (game / 'config.div').unlink()
     check('remove, with a damaged backup and without config.div', setup('/remove', game) == 0)
     check('the programs are the old ones', all(hashlib.sha256((game / f).read_bytes()).hexdigest() == before[f] for f in ('div.exe', 'slash4.dll')))
     check('a copy onto the game itself is refused', setup('/from', game, '/to', game, '/noshortcut') == 1 and not (game / 'dd_backup').exists())
     (game / 'dd_backup.old' / 'of others.txt').unlink()
     (game / 'dd_backup.old').rmdir()
-    shutil.copy(source / 'init.cfg', game)
+    if 'init.cfg' in before:
+        shutil.copy(source / 'init.cfg', game)
     (game / 'config.div').rename(game / 'config.away')
     now = hashes(game)
     check('refused without config.div, nothing changed', setup('/into', game) == 1 and hashes(game) == now)
@@ -116,7 +119,9 @@ def main():
     check('install and remove once more', setup('/into', game) == 0 and setup('/remove', game) == 0)
     check('the saved game is still there', save.exists())
     save.unlink()
-    last = hashes(game) | {STATE: before.get(STATE)}
+    last = hashes(game)
+    for state in last, before:
+        state.pop(STATE, None)      # the setup does not put it back, the game writes it at every start
     check('every file as before', last == before)
     for f in sorted(set(last) ^ set(before) | {f for f in before if before[f] != last.get(f)}):
         print('     differs:', f)
