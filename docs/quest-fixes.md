@@ -26,7 +26,7 @@ All objects of the story are the same in both, and two databases are new (`EndFi
 | Elrath, INIT Main Map | the key of the front door appears after the hero was thrown out | the house can be left or entered again |
 | Pedro_Sewers | the conversation needs the second clue about the caravan instead of a later state | Pedro speaks at the right time |
 | Mitox | the explosives are removed instead of hidden | they cannot be used again |
-| Dorian | the arrest no longer moves him and changes his dialogue in this rule | not clear, the rest may be done elsewhere |
+| Dorian | the arrest no longer sends him to prison, and nothing else in the story does | the cattle thief stays at home, whether the hero exposed him or covered up for him, and his conversation in prison no longer starts. Nothing sets `dorian_arrested` any more. What needs it is left out: the notice on the bulletin board (`MONO_Bulletin_Board_7`), two lines with farmer Tom about the arrest, and one line each with citizens, poor citizens, farmers, town guards and tavern guests. Whether Larian wanted this is not known |
 | Dwarven_Towncrier | the goal is ended after the scene | the scene does not start again |
 | Ralph | the view goes back to the hero before the guards come | no camera left behind |
 | Talking Tree | the weather of the story stops at the end | no endless rain |
