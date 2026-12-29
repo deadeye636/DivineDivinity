@@ -28,7 +28,7 @@
   - [x] World drawn apart from the interface; zoom from 0.5 to 2.0 with Ctrl and the mouse wheel, the interface keeps its size (2026-12-23)
   - [x] Menu for the zoom: a window of its own in the game with Ctrl+Z (E10, 2026-12-23)
   - [x] Test in full screen with a real mouse: combat, spells, dropping items, scrolling at the edge, Alt+Tab (2026-12-26)
-- [ ] **M4** HD textures in the game, loading on demand, switch and detail slider
+- [x] **M4** HD textures in the game, loading on demand, switch and detail slider
   - [x] Floor, objects and roofs in HD, light taken from the original picture, loading, switch and slider in the window with Ctrl+Z
     ([renderer](../renderer/README.md#hd-textures), 2026-12-24)
   - [x] Pack for the animations (bank 1) and the 199 missing roof tiles built and checked (2026-12-24)
@@ -40,7 +40,7 @@
   - [x] Melee viewed in HD, 60 frames per second at 1920×1200 (2026-12-24)
   - [x] Spells, caves, catacombs and castle viewed in HD and compared with the original (2026-12-25)
   - [x] Speed up the light at 3840×2400 (2026-12-25): light of the floor from 2.6 to 0.9 ms. ([measurement](../renderer/README.md#hd-textures))
-- [ ] **M5** Effects ([Spec 03](03-effects.md))
+- [x] **M5** Effects ([Spec 03](03-effects.md))
   - [x] F1 Glow of fire and magic, can be switched off and adjusted in the window with Ctrl+Z (2026-12-25)
   - [x] F8 Speed of flames adjustable, 50 % by default (2026-12-25)
   - [x] F4 Soft shadows, softer with the height of what throws them, 50 % by default (2026-12-25)
@@ -52,7 +52,7 @@
   - [x] Turn off wear, teleport to named places (2026-12-25)
   - [x] Items and gold (2026-12-25)
   - [x] Weather, skills and spells, points, revealing the map (2026-12-26)
-- [ ] **M6** Interface, fonts, complete settings menu, installation
+- [x] **M6** Interface, fonts, complete settings menu, installation
   - [x] Bar, icons, window parts and menu pictures in HD ([renderer](../renderer/README.md#interface), 2026-12-25)
   - [x] Texts enlarged smoothly, without a model ([renderer](../renderer/README.md#interface), 2026-12-25)
   - [x] Remaining window frames, buttons and the bar of the map in HD (2026-12-25)
