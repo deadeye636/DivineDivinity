@@ -1,7 +1,7 @@
 """Drive the game in game/work from the command line, without taking the focus or the mouse. Needs build.ps1 -TestInput.
 The environment variable DD_GAME names another folder in game/, work or work_de.
 
-drive_game.py start                 start the game and wait for the main menu
+drive_game.py start                 start the game and wait for the main menu; it ignores the real mouse and keyboard then
 drive_game.py click <x> <y>         left click at a pixel of the output
 drive_game.py move <x> <y>          put the cursor there
 drive_game.py drag <x> <y> <x> <y>    hold the left button from the first to the second place
@@ -87,6 +87,8 @@ def start():
             continue
         if not active:   # once is enough
             activate()
+            # A disabled window gets nothing from the real mouse and keyboard, but still what this script posts.
+            user32.EnableWindow(window(), False)
             active = True
         # The menu redraws all the time, the loading screen only between two files.
         if all(shot(0.4) for _ in range(5)):

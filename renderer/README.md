@@ -39,7 +39,7 @@ therefore writes to normal memory. Direct3D 11 scales the result up to the monit
 | `src/presenter.cpp` | output with Direct3D 11 |
 | `src/settings.cpp` | `dd_renderer.ini`, log, calculation of the image size |
 | `build.ps1` | builds and installs to `game/work` |
-| `test/drive_game.py` | operates the running game for tests without taking over mouse and focus |
+| `test/drive_game.py` | operates the running game for tests without taking over mouse and focus; the window ignores the real mouse and keyboard meanwhile |
 | `test/compare_hd.py` | measures how far the HD image deviates from the original |
 
 ```powershell
