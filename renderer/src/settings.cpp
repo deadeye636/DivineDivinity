@@ -61,6 +61,7 @@ void loadSettings() {
     g_settings.rainStrength = std::clamp(number("display", "rain_strength", 50), 0, 100) / 100.0;
     g_settings.flicker = number("display", "flicker", 1) != 0;
     g_settings.lightFlicker = std::clamp(number("display", "light_flicker", 50), 0, 100) / 100.0;
+    g_settings.gameSpeed = std::clamp(number("display", "game_speed", 40), 30, 50);
     g_settings.flameSpeed = std::clamp(number("display", "flame_speed", 50), 25, 100) / 100.0;
     g_settings.tradeHeight = std::clamp(number("display", "trade_height", 40), 0, 100) / 100.0;
     g_settings.tradeColumns = std::clamp(number("display", "trade_columns", 2), 1, 3);

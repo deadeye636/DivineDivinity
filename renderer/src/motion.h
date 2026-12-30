@@ -1,5 +1,5 @@
-// The game moves everything in ticks, 30 to 40 per second, and draws the same world again in between. This finds out what has moved with
-// the last tick, so that the pictures in between can show the way there.
+// The game moves everything in ticks and draws the same world again in between. This keeps the ticks even, and finds out what has moved
+// with the last one, so that the pictures in between can show the way there.
 #pragma once
 #include <vector>
 #include <windows.h>
@@ -10,6 +10,9 @@ struct Mover {
 };
 
 void startMotion();
+bool speedAdjustable();
+constexpr int kUsualSpeed = 40;     // ticks per second, for which the game was made
+void setGameSpeed(int ticks);
 // Once per picture of the world. `ticks` counts the ticks of the game, `camera` is the place of the picture in the world.
 void followMotion(unsigned ticks, POINT camera);
 // Once per picture shown: how much of the last step is still to be shown, from 1 right after a tick to 0. Always 0 if there are hardly more pictures than ticks:

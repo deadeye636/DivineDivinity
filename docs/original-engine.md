@@ -545,12 +545,19 @@ Read in `div.exe` 1.0.0.62 and `slash4.dll` and seen in the game on 2026-12-29. 
 - `config.lcl` contains `game rate 40 fps`. The game clock counts ticks, 2880 for one game hour: `[0x658c1c]` has a count of ticks that goes on over the hour
   at `+0`, those left of the hour at `+4`, the hour at `+0xc` and 2880 at `+0x10`. Measured on 2026-12-25 over 15 to 20 seconds: 29.4 to 29.8 ticks per second at 60 pictures
   per second with VSync and at 64 without, 23.7 when the computer reached only 32 pictures. So a game hour takes about 97 seconds instead of the 72
-  that 40 ticks would give. The reason is probably the clock of Windows, which moves in steps of 15.6 ms. The main loop did not get beyond 64 pictures per second in this test.
+  that 40 ticks would give. The main loop did not get beyond 64 pictures per second in this test.
+- **Why the ticks get lost** (read and measured on 2026-12-30): `0x505a20` compares the time since the last tick (`+0x20`) with 25 ms (`+8`) once per picture. If it is longer, it counts the tick and starts anew from the current time, so whatever
+  is above 25 ms is lost. At 60 pictures a tick therefore takes two of them, 33 ms. While standing this gives 30 ticks on a monitor with 60 Hz, 36 with 144 Hz and 40 with 120 or 240 Hz (calculated). Measured with 130 to 200 pictures: 35 to 37.
+  `0x505bc0` then moves the world by one tick only, even if several have passed. Below 40 pictures the whole game slows down.
+- **What goes by ticks:** `0x505bc0` holds everything that moves the world, from `0x505c50` to `0x506110`: figures, things, spells, weather (`0x5981a0`), the clock (`0x50bf40`). Stamina recovers per tick (`0x42af30`, 5 times the value at `+0x350` of the character). Health and mana did not come back by themselves within 14 seconds; poison was not followed. Windows, mouse and sound ask `timeGetTime` instead.
   More pictures than ticks need intermediate frames; faster ticks would speed up the game.
+- `renderer/src/motion.cpp` keeps the rest, so the ticks are even ([game speed](../renderer/README.md#game-speed)). The object of the main loop is `[0x658c44]`: `+0x00` ticks done, `+0x04` ticks due, `+0x08` length of a tick in ms (1000 / `game rate`),
+  `+0x18` pause, `+0x20` time of the last tick. Some durations are compared with the count of ticks (`0x51a09c`, `0x51a108`). `0x505b20` ends a pause and sets the time anew.
 - The game reads `config.div` before it loads the renderer. `0x48c6f0` writes it with the size read at the start, apparently when options are confirmed.
   It also writes `slashed-software.cfg` with the size it runs at.
-- While the camera or a figure is moving, the main loop waits in `0x505a20` (called at `0x4ab513` and `0x50a80b`) until the 25 ms of a tick are over, so there are exactly 40 pictures and 40 ticks per second. While all stand still, it does not
-  wait: with 60 pictures per second there are then 30 ticks (measured on 2026-12-26). `0x4ab4b4` starts the picture before this wait.
+- While the hero is moving, the main loop waits in `0x505a20` (called at `0x4ab513` and `0x50a80b`) until the 25 ms of a tick are over, so there are exactly 40 pictures and 40 ticks per second. While he stands, it does not
+  wait: with 60 pictures per second there are then 30 ticks (measured on 2026-12-26). What counts is the speed at `+0x22c` and `+0x230` of the figure the camera follows, so in a fight on the spot it does not wait. It also waits if `[[0x6e0100]+8]` is not 0 (`0x505a6d`) or the camera follows a figure other than the hero (`0x505a82`). On a computer that is
+  busy with something else (86 to 91 %) running reached only 28 to 32 ticks, because single pictures took over 60 ms (2026-12-30). `0x4ab4b4` starts the picture before this wait.
 - Pages such as menu and journal exist in three widths; `0x4ae230` (screen width, height) returns 640, 800 or 1024. They are centered, but three headings of the journal
   stay at a fixed distance from the upper edge (`0x47aae8`, `0x4805f8`, `0x4835fe`).
 - `0x47b8b0` draws the main menu, the object at `[0x659f50]` (read in `div.exe` 1.0.0.62 on 2026-12-26 and confirmed in the game with `renderer/src/main_menu.cpp`). Its background is the image of bank 12 with the number at `+0x34`: 1338

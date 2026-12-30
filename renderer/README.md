@@ -17,7 +17,7 @@ therefore writes to normal memory. Direct3D 11 scales the result up to the monit
 | `src/text_images.cpp` | enlarge texts smoothly |
 | `src/weather.cpp` | rain, time of day and water of the game |
 | `src/dusk_light.cpp` | corrects the light of lamps during the dusk |
-| `src/motion.cpp` | pictures between the ticks of the game |
+| `src/motion.cpp` | even speed of the game, pictures between its ticks |
 | `src/gpu_times.cpp` | test runs: time of the graphics card per step |
 | `src/skin.cpp` | frames, buttons and letters of the game for our own windows |
 | `src/main_menu.cpp` | main menu and loading screen on wide screens, version line |
@@ -310,8 +310,8 @@ steps, now by 1.1. Where there was no light before, it appears at once, so a fly
 Viewed on 2026-12-25: house with wall lamps by day, catacombs, castle, spells of a mage, zoom 100 and 200%. At one in the morning: a village street, a shop and an inn with many candles, lanterns and a hearth. The frame rate did not change measurably. At 1920×1200 without VSync
 it was 53 to 56 frames/s in the village with and without the effect, and around 30 at zoom 0.5. More overlaps there than on the meadow from the table above.
 
-**Speed of flames**, adjustable from 25 to 100%, default 50. The original shows a new picture of a flame with every tick of the game, 32 to 34 per second in the test. That was the same at 23
-and at 90 frames/s, as long as the game kept up. On current computers this looks hectic. At 50% there are 16 to 17 pictures per second. It affects torches, fires, candles, lanterns and glowing crystals, and leaves
+**Speed of flames**, adjustable from 25 to 100%, default 50. The original shows a new picture of a flame with every tick of the game, so 40 per second at the default
+[game speed](#game-speed). On current computers this looks hectic. At 50% there are 20 pictures per second. A calmer or faster game speed changes the flames along with everything else. It affects torches, fires, candles, lanterns and glowing crystals, and leaves
 flags, water, figures and the glitter on items alone ([how it works](../docs/original-engine.md#animated-objects-verified)). 100% is the original.
 
 **Soft shadows**, adjustable from 0 to 100 %, default 50. The original draws the outline of a thing on the floor, equally hard everywhere. Now a shadow is sharp where the thing stands and
@@ -351,13 +351,26 @@ underground there is none. How bright it is still comes from the game.
 **Relief in the light**, adjustable from 0 to 100 %, default 50, with its own On/Off button. Lamps light the side of a beam, a stone or a blanket that faces them. How high a surface is follows from the brightness of its
 picture, and the direction from where the coloured light gets stronger, so there are no further files and no further memory. Daylight has no direction and changes nothing.
 
-**Smooth motion**, with an On/Off button. While something moves, the game draws 40 pictures per second, one per tick, and waits in between. The renderer uses that time for pictures of its own, in which the camera, the
-figures, their shadows and mirror images are on the way from the last tick to this one. The picture is therefore up to one tick (25 ms) behind. Walking at 1920×1200 gave 60 pictures per second instead of 45 on 2026-12-26. The game kept its 36 ticks per second. If there is no time left between two ticks, everything is as before. Animations, spells and arrows keep the pace of the game.
+**Smooth motion**, with an On/Off button. While the hero moves, the game draws one picture per tick, 40 per second at the default [game speed](#game-speed), and waits in between. The renderer uses that time for pictures of its own, in which the camera, the
+figures, their shadows and mirror images are on the way from the last tick to this one. The picture is therefore about one tick behind. Walking at 1920×1200 gave 60 pictures per second instead of 45 on 2026-12-26. The way from a tick starts halfway between the last picture without it and the first one with it: while the hero stands, a tick is seen later than while he runs. If there is no time left between two ticks, everything is as before. Animations, spells and arrows keep the pace of the game.
 
 Water, sparks, colours, relief and motion were viewed on 2026-12-26 at a pond, in a swamp, in a hall with fire bowls and in the village at four times of day. All effects together take about 11 ms
 at 3840×2400 on the RTX 3050 Ti, with its clock lowered by heat.
 
 Fog and rain were viewed on 2026-12-25 in the village at the start, with zoom 50 to 130 %; for the rain the weather of the game was switched on in memory.
+
+## Game speed
+
+The original does not run at an even speed. It makes 40 ticks per second while the hero runs, but only 30 while he stands, at 60 pictures per second; other monitors give other values
+([cause](../docs/original-engine.md#frame-rate-and-resolution)). The whole world goes by these ticks, so enemies got faster as soon as the hero ran towards them. The renderer keeps the ticks even.
+
+"Game speed" on the page Game offers 30, 35, 40, 45 and 50 ticks per second. 40 is what the game was made for, and the default. It takes effect at once. The clock goes by the ticks as well: an hour of the game takes 96 seconds at 30, 72 at 40
+and 58 at 50.
+
+After a slow picture the game catches up by at most two ticks. A computer that manages fewer pictures than ticks still slows the game down.
+
+Measured on 2026-12-30 at 170 to 250 pictures per second: 40.0 ticks while standing, running and in a fight on the spot, in a conversation and on another map; 30.0 while standing and running, and 50.0 in the fight. Held at 60 pictures: 39.8 and 40.0 while standing and running, 30.0 for both, and 50.0 while standing; running at 50 was measured without the limit. After a pause, the menu, loading and a
+teleport the game goes on without racing. The length of a tick in `config.lcl` (`game rate`) no longer counts, the setting replaces it.
 
 ## Shortcuts for windows
 
@@ -439,6 +452,7 @@ The addresses are in [original-engine.md](../docs/original-engine.md#values-of-t
 | `fog_strength`, `rain_strength` | how thick the fog and how visible the drops are in percent, 0 to 100, default 50 |
 | `trade_height` | height of the [trade window](#trade-window) in percent, 0 for that of the original, default 40 |
 | `trade_columns` | things side by side in its outer lists, 1 to 3, default 2 |
+| `game_speed` | ticks per second, 30 to 50, default 40 ([game speed](#game-speed)) |
 | `clock` | 1 shows the time of day in the game, default 0 |
 | `hd_memory_mb` | memory for images of the world, from 64, default 1536, at most 2560; without the 4 GB flag the maximum is 512 |
 | `cheats` | 1 allows the cheat window, default 0 |

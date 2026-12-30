@@ -5,6 +5,7 @@
 #include "settings.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <cstdlib>
 #include <new>
@@ -15,12 +16,20 @@ namespace {
 
 constexpr uintptr_t kAgents = 0x658d50;     // in div.exe 1.0.0.62: object with the figures, array at +0xc, count at +0x10
 constexpr uintptr_t kWait = 0x505a20, kWaitCalls[] = {0x4ab513, 0x50a80b};    // the main loop, before the next tick
+constexpr int kMostBehind = 2;              // ticks to catch up after a slow picture
 constexpr int kLongestStep = 24;            // in pixels; anything further is a jump
 
 template <class T> T at(uintptr_t address) { return *reinterpret_cast<const T *>(address); }
 
 unsigned g_tick = 0;
 double g_tickTime = 0, g_tickLength = 33;   // ms
+bool g_even = false;            // the ticks are ours
+double g_late = 0;              // how much later than due the last tick came, in ms
+double g_dueTime = 0;           // when it was due, on the clock of now()
+uint32_t g_lastTick = 0;        // when it came, on the clock of the game
+double g_delay = 0;             // how much later than due the pictures show a tick, in ms
+double g_pictureTime = 0;       // of the last picture
+bool g_firstPicture = false;    // the next picture is the first one with the last tick
 double g_picturesPerTick = 1;
 int g_pictures = 0;             // since the last tick
 POINT g_camera{}, g_cameraBack{};
@@ -59,8 +68,11 @@ uint32_t figure(int i, POINT *place) {
     }
 }
 
-// While something moves, the game waits here until its tick of 25 ms is over. That is time for pictures in between.
-void __fastcall onWait(uintptr_t timer) {
+// The game asks here once per picture whether a tick is over.
+void callWait(uintptr_t timer) { reinterpret_cast<void(__thiscall *)(uintptr_t)>(kWait)(timer); }
+
+// While the hero moves, the game waits until the tick is over. That is time for pictures in between.
+void showBetween(uintptr_t timer) {
     if (g_moving && g_steps) {
         static double cost = 8;     // of one picture with the time until the monitor takes it, in ms
         for (int i = 0; i < 8; ++i) {
@@ -72,7 +84,28 @@ void __fastcall onWait(uintptr_t timer) {
         }
         cost *= 0.98;   // try again some time
     }
-    reinterpret_cast<void(__thiscall *)(uintptr_t)>(kWait)(timer);
+}
+
+// The original starts each tick anew from the time of the picture and loses what was above its length. With 60 pictures a tick took two of
+// them, 33 ms instead of 25, but only while the hero stood. Here the rest shortens the next tick.
+void __fastcall onWait(uintptr_t timer) {
+    int &length = *reinterpret_cast<int *>(timer + 8), &due = *reinterpret_cast<int *>(timer + 4);
+    const double wanted = 1000.0 / g_settings.gameSpeed;
+    const uint32_t last = at<uint32_t>(timer + 0x20);
+    if (last != g_lastTick) g_late = 0;     // set anew, for example after a pause
+    const int usual = length, before = due;
+    length = std::max(1, static_cast<int>(std::lround(wanted - g_late)));
+    showBetween(timer);
+    callWait(timer);
+    length = usual;
+    if (due == before) return;
+    g_lastTick = at<uint32_t>(timer + 0x20);
+    g_late += static_cast<int>(g_lastTick - last) - wanted;
+    // The game makes one tick per picture. It catches up little by little, but not after loading.
+    const int lost = std::max(0, static_cast<int>(g_late / wanted) - kMostBehind);
+    g_late -= lost * wanted;
+    due = before + 1 + lost;
+    g_dueTime = now() - g_late;
 }
 
 bool isStep(int x, int y) { return std::abs(x) <= kLongestStep && std::abs(y) <= kLongestStep; }
@@ -83,8 +116,17 @@ void startMotion() {
     static bool started = false;
     if (started) return;
     started = true;
-    for (const uintptr_t call : kWaitCalls)
-        if (!redirectCall(call, kWait, reinterpret_cast<void *>(&onWait))) logLine("no pictures between the ticks, unknown game version");
+    g_even = callMatches(kWaitCalls[0], kWait) && callMatches(kWaitCalls[1], kWait);
+    for (const uintptr_t call : kWaitCalls) g_even = g_even && redirectCall(call, kWait, reinterpret_cast<void *>(&onWait));
+    logLine(g_even ? "even ticks" : "ticks as in the original, unknown game version");
+}
+
+bool speedAdjustable() { return g_even; }
+
+void setGameSpeed(int ticks) {
+    if (ticks == g_settings.gameSpeed) return;
+    g_settings.gameSpeed = ticks;
+    saveSetting("game_speed", ticks);
 }
 
 static void followSteps(unsigned ticks, POINT camera) {
@@ -95,9 +137,10 @@ static void followSteps(unsigned ticks, POINT camera) {
     g_picturesPerTick += (g_pictures - g_picturesPerTick) * 0.1;
     g_pictures = 0;
     g_tick = ticks;
-    const double time = now(), length = time - g_tickTime;
+    const double time = g_even ? g_dueTime : now(), length = time - g_tickTime;
     if (length < 100) g_tickLength += (std::clamp(length, 15.0, 60.0) - g_tickLength) * 0.1;
     g_tickTime = time;
+    g_firstPicture = g_even;
     g_cameraBack = {g_camera.x - camera.x, g_camera.y - camera.y};
     if (length > 200 || !isStep(g_cameraBack.x, g_cameraBack.y)) g_cameraBack = {};
     g_camera = camera;
@@ -136,8 +179,14 @@ void followMotion(unsigned ticks, POINT camera) {
 
 float motionLeft() {
     ++g_pictures;
-    if (!g_moving || g_picturesPerTick < 1.25) return 0;
-    return static_cast<float>(1 - std::clamp((now() - g_tickTime) / g_tickLength, 0.0, 1.0));
+    const double time = now();
+    // While the hero stands, a tick is seen about one picture late, while he runs, almost at once. The way from it begins halfway between the
+    // last picture without it and the first one with it, or the figures would stop shortly and then jump. A slow picture does not count.
+    if (g_firstPicture && g_late < g_tickLength) g_delay += (std::clamp((g_pictureTime + time) / 2 - g_tickTime, 0.0, 40.0) - g_delay) * 0.1;
+    g_firstPicture = false;
+    g_pictureTime = time;
+    if (!g_moving || g_picturesPerTick < (g_even ? 1.1 : 1.25)) return 0;
+    return static_cast<float>(1 - std::clamp((time - g_delay - g_tickTime) / g_tickLength, 0.0, 1.0));
 }
 
 POINT cameraBack() { return g_cameraBack; }

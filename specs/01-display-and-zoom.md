@@ -35,7 +35,7 @@ Textures with factor 4 are sufficient up to about zoom 1.4 at 3840×2160 and up 
 - **A3** Mouse clicks hit the object under the mouse pointer at every zoom and every resolution.
 - **A4** The user interface scales independently of the zoom. Text remains legible at 4K.
 - **A5** Borderless full screen without changing the monitor mode; 16:9, 16:10 and 4:3 are supported.
-- **A6** The game logic keeps its own ticks, nominally 40 per second, measured about 30 ([measurement](../docs/original-engine.md#frame-rate-and-resolution)). More frames per second do not change the game speed.
+- **A6** The game logic keeps its own ticks, 40 per second or as set with ["Game speed"](../renderer/README.md#game-speed). The original lost some of them ([cause](../docs/original-engine.md#frame-rate-and-resolution)). More frames per second do not change the game speed.
 - **A7** Sprites do not jitter while scrolling, and no seams appear between floor tiles
   (method in [Spec 02](02-hd-textures.md#floor)).
 
@@ -44,7 +44,7 @@ Textures with factor 4 are sufficient up to about zoom 1.4 at 3840×2160 and up 
 - Reference images of the same place in 1080p and 2160p show the same objects at the image edge (A1).
 - Change the zoom, restart the game: the value is kept (A2).
 - Click test at the four corners and in the centre at the smallest and largest zoom (A3).
-- A game hour takes the same time whatever the frame rate (A6). Measured on 2026-12-25: the same ticks per second at 60 and 64 pictures, about 97 seconds per hour. A monitor with 120 Hz
+- A game hour takes the same time whatever the frame rate (A6). Measured on 2026-12-30: 40 ticks per second with 60 and with 170 to 250 pictures, which gives 72 seconds. A monitor with 120 Hz
   was not at hand.
 
 ## Unresolved

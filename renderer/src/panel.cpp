@@ -4,6 +4,7 @@
 #include "hd_images.h"
 #include "hd_world.h"
 #include "layers.h"
+#include "motion.h"
 #include "trade_window.h"
 #include "weather.h"
 
@@ -38,7 +39,10 @@ void change(double *setting, double part, const char *name) {
     saveSetting(name, static_cast<int>(std::lround(part * 100)));
 }
 
-// One line of a page: a slider, a switch, or both.
+// One entry of a list that opens below its button.
+struct Choice { int value; const wchar_t *english, *german; };
+
+// One line of a page: a slider, a switch, or both, or a list.
 struct Row {
     const wchar_t *english, *german;
     bool (*usable)();                                   // else it is grey and does nothing
@@ -50,6 +54,10 @@ struct Row {
     double usualPart = 0.5;
     bool usuallyOn = true;
     bool atRelease = false;                             // the slider takes effect when it is let go
+    const Choice *choices = nullptr;
+    int count = 0, usualChoice = 0;
+    int (*chosen)() = nullptr;
+    void (*choose)(int) = nullptr;
 };
 
 template <bool Settings::*Setting> bool isOn() { return g_settings.*Setting; }
@@ -124,7 +132,11 @@ const Row kEffects[] = {
     {L"Smooth motion", L"Flüssige Bewegung", flamesShown, nullptr, nullptr, nullptr, isOn<&Settings::smoothMotion>,
      [](bool on) { g_settings.smoothMotion = on; saveSetting("smooth_motion", on); }},
 };
+const Choice kSpeeds[] = {{30, L"30 ticks/s: calm", L"30 Takte/s: ruhig"}, {35, L"35 ticks/s", L"35 Takte/s"}, {kUsualSpeed, L"40 ticks/s: original", L"40 Takte/s: Original"},
+                          {45, L"45 ticks/s", L"45 Takte/s"}, {50, L"50 ticks/s: fast", L"50 Takte/s: schnell"}};
 const Row kGame[] = {
+    {L"Game speed", L"Spieltempo", speedAdjustable, nullptr, nullptr, nullptr, nullptr, nullptr, 0, true, false,
+     kSpeeds, int(std::size(kSpeeds)), kUsualSpeed, [] { return g_settings.gameSpeed; }, setGameSpeed},
     {L"ESC closes windows first", L"ESC schließt zuerst Fenster", always, nullptr, nullptr, nullptr, isOn<&Settings::escCloses>,
      [](bool on) { g_settings.escCloses = on; saveKeySetting("esc_closes_windows", on); }},
     {L"Cheats (Ctrl+H)", L"Cheats (Strg+H)", always, nullptr, nullptr, nullptr, isOn<&Settings::cheats>,
@@ -142,6 +154,8 @@ constexpr RECT tab(int page) { return {24 + 98 * page, 12, 118 + 98 * page, 40};
 constexpr int rowTop(int row) { return 56 + 38 * row; }
 constexpr RECT rowTrack(int row) { return {24, rowTop(row) + 23, 246, rowTop(row) + 29}; }
 constexpr RECT rowSwitch(int row) { return {270, rowTop(row) + 4, 340, rowTop(row) + 30}; }
+constexpr RECT rowList(int row) { return {144, rowTop(row) + 4, 340, rowTop(row) + 30}; }
+constexpr RECT listEntry(int row, int entry) { return {144, rowTop(row) + 32 + 30 * entry, 340, rowTop(row) + 58 + 30 * entry}; }
 constexpr RECT kKeyButton{200, rowTop(int(std::size(kGame))) + 4, 340, rowTop(int(std::size(kGame))) + 30};
 constexpr RECT kUsualButton{200, 520, 340, 546};
 
@@ -157,13 +171,16 @@ class SettingsPanel final : public PanelWindow {
 public:
     SettingsPanel() : PanelWindow(360, 556, 'Z', kMiddle, {&g_settings.settingsPlace, "settings_x", "settings_y"}) {}
 
-    void stopWaiting() { m_waiting = false; }
+    void stopWaiting() {
+        m_waiting = false;
+        m_list = -1;
+    }
 
 private:
     const Page &page() const { return kPages[m_page]; }
 
     void grabbed() override {
-        m_waiting = false;
+        stopWaiting();
         redraw();
     }
 
@@ -193,6 +210,12 @@ private:
     void press() override {
         redraw();
         m_waiting = false;
+        if (const int list = std::exchange(m_list, -1); list >= 0) {    // the open list covers what is below
+            const Row &row = page().rows[list];
+            for (int i = 0; i < row.count; ++i)
+                if (over(listEntry(list, i))) row.choose(row.choices[i].value);
+            return;
+        }
         for (int i = 0; i < kPageCount; ++i)
             if (over(tab(i))) m_page = i;
         if (over(kUsualButton)) {
@@ -200,6 +223,7 @@ private:
                 const Row &row = page().rows[i];
                 if (row.slide) row.slide(row.usualPart);
                 if (row.turn) row.turn(row.usuallyOn);
+                if (row.choose) row.choose(row.usualChoice);
             }
             if (m_page == kGamePage) {
                 setKey(VK_SPACE);
@@ -211,6 +235,10 @@ private:
         for (int i = 0; i < page().count; ++i) {
             const Row &row = page().rows[i];
             if (!row.usable()) continue;
+            if (row.choices && over(rowList(i))) {
+                m_list = i;
+                return;
+            }
             if (row.turn && over(rowSwitch(i))) {
                 row.turn(!row.on());
                 return;
@@ -251,6 +279,7 @@ private:
             now.push_back(row.usable());
             now.push_back(row.part ? row.part() : 0);
             now.push_back(row.on && row.on());
+            now.push_back(row.chosen ? row.chosen() : 0);
         }
         const bool changed = now != m_shown;
         m_shown = now;
@@ -262,7 +291,7 @@ private:
         const bool usable = row.usable(), on = !row.on || row.on();
         SetTextColor(m_dc, usable && (on || !row.part) ? kText : kFrame);
         const int top = rowTop(i) + (row.part ? 0 : 6);
-        text(tr(row.english, row.german), {24, top, row.part ? 200 : 266, top + 20}, 13, DT_LEFT);
+        text(tr(row.english, row.german), {24, top, row.choices ? 140 : row.part ? 200 : 266, top + 20}, 13, DT_LEFT);
         if (row.part) {
             const bool dragged = m_dragging == i;
             const double part = dragged && row.atRelease ? m_part : row.part();
@@ -277,6 +306,19 @@ private:
         }
         SetTextColor(m_dc, kText);
         if (row.on && usable) button(rowSwitch(i), on ? tr(L"On", L"An") : tr(L"Off", L"Aus"));
+        if (!row.choices || !usable) return;
+        std::wstring label = std::to_wstring(row.chosen());     // a value of its own in the file
+        for (int c = 0; c < row.count; ++c)
+            if (row.choices[c].value == row.chosen()) label = tr(row.choices[c].english, row.choices[c].german);
+        button(rowList(i), label.c_str());
+    }
+
+    void drawList() {
+        if (m_list < 0) return;
+        const Row &row = page().rows[m_list];
+        const RECT first = listEntry(m_list, 0), last = listEntry(m_list, row.count - 1);
+        box(scaled(RECT{first.left - 4, first.top - 4, last.right + 4, last.bottom + 4}), kBack);
+        for (int c = 0; c < row.count; ++c) button(listEntry(m_list, c), tr(row.choices[c].english, row.choices[c].german), row.choices[c].value == row.chosen());
     }
 
     void draw() override {
@@ -300,10 +342,12 @@ private:
         text(m_page == 1 && !hdShown() ? tr(L"Effects need HD textures: On", L"Effekte brauchen HD-Texturen: An")
              : tr(L"Close: Ctrl+Z or Esc", L"Schließen: Strg+Z / Esc"), {24, 524, 196, 546}, 11, DT_LEFT);
         button(kUsualButton, tr(L"Reset page", L"Zurücksetzen"));
+        drawList();
     }
 
     std::vector<double> m_shown;    // all values, to notice changes
     int m_page = 0, m_dragging = -1;
+    int m_list = -1;                // the row whose list is open
     double m_part = 0;              // of the slider while it is dragged
     bool m_waiting = false;         // for the key that empties containers
 };
