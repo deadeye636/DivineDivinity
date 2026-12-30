@@ -40,7 +40,7 @@ therefore writes to normal memory. Direct3D 11 scales the result up to the monit
 | `src/flames.cpp` | slow down the pictures of flames |
 | `src/patch.cpp` | redirect calls and methods in the running game |
 | `src/presenter.cpp` | output with Direct3D 11 |
-| `src/world.hlsl`, `src/screen.hlsl` | shaders for these two, translated by `build.ps1` |
+| `src/world.hlsl`, `src/screen.hlsl` | shaders for these two, translated by `build.ps1` if they are newer than the last result; delete `build/renderer/shaders` to translate all of them again |
 | `src/settings.cpp` | `dd_renderer.ini`, log, calculation of the image size |
 | `build.ps1` | builds and installs to `game/work` |
 | `test/drive_game.py` | operates the running game for tests without taking over mouse and focus; the picture ignores the real mouse and keyboard meanwhile, the frame of the window still obeys them |

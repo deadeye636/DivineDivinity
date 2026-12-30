@@ -87,7 +87,7 @@ The cheats (Ctrl+H), with the list of skills and spells on the right:
 
 ## For developers
 
-You need Visual Studio with C++.
+You need Visual Studio with C++ and the Windows SDK.
 
 1. Copy the installed game to `game/original`, and make a second copy in `game/work`.
 2. Run `pwsh -NoProfile -File renderer/build.ps1 -Install`; add `-Cheats` for the cheat window.
