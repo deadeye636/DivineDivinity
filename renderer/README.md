@@ -284,7 +284,7 @@ ninth of the time it takes as RGB, where it would be the slowest step. Tried wit
 
 ### Version in the main menu
 
-The game writes its version into the lower right corner. The renderer appends its own, so one glance tells whether it runs: `Divine Divinity-V1.0062a + HD Renderer 0.1.10`. Without HD packs the line ends with "no HD textures".
+The game writes its version into the lower right corner. The renderer appends its own, so one glance tells whether it runs: `Divine Divinity-V1.0062a + HD Renderer 0.1.11`. Without HD packs the line ends with "no HD textures".
 The number comes from the file `VERSION`. Only the memory of the running game is changed.
 
 ### Our own windows
