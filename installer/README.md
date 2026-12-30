@@ -24,6 +24,10 @@ back only if their SHA-256 is right, and if something stops Remove, it can be pr
 
 If GOG repairs the game, the renderer may be gone. Then start the setup and press Update.
 
+`configtool.exe`, which comes with the game, is not needed, and it is best left alone. The setup has already chosen the right renderer, the fourth one (`slash4.dll`). With another one the game loads a renderer of the original, without zoom, HD textures and effects.
+The resolution there is only the size of the picture inside the game; the picture on the screen always has the size of the monitor or of the [window](../renderer/README.md#window). Change zoom and window in the game with Ctrl+Z.
+If something was changed in `configtool.exe`, start the setup and press Update. It sets the renderer and the size again.
+
 No rights of an administrator are needed. If Windows does not allow changes in the folder of the game, use a copy. The program is not signed, so Windows may warn before the first start.
 
 ### Sharper videos (optional)
