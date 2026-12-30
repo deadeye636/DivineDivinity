@@ -44,6 +44,7 @@ therefore writes to normal memory. Direct3D 11 scales the result up to the monit
 | `build.ps1` | builds and installs to `game/work` |
 | `test/drive_game.py` | operates the running game for tests without taking over mouse and focus; the picture ignores the real mouse and keyboard meanwhile, the frame of the window still obeys them |
 | `test/compare_hd.py` | measures how far the HD image deviates from the original |
+| `test/loading_times.py` | measures start, loading and a change of the map, and what takes the time |
 | `test/check_dusk_light.ps1` | compares the light of lamps at dusk and at night, without the game |
 
 ```powershell
@@ -387,6 +388,27 @@ allowed, writes everything into a folder `.tmp` first and renames it at the end.
 
 Tested on 2026-12-30: all three places in turn, checksums of the other saved games before and after, map, conversation, trade, a fight of over 100 seconds with both settings, a dead hero, a locked file in one place, and loading a game saved in a fight.
 The game stood still for 0.5 to 1.0 seconds, up to 2.7 while other programs kept the computer busy. Not tested: scenes of the story and a disk that is really full.
+
+## Loading times
+
+Measured on 2026-12-30 with `test/loading_times.py`, one saved game in the first village and a teleport to another map. The computer was 33 to 54 % busy, the game included. Seconds, each value is one run:
+
+| | With HD | HD, files not in the cache of Windows | HD and effects off |
+|---|---|---|---|
+| Start until the menu | 5.7, 6.5, 7.0, 7.8 | 6.2, 6.3 | 5.6, 5.8, 6.3 |
+| Loading a saved game | 2.2, 2.8, 2.8, 3.3 | 2.4, 2.5, 3.1, 3.2 | 2.1, 2.4, 2.9 |
+| Changing the map | 1.3, 1.3, 1.4, 1.6 | 1.4, 1.5, 1.6, 2.1 | 0.7, 0.9, 1.0 |
+
+Two more starts without the cache took 10.0 and 10.6 seconds while other programs kept the computer busy.
+
+Where the time goes, in the main thread of the game:
+
+- **Start:** 0.9 to 1.6 seconds are the renderer, which translates its shaders anew every time. 0.2 to 0.3 seconds go into the list of the HD packs, about as much into the pictures of the main menu (both looked up in the `.map` file of the build, `loading_times.py` shows them as "renderer: calculates"). The rest is the game: it reads 415 MB in 0.6 seconds, loads the
+  story in about 1 second, and calculates.
+- **Loading:** about 1 second is the story (`OsirisDLL.dll`), 0.5 to 1.0 reading 360 MB, the rest calculations of the game. The renderer takes up to 0.1.
+- **Changing the map:** half a second reading 443 MB, 0.4 calculations of the game, 0.4 to 0.7 the renderer with HD.
+
+The original renderer could not be measured this way, because the game ends by itself when it is started with it in this set-up.
 
 ## Shortcuts for windows
 
