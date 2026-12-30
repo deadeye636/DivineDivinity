@@ -29,6 +29,8 @@ bool germanGame() {
     return number == 2;
 }
 
+static SIZE monitorSize() { return {GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN)}; }
+
 void loadSettings() {
     const std::string file = besideDll("dd_renderer.ini");
     auto number = [&](const char *section, const char *key, int fallback) {
@@ -78,12 +80,15 @@ void loadSettings() {
     g_settings.captureDir = path;
     g_settings.highMemory = number("debug", "high_memory", 0) != 0;
     g_settings.hdView = number("debug", "hd_view", 0);
-    g_settings.windowWidth = number("display", "window_width", 0);
-    g_settings.windowHeight = number("display", "window_height", 0);
     g_settings.integratedGpu = number("display", "integrated_gpu", 0) != 0;
     g_settings.syncInterval = number("display", "vsync", 1) != 0;
     g_settings.captureInterval = number("debug", "capture_interval", 0);
     g_settings.testInput = number("debug", "test_input", 0) != 0;
+    g_settings.windowWidth = number("display", "window_width", 0);
+    g_settings.windowHeight = number("display", "window_height", 0);
+    // Chosen on a larger monitor. A test may draw more than fits.
+    const SIZE monitor = monitorSize();
+    if (!g_settings.testInput && (g_settings.windowWidth > monitor.cx || g_settings.windowHeight > monitor.cy)) g_settings.windowWidth = g_settings.windowHeight = 0;
     DeleteFileA(besideDll("dd_renderer.log").c_str());
 }
 
@@ -110,15 +115,17 @@ void logLine(const char *format, ...) {
 SIZE outputSize() {
     if (g_settings.windowWidth > 0 && g_settings.windowHeight > 0)
         return {g_settings.windowWidth, g_settings.windowHeight};
-    return {GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN)};
+    return monitorSize();
 }
 
-static SIZE pictureSize(int height) {
-    const SIZE out = outputSize();
+static SIZE pictureSize(int height, SIZE out) {
     return {(MulDiv(height, out.cx, out.cy) + 7) & ~7, height};
 }
 
-SIZE viewSize() { return pictureSize(g_settings.viewHeight); }
+SIZE viewSize() { return pictureSize(g_settings.viewHeight, outputSize()); }
+
+static SIZE g_wantedOutput{};   // of the next start, 0: the same as now
+static SIZE wantedPicture(int height) { return pictureSize(height, g_wantedOutput.cx ? g_wantedOutput : outputSize()); }
 
 static int percentOf(int height) { return MulDiv(kUsualHeight, 100, height); }
 static int g_wantedHeight = 0;  // of the next start, 0: the same as now
@@ -165,7 +172,7 @@ void setInterfaceSize(int percent) {
     if (percent == wantedInterfaceSize()) return;
     // The current height for the current size, which may not be a round number.
     const int height = percent == interfaceSize() ? g_settings.viewHeight : MulDiv(kUsualHeight, 100, percent) & ~1;
-    if (!writeGameSize(pictureSize(height))) {
+    if (!writeGameSize(wantedPicture(height))) {
         logLine("config.div cannot be changed, the interface keeps its size");
         return;
     }
@@ -192,5 +199,20 @@ void prepareOriginalSettings() {
 }
 
 void keepInterfaceSize() {
-    if (g_wantedHeight) writeGameSize(pictureSize(g_wantedHeight));
+    if (g_wantedHeight || g_wantedOutput.cx) writeGameSize(wantedPicture(g_wantedHeight ? g_wantedHeight : g_settings.viewHeight));
+}
+
+int wantedWindow() {
+    const SIZE monitor = monitorSize();
+    if (g_wantedOutput.cx) return g_wantedOutput.cy == monitor.cy ? 0 : MulDiv(g_wantedOutput.cy, 100, monitor.cy);
+    return g_settings.windowWidth > 0 && g_settings.windowHeight > 0 ? std::max(1, MulDiv(g_settings.windowHeight, 100, monitor.cy)) : 0;
+}
+
+void setWantedWindow(int percent) {
+    if (percent == wantedWindow()) return;
+    const SIZE monitor = monitorSize();
+    const SIZE window{MulDiv(monitor.cx, percent, 100), MulDiv(monitor.cy, percent, 100)};
+    g_wantedOutput = percent ? window : monitor;
+    saveSetting("window_width", window.cx);
+    saveSetting("window_height", window.cy);
 }

@@ -70,6 +70,9 @@ void setTradeColumns(double part) {
     saveSetting("trade_columns", columns);
 }
 
+int g_window = 75;      // size for the switch, in percent of the monitor
+int windowSize() { return wantedWindow() ? std::clamp(wantedWindow(), kSmallestWindow, kLargestWindow) : g_window; }
+
 const Row kPicture[] = {
     // The slider is logarithmic, so 100 % sits in the middle and both directions feel alike.
     {L"Zoom", L"Zoom", zoomAvailable, [] { return std::log(currentZoom() / kMinimum) / std::log(kMaximum / kMinimum); },
@@ -86,6 +89,12 @@ const Row kPicture[] = {
      [](double part) { change(&g_settings.tradeHeight, part, "trade_height"); }, nullptr, nullptr, nullptr, 0.4},
     {L"Trade window columns", L"Händlerfenster: Spalten", tradeColumnsAvailable, [] { return (g_settings.tradeColumns - 1) / 2.0; }, setTradeColumns,
      [] { return std::to_wstring(g_settings.tradeColumns); }},
+    {L"Play in a window", L"Im Fenster spielen", always, [] { return double(windowSize() - kSmallestWindow) / (kLargestWindow - kSmallestWindow); },
+     [](double part) {
+         g_window = static_cast<int>(std::lround((kSmallestWindow + part * (kLargestWindow - kSmallestWindow)) / 5)) * 5;
+         if (wantedWindow()) setWantedWindow(g_window);
+     },
+     [] { return percent(windowSize() / 100.0); }, [] { return wantedWindow() != 0; }, [](bool on) { g_window = windowSize(); setWantedWindow(on ? g_window : 0); }, 25.0 / 35, false},
     {L"Wait for the monitor (VSync)", L"Auf Monitor warten (VSync)", always, nullptr, nullptr, nullptr, [] { return g_settings.syncInterval != 0; },
      [](bool on) { g_settings.syncInterval = on; saveSetting("vsync", on); }},
     {L"Power-saving graphics card", L"Stromsparende Grafikkarte", always, nullptr, nullptr, nullptr, isOn<&Settings::integratedGpu>,
@@ -286,7 +295,7 @@ private:
         if (note && m_page == 0) text(note, {24, below, 340, below + 20}, 12, DT_LEFT);
         if (m_page == 0 && tradeWindowAvailable())
             text(tr(L"Trade window: when it is opened the next time", L"Händlerfenster: ab dem nächsten Öffnen"), {24, 478, 340, 494}, 11, DT_LEFT);
-        if (m_page != 1) text(tr(L"Interface, graphics card and cheats: from the next start", L"Oberfläche, Grafikkarte, Cheats: ab dem nächsten Start"), {24, 494, 340, 514}, 11, DT_LEFT);
+        if (m_page != 1) text(tr(L"Window, interface, graphics card, cheats: from the next start", L"Fenster, Oberfläche, Grafikkarte, Cheats: ab dem nächsten Start"), {24, 494, 340, 514}, 11, DT_LEFT);
         SetTextColor(m_dc, kText);
         text(m_page == 1 && !hdShown() ? tr(L"Effects need HD textures: On", L"Effekte brauchen HD-Texturen: An")
              : tr(L"Close: Ctrl+Z or Esc", L"Schließen: Strg+Z / Esc"), {24, 524, 196, 546}, 11, DT_LEFT);

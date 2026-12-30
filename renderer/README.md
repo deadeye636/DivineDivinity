@@ -1,7 +1,7 @@
 # Renderer
 
 A custom 32-bit DLL for `div.exe` 1.0.0.62 that takes the place of `slash4.dll` in the game (milestone 3). It shows the game
-image borderless at the full resolution of the monitor, without enlarging the view.
+image borderless at the full resolution of the monitor, or in a [window](#window), without enlarging the view.
 This has been tested in a window at 1280×800, 1920×1200 and 3840×2400 and in full screen at 1920×1200.
 
 For now the image is still drawn by the software renderer of the original. Instead of DirectDraw it gets our replica and
@@ -11,6 +11,7 @@ therefore writes to normal memory. Direct3D 11 scales the result up to the monit
 | File | Content |
 |---|---|
 | `src/plugin.cpp` | entry point, window and conversion of the mouse position |
+| `src/window_frame.cpp` | frame and place of the window, the question before it closes |
 | `src/ddraw_shim.cpp` | the part of DirectDraw that `slash4.dll` uses |
 | `src/layers.cpp` | zoom: draw world and interface separately |
 | `src/text_images.cpp` | enlarge texts smoothly |
@@ -40,12 +41,12 @@ therefore writes to normal memory. Direct3D 11 scales the result up to the monit
 | `src/presenter.cpp` | output with Direct3D 11 |
 | `src/settings.cpp` | `dd_renderer.ini`, log, calculation of the image size |
 | `build.ps1` | builds and installs to `game/work` |
-| `test/drive_game.py` | operates the running game for tests without taking over mouse and focus; the window ignores the real mouse and keyboard meanwhile |
+| `test/drive_game.py` | operates the running game for tests without taking over mouse and focus; the picture ignores the real mouse and keyboard meanwhile, the frame of the window still obeys them |
 | `test/compare_hd.py` | measures how far the HD image deviates from the original |
 | `test/check_dusk_light.ps1` | compares the light of lamps at dusk and at night, without the game |
 
 ```powershell
-pwsh -NoProfile -File renderer/build.ps1 -Install                  # whole monitor
+pwsh -NoProfile -File renderer/build.ps1 -Install                  # window as chosen in the game, at first the whole monitor
 game\work\div.exe                                                  # start in the folder game\work
 pwsh -NoProfile -File renderer/build.ps1 -Install -WindowWidth 1280 -WindowHeight 800 -IntegratedGpu -TestInput
 ```
@@ -235,6 +236,17 @@ the height of the screen.
 
 The value is `view_height` in `dd_renderer.ini`. The slider also writes `width` and `height` in `config.div`, and the renderer brings `slashed-software.cfg` in line
 at the start.
+
+### Window
+
+"Play in a window" on the page Picture takes effect with the next start. The slider sets the size of the picture, 50 to 85 % of the main monitor, default 75 %. The frame lies around the picture, so the
+picture has exactly the chosen size. The window opens in the middle of the monitor and remembers where it was put, in `window_x` and `window_y`. If that place is no longer on any monitor, or the window does not fit there, it opens in the middle again. The size
+cannot be changed with the mouse.
+
+The game stands still while the window is being moved, minimized or behind another one. Closing the window would end the game at once without saving, so the renderer asks first; Alt+F4 in the window does the same. Full screen has
+no frame and no question.
+
+A picture that does not fit on the monitor together with its frame gets none and lies at the top left. A window larger than the monitor becomes full screen, except in tests.
 
 ### Wide screens
 
@@ -431,7 +443,8 @@ The addresses are in [original-engine.md](../docs/original-engine.md#values-of-t
 | `hd_memory_mb` | memory for images of the world, from 64, default 1536, at most 2560; without the 4 GB flag the maximum is 512 |
 | `cheats` | 1 allows the cheat window, default 0 |
 | `hd_path` | folder with the packs |
-| `window_width`, `window_height` | size of the window; 0 means whole monitor |
+| `window_width`, `window_height` | size of the picture in a window; 0 means whole monitor |
+| `window_x`, `window_y` | place of the window on the desktop; without them it opens in the middle |
 | `esc_closes_windows` | 1 lets ESC close windows of the game first (default), 0 as in the original |
 | `take_all` | key that empties a container, as a virtual key code; default 32 (space bar), 0 for none |
 | `integrated_gpu` | 1 draws on the power-saving GPU, for example while the other one is computing textures |
@@ -443,10 +456,10 @@ The addresses are in [original-engine.md](../docs/original-engine.md#values-of-t
 | `high_memory` | blocks the free addresses below 2 GB and so tests the game with high addresses (`build.ps1 -HighMemory`) |
 | `test_input` | accepts pointer positions from `drive_game.py` and keeps running without focus |
 
-Not in the window: `hd_path`, which the [setup](../installer/README.md) writes, and the keys for tests from `window_width` on, except `esc_closes_windows`, `take_all`, `integrated_gpu` and `vsync`.
+Not in the settings window: `hd_path`, which the [setup](../installer/README.md) writes, and the keys for tests from `capture_interval` on.
 
 `view_height` and the window size must match `config.div`. Therefore change them only through the Ctrl+Z window or `build.ps1`, which keeps
-`view_height` unless `-ViewHeight` is given.
+`view_height` and the window unless `-ViewHeight` or `-WindowWidth` and `-WindowHeight` are given.
 A log is written to `dd_renderer.log`.
 
 The image width is rounded up to a multiple of 8, so at 3840×2400 it is 1232 instead of 1229. The output cuts off the excess

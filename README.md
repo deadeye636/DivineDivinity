@@ -59,9 +59,9 @@ This takes many hours and can be paused at any time. The [guide](docs/create-hd-
 
 ## What works
 
-| Area | State on 2026-12-28 |
+| Area | State on 2026-12-30 |
 |---|---|
-| Resolution | Full monitor resolution; the visible part of the world stays the same as in the original |
+| Resolution | Full monitor resolution, or a window of 50 to 85 % of the monitor; the visible part of the world stays the same as in the original |
 | Zoom | 50 to 200 % with Ctrl and the mouse wheel, or in the window that opens with Ctrl+Z |
 | HD textures | Floor, objects, roofs, animations, player figures with their equipment, the images and the texts of the interface. Can be switched in the game, with adjustable detail |
 | Interface | Bar, windows and texts from 60 to 125 % of the usual size |

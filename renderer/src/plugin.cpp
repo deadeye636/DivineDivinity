@@ -11,6 +11,7 @@
 #include "panel.h"
 #include "presenter.h"
 #include "settings.h"
+#include "window_frame.h"
 
 #include <algorithm>
 #include <cstdint>
@@ -67,7 +68,17 @@ BOOL WINAPI onScreenToClient(HWND window, POINT *p) {
     return TRUE;
 }
 
+// In a test only the script operates the game: its messages are posted and have no device. The frame of the window still obeys the real mouse.
+bool isRealInput(UINT message) {
+    if (!(message >= WM_MOUSEFIRST && message <= WM_MOUSELAST) && !(message >= WM_KEYFIRST && message <= WM_KEYLAST)) return false;
+    INPUT_MESSAGE_SOURCE source{};
+    return GetCurrentInputMessageSource(&source) && source.deviceType != IMDT_UNAVAILABLE;
+}
+
 LRESULT CALLBACK windowProcedure(HWND window, UINT message, WPARAM wParam, LPARAM lParam) {
+    if (g_settings.testInput && isRealInput(message)) return 0;
+    LRESULT result;
+    if (frameMessage(window, message, wParam, lParam, &result)) return result;
     if (message == kTestCursor && g_settings.testInput) {
         g_testCursorSet = wParam != 0;
         g_testCursor = {static_cast<short>(LOWORD(lParam)), static_cast<short>(HIWORD(lParam))};
@@ -97,6 +108,8 @@ LRESULT CALLBACK windowProcedure(HWND window, UINT message, WPARAM wParam, LPARA
     if (g_settings.testInput && ((message == WM_ACTIVATE && LOWORD(wParam) == WA_INACTIVE) ||
                                  (message == WM_ACTIVATEAPP && !wParam) || message == WM_KILLFOCUS))
         return 0;
+    // The upper half says whether the window is minimized. The game takes any number but 0 for active and would go on unseen.
+    if (message == WM_ACTIVATE && LOWORD(wParam) == WA_INACTIVE) wParam = 0;
     if (message >= WM_MOUSEFIRST && message <= WM_MBUTTONDBLCLK) {
         POINT p{static_cast<short>(LOWORD(lParam)), static_cast<short>(HIWORD(lParam))};
         p = outputToPicture(p);
@@ -115,18 +128,16 @@ HWND WINAPI onCreateWindow(DWORD, LPCSTR className, LPCSTR title, DWORD, int, in
     SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     const SIZE size = outputSize();
     g_window = CreateWindowExA(0, className, title, WS_POPUP, 0, 0, size.cx, size.cy, parent, menu, instance, parameter);
-    if (g_window)
+    if (g_window) {
         g_gameProcedure = reinterpret_cast<WNDPROC>(
             SetWindowLongPtrA(g_window, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(&windowProcedure)));
+        frameWindow(g_window);
+    }
     logLine("window %p, %ldx%ld", g_window, size.cx, size.cy);
     return g_window;
 }
 
-// The original sizes the window like its picture; it has to keep covering the output.
-BOOL WINAPI onMoveWindow(HWND window, int, int, int, int, BOOL repaint) {
-    const SIZE size = outputSize();
-    return MoveWindow(window, 0, 0, size.cx, size.cy, repaint);
-}
+BOOL WINAPI onMoveWindow(HWND window, int, int, int, int, BOOL repaint) { return keepWindowSize(window, repaint != 0); }
 
 // Test runs only: notes where the game crashed.
 LONG CALLBACK onException(EXCEPTION_POINTERS *e) {

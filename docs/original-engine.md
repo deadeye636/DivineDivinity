@@ -257,6 +257,9 @@ Read in the code on 2026-12-23 and confirmed in the game with `renderer/`.
   Videos save, switch and load the same way (`0x40d1d0`), and that is unchanged.
 - The game reads the mouse position at three sites with `GetCursorPos` and `ScreenToClient` (`0x4a224b`, `0x4a265c`,
   `0x4a30bc`).
+- For `WM_ACTIVATE` the game compares the whole `wParam` with 0 (`0x40caad`). A window that is minimized sends a number other than 0, so the original takes it for active and goes on. Our renderer passes 0 on.
+- Clicks reach the game only as messages of its window. It asks `GetAsyncKeyState` for Ctrl, Shift, Alt and Caps Lock only, so a click on a frame around the picture does nothing in the game. It hides the pointer of Windows once
+  with `ShowCursor` (`0x40d9e2`). The class of the window has `CS_NOCLOSE`, so Alt+F4 does nothing. `WM_CLOSE` goes on to Windows, which destroys the window, and `WM_DESTROY` ends the game without a question (`0x40cc88`).
 - The game evaluates keys on release (`0x40cd4c`). `0x6496dc` discards a release that was not preceded by a press. Anyone
   intercepting a key must therefore also intercept repeats and the release.
 - `sinfo.000` contains the value 2 at `0x04` after a clean exit and 1 while the game is running. If it is 1 at startup, the game asks

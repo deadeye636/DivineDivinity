@@ -38,7 +38,7 @@ struct Settings {
     POINT settingsPlace{-1, -1}, cheatsPlace{-1, -1};
     int hdMemory = 1536;        // MB for the images of the world, original and HD; at most 512 if the game has only 2 GB of addresses
     std::string hdPath;         // folder with the packs
-    int windowWidth = 0;        // 0: borderless on the whole monitor
+    int windowWidth = 0;        // of the picture without the frame. 0: the whole monitor
     int windowHeight = 0;
     bool integratedGpu = false; // draw on the power-saving GPU, for example while the other one is busy
     int syncInterval = 1;       // 1 waits for the monitor, 0 does not
@@ -63,6 +63,10 @@ constexpr int kUsualHeight = 768, kSmallestInterface = 60, kLargestInterface = 1
 int interfaceSize();
 int wantedInterfaceSize();
 void setInterfaceSize(int percent);
+// The window of the next start in percent of the monitor, 0 for full screen.
+constexpr int kSmallestWindow = 50, kLargestWindow = 85;   // with frame and taskbar more does not fit
+int wantedWindow();
+void setWantedWindow(int percent);
 // Writes a changed size again, because the game may have overwritten it. Before the game ends.
 void keepInterfaceSize();
 // Brings the settings of the original renderer in line, before it reads them.

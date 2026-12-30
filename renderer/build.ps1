@@ -1,5 +1,5 @@
 # Builds the renderer (32-bit) into build/renderer. With -Install it replaces slash4.dll in the copy of the game (-Game) and selects it.
-# Without -WindowWidth and -WindowHeight the game covers the whole monitor.
+# Without -WindowWidth and -WindowHeight the window stays as the player has chosen it, at first the whole monitor.
 param([switch]$Install, [ValidateRange(400, 2400)][int]$ViewHeight = 768, [int]$WindowWidth = 0, [int]$WindowHeight = 0, [switch]$IntegratedGpu,
     [int]$CaptureInterval = 0, [switch]$TestInput, [switch]$Cheats, [int]$HdView = 0, [switch]$HighMemory,
     [ValidateSet('work', 'work_de')][string]$Game = 'work')   # folder in game/ to install to
@@ -32,7 +32,14 @@ if ($LASTEXITCODE -ne 0) { throw "Build failed ($LASTEXITCODE)" }
 
 if ($Install) {
     if (-not (Test-Path (Join-Path $work 'div.exe'))) { throw "$work is missing. Copy game/original to game/work, or game/original_de to game/work_de." }
-    if (-not $WindowWidth) {
+    $ini = Join-Path $work 'dd_renderer.ini'
+    $before = if (Test-Path $ini) { Get-Content -Raw $ini } else { '' }
+    # The window belongs to the player, unless it is given; -WindowWidth 0 -WindowHeight 0 is full screen.
+    if (-not $PSBoundParameters.ContainsKey('WindowWidth') -and $before -match '(?m)^window_width=(\d+)') {
+        $WindowWidth = [int]$Matches[1]
+        $WindowHeight = if ($before -match '(?m)^window_height=(\d+)') { [int]$Matches[1] } else { 0 }
+    }
+    if (-not $WindowWidth -or -not $WindowHeight) {
         # The primary monitor in physical pixels, like outputSize() in settings.cpp.
         Add-Type -Namespace Native -Name Screen -MemberDefinition @'
 [DllImport("user32.dll")] public static extern System.IntPtr SetThreadDpiAwarenessContext(System.IntPtr context);
@@ -41,9 +48,7 @@ if ($Install) {
         [void][Native.Screen]::SetThreadDpiAwarenessContext([IntPtr]-4)
         $outWidth, $outHeight = [Native.Screen]::GetSystemMetrics(0), [Native.Screen]::GetSystemMetrics(1)
     } else { $outWidth, $outHeight = $WindowWidth, $WindowHeight }
-    # The size of the interface belongs to the player, unless it is given.
-    $ini = Join-Path $work 'dd_renderer.ini'
-    $before = if (Test-Path $ini) { Get-Content -Raw $ini } else { '' }
+    # The size of the interface belongs to the player, too.
     if (-not $PSBoundParameters.ContainsKey('ViewHeight') -and $before -match '(?m)^view_height=(\d+)') { $ViewHeight = [int]$Matches[1] }
     # Same calculation as viewSize() in settings.cpp.
     $width = ([int][Math]::Floor($ViewHeight * $outWidth / $outHeight + 0.5) + 7) -band -bnot 7
@@ -66,6 +71,8 @@ if ($Install) {
         if ($IntegratedGpu -and $setting[0] -eq 'integrated_gpu') { $value = 1 }
         "$($setting[0])=$value"
     }
+    # The place of the window is missing until the player has moved it.
+    $chosen += foreach ($key in 'window_x', 'window_y') { if ($before -match "(?m)^$key=(-?\d+)") { "$key=$($Matches[1])" } }
     $keys = foreach ($setting in @(@('esc_closes_windows', 1), @('take_all', 32))) {
         "$($setting[0])=$(if ($before -match "(?m)^$($setting[0])=(\d+)") { $Matches[1] } else { $setting[1] })"
     }

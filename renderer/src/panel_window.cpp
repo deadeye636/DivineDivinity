@@ -4,7 +4,10 @@
 #include <cmath>
 #include <utility>
 
-double PanelWindow::unit() const { return std::max(1.0, m_output.cy / 900.0 * kUsualHeight / g_settings.viewHeight); }
+double PanelWindow::unit() const {
+    const double usual = std::max(1.0, m_output.cy / 900.0 * kUsualHeight / g_settings.viewHeight);
+    return sign() ? usual : std::min(usual, double(m_output.cy) / wholeHeight());   // a small window still shows all of it
+}
 int PanelWindow::scaled(int value) const { return static_cast<int>(std::lround(value * unit())); }
 RECT PanelWindow::scaled(const RECT &r) const {
     RECT pixels{scaled(r.left), scaled(r.top), scaled(r.right), scaled(r.bottom)};
