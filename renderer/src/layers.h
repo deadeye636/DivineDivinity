@@ -19,6 +19,9 @@ void finishLayers();
 // Where the four glow functions go at the moment: line, rectangle, square, quad.
 extern void *glowTargets[4];
 
+// The place in the world, in pixels, that is shown under a position of the picture. False without a world.
+bool shownWorldPlace(POINT position, POINT *place);
+
 // Provided by the plugin: the mouse in pixels of the picture.
 void mousePosition(POINT *p);
 

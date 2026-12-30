@@ -7,6 +7,7 @@
 #include "hd_world.h"
 #include "layers.h"
 #include "motion.h"
+#include "presenter.h"
 #include "trade_window.h"
 #include "weather.h"
 
@@ -478,6 +479,15 @@ void togglePanel() {
 void toggleCheatPanel() {
     cheatPanel().toggle();
     if (cheatPanel().isOpen() && g_settingsPanel.isOpen()) togglePanel();
+}
+
+bool underPanel(POINT position) {
+    for (const RECT &r : {g_settingsPanel.covered(), cheatPanel().covered()}) {
+        if (IsRectEmpty(&r)) continue;
+        const POINT first = outputToPicture({r.left, r.top}), last = outputToPicture({r.right, r.bottom});
+        if (position.x >= first.x && position.x < last.x && position.y >= first.y && position.y < last.y) return true;
+    }
+    return false;
 }
 
 void showZoom() { g_zoomSign.show(); }

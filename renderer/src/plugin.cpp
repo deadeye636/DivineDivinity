@@ -18,6 +18,7 @@
 #include <cstring>
 #include <intrin.h>
 #include <string>
+#include <utility>
 
 namespace {
 
@@ -75,6 +76,25 @@ bool isRealInput(UINT message) {
     return GetCurrentInputMessageSource(&source) && source.deviceType != IMDT_UNAVAILABLE;
 }
 
+// Ctrl+T, a cheat. True if neither the game nor our windows must see the message, so also for the character and the release.
+bool teleportMessage(UINT message, WPARAM wParam, LPARAM lParam) {
+    static bool held = false;
+    // Without Ctrl, let go before T, the repetitions become letters.
+    if (message == WM_CHAR) return held && (wParam == 'T' - 'A' + 1 || wParam == 't' || wParam == 'T');
+    if (wParam != 'T' || (message != WM_KEYDOWN && message != WM_KEYUP)) return false;
+    if (message == WM_KEYUP) return std::exchange(held, false);
+    if (lParam & (1 << 30)) return held;    // a repetition
+    held = GetKeyState(VK_CONTROL) < 0 && cheatsAvailable();
+    if (!held) return false;
+    POINT p;
+    mousePosition(&p);
+    if (!underPanel(p)) {
+        teleportTo(p);
+        finishRequests();
+    }
+    return true;
+}
+
 LRESULT CALLBACK windowProcedure(HWND window, UINT message, WPARAM wParam, LPARAM lParam) {
     if (g_settings.testInput && isRealInput(message)) return 0;
     LRESULT result;
@@ -98,6 +118,7 @@ LRESULT CALLBACK windowProcedure(HWND window, UINT message, WPARAM wParam, LPARA
         else togglePanel();
         return 0;
     }
+    if (teleportMessage(message, wParam, lParam)) return 0;
     if (panelMessage(message, wParam, lParam)) {
         finishRequests();
         return 0;

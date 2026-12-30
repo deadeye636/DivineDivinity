@@ -213,6 +213,7 @@ private:
             text(tr(L"No game loaded, or the hero is dead", L"Kein Spiel geladen oder Figur tot"), {24, 60, 340, 100}, 15, DT_LEFT);
             return;
         }
+        text(tr(L"Teleport to the mouse: Ctrl+T", L"Teleport zur Maus: Strg+T"), {120, 12, 310, 38}, 11, DT_RIGHT);
         wchar_t value[32];
         for (int i = 0; i < kPools; ++i) {
             const RECT r = freezeButton(i);

@@ -23,6 +23,7 @@ A window in the game that makes playing easier and allows places to be tested qu
 - [x] **A11** Reveal the current map as a whole, or the surroundings of the character (2026-12-26).
 - [x] **A12** The gold is real money: it has the usual picture, merchants show and accept it. Up to version 0.1.5 the button gave coins that count as decoration (2026-12-28).
 - [x] **A13** The weight limit can be switched off, the real weight stays visible (2026-12-29).
+- [x] **A14** Ctrl+T teleports to the mouse, or to the nearest free place there, so the character does not get stuck in a wall or in the black (2026-12-30). Exception: rooms that lie on black themselves, see the [renderer](../renderer/README.md#cheats).
 
 ## Intentional behaviour
 

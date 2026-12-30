@@ -74,7 +74,7 @@ This takes many hours and can be paused at any time. The [guide](docs/create-hd-
 | Autosave | Saves by itself every 1 to 999 minutes into three places of its own that take turns; during fights only if wanted. Off by default |
 | Shortcuts | ESC closes the topmost window, the space bar empties an open container |
 | Quests | Fixes of the last official patch that the GOG version does not have, such as for the final fight and the Merchants Guild, and repairs of 20 errors that were left in ([list](docs/quest-fixes.md)) |
-| Cheats | Window with Ctrl+H: freeze values, no weight limit, attributes, points, level, gold, items, skills and spells, teleport, map, weather. Off by default |
+| Cheats | Window with Ctrl+H: freeze values, no weight limit, attributes, points, level, gold, items, skills and spells, teleport, map, weather. Ctrl+T teleports to the mouse. Off by default |
 | Languages | English and German. GOG also offers the game in French and Russian, but these have not been tried with the renderer |
 
 The settings (Ctrl+Z), with the pages for the picture and the effects:

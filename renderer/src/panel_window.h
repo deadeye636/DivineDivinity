@@ -31,6 +31,7 @@ public:
     // Offers a window message, before its mouse position is converted. True if the game must not see it.
     bool message(UINT message, WPARAM wParam, LPARAM lParam);
     PanelImage image(SIZE output);
+    RECT covered() const { return m_open && m_output.cx ? place() : RECT{}; }   // on the output
 
 protected:
     ~PanelWindow() = default;

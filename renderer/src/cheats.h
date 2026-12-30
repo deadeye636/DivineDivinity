@@ -1,5 +1,6 @@
 // Changes values of the player figure in the running game. Off unless dd_renderer.ini says cheats=1.
 #pragma once
+#include <windows.h>
 #include <string>
 #include <vector>
 
@@ -41,6 +42,8 @@ struct Place {
 // Named places of the game whose name contains the text, in alphabetical order.
 std::vector<const Place *> findPlaces(const std::string &part);
 void teleport(const Place &place);
+// To the place shown under a position of the picture, or the nearest one where the hero can stand. Nothing happens over a window or the bar.
+void teleportTo(POINT position);
 
 struct Item {
     std::string name;           // in the language of the game

@@ -7,6 +7,7 @@ drive_game.py move <x> <y>          put the cursor there
 drive_game.py drag <x> <y> <x> <y>    hold the left button from the first to the second place
 drive_game.py key <virtual key>     press a key, for example 0x1B for escape
 drive_game.py hold <virtual key>    press a key long enough to repeat
+drive_game.py ctrl <letter>           press a letter together with Ctrl, for example T
 drive_game.py zoom <steps>           Ctrl and mouse wheel, one step is 0.1, negative shows more of the world
 drive_game.py panel                 open or close the settings window of the renderer
 drive_game.py cheats                open or close the cheat window, needs build.ps1 -Cheats
@@ -134,6 +135,26 @@ def hold(code):
     post(0x101, int(code, 0), 1 | 3 << 30)
 
 
+def ctrl(letter):
+    # A posted key does not change what GetKeyState says, so the game sees Ctrl held through a shared key state.
+    ours, theirs = ctypes.windll.kernel32.GetCurrentThreadId(), user32.GetWindowThreadProcessId(window(), None)
+    if not user32.AttachThreadInput(ours, theirs, True):
+        sys.exit('no access to the keys of the game')
+    before, held = (ctypes.c_ubyte * 256)(), (ctypes.c_ubyte * 256)()
+    user32.GetKeyboardState(before)
+    user32.GetKeyboardState(held)
+    held[0x11] = 0x80
+    user32.SetKeyboardState(held)
+    code = ord(letter.upper())
+    post(0x100, code, 1)
+    post(0x102, code - 64, 1)
+    time.sleep(0.3)
+    post(0x101, code, 1 | 3 << 30)
+    time.sleep(0.1)
+    user32.SetKeyboardState(before)
+    user32.AttachThreadInput(ours, theirs, False)
+
+
 def zoom(steps):
     for _ in range(abs(int(steps))):
         post(0x20A, (120 if int(steps) > 0 else -120 & 0xffff) << 16 | 8, 0)
@@ -172,7 +193,7 @@ def stop():
     print('still open')
 
 
-COMMANDS = {'start': start, 'click': click, 'move': place, 'drag': drag, 'key': key, 'hold': hold, 'zoom': zoom, 'panel': lambda: post(0x8000 + 0x3d3, 0, 0), 'cheats': lambda: post(0x8000 + 0x3d3, 1, 0), 'type': write, 'wheel': wheel, 'shot': save, 'stop': stop,
+COMMANDS = {'start': start, 'click': click, 'move': place, 'drag': drag, 'key': key, 'hold': hold, 'ctrl': ctrl, 'zoom': zoom, 'panel': lambda: post(0x8000 + 0x3d3, 0, 0), 'cheats': lambda: post(0x8000 + 0x3d3, 1, 0), 'type': write, 'wheel': wheel, 'shot': save, 'stop': stop,
             'wait': lambda seconds: time.sleep(float(seconds))}
 arguments = sys.argv[1:]
 if not arguments or arguments[0] not in COMMANDS:

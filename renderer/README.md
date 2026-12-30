@@ -35,6 +35,7 @@ therefore writes to normal memory. Direct3D 11 scales the result up to the monit
 | `src/panel.cpp` | window for the settings: picture, effects, game |
 | `src/cheat_panel.cpp` | window for the cheats |
 | `src/cheats.cpp` | read and change values of the player character, wear, teleport, items |
+| `src/landing.cpp` | finds a free place near the mouse for the teleport |
 | `src/skills.cpp` | skills and spells of the player for the cheats |
 | `src/game_windows.cpp` | shortcuts for the windows of the game: ESC, take everything |
 | `src/flames.cpp` | slow down the pictures of flames |
@@ -446,6 +447,9 @@ Ctrl+H opens a window at the top right, provided `dd_renderer.ini` contains `che
   does not get into saved games.
 - **Teleport** to 1,826 named places on all five maps, with search. The names come from the game data and are in English; for a person's name you arrive at the starting place
   of that person. `up` and `down` denote stairs and ladders. Skipping parts of the story can confuse it, so save first.
+- **Teleport to the mouse** with Ctrl+T, whether the cheat window is open or not, also into places not explored yet. If nobody can stand there, because of a wall, a thing, a person or the black outside of
+  rooms, the character lands on the nearest free place with room to walk. If there is none within 320 pixels, nothing happens. A few rooms, such as the land of the dead, consist of things on black: while the character
+  stands on black there, the black outside counts as floor as well. Nothing happens over a window or the bar, in a conversation, in the journal and in the menu.
 - **Attributes** in steps of one. The game itself recalculates health, mana and the other derived values.
 - **Level +1** grants the missing experience. The game performs the level-up, with points to distribute.
 - **Gold +1000** and **Items**: the list contains around 850 portable things with search, with names in the language of the game. Each click gives one piece. Identical names with

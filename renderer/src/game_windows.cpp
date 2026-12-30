@@ -11,6 +11,7 @@ namespace {
 // Addresses in div.exe 1.0.0.62, see docs/original-engine.md.
 constexpr uintptr_t kLayers = 0x745454;             // layers of windows: array at +4, number at +8
 constexpr uintptr_t kFindCall = 0x589b96, kFindWindow = 0x5270c0;
+constexpr uintptr_t kHitCall = 0x4a29fe, kHitWindow = 0x527070;        // whether a visible window covers a position, for the bar by its shape
 constexpr uintptr_t kMoveCall = 0x515835, kMoveItem = 0x507870, kMover = 0x658bf0;
 constexpr uintptr_t kAgents = 0x658d50, kPlayerTable = 0x6098cc;
 constexpr uintptr_t kCarryCall = 0x5220fb, kMayCarry = 0x517ba0, kGame = 0x658c04;   // the players are at +0x4b4
@@ -160,7 +161,7 @@ void startGameWindows() {
     for (const uintptr_t call : kHeadingCalls)
         if (!redirectCall(call, kDrawLine, reinterpret_cast<void *>(&drawHeading))) logLine("heading at %x not found", static_cast<unsigned>(call));
     g_available = callMatches(kFindCall, kFindWindow) && callMatches(kMoveCall, kMoveItem) &&
-                  callMatches(kCarryCall, kMayCarry);
+                  callMatches(kCarryCall, kMayCarry) && callMatches(kHitCall, kHitWindow);
     logLine(g_available ? "window shortcuts available" : "no window shortcuts, unknown game version");
 }
 
@@ -178,6 +179,10 @@ bool freePlace(const RECT &place) {
         }
     }
     return true;
+}
+
+bool underWindow(POINT position) {
+    return g_available && reinterpret_cast<int(__thiscall *)(uintptr_t, int, int)>(kHitWindow)(kLayers, position.x, position.y) != 0;
 }
 
 bool normalGame() { return g_available && playing(); }

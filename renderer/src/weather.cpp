@@ -13,7 +13,7 @@ constexpr uintptr_t kFindCell = 0x59d8f0, kSetDrops = 0x501290;
 constexpr uintptr_t kFindCellCall = 0x501336, kSetDropsCall = 0x597adf;
 constexpr uintptr_t kTick = 0x5981a0, kTickCall = 0x505e98, kDraw = 0x5982b0, kDrawCall = 0x4a9f29;
 constexpr uintptr_t kClock = 0x658c1c, kFirstHour = 0x650f88;
-constexpr int kMostDrops = 200, kReflects = 2, kIndoors = 4;
+constexpr int kMostDrops = 200, kReflects = 2, kIndoors = 4, kBlackTile = 274;
 // In a weather. It rains around a centre that wanders through the world, up to the distance `kLimit`, and most in the middle.
 constexpr int kCamera = 4, kCentre = 0xc, kLimit = 0x20, kSwitchedOff = 0x28;
 
@@ -89,6 +89,13 @@ bool isWater(int x, int y) {
     // The mark also stands for the polished rock in a dream, pictures 224 to 238 of bank 2.
     const int picture = *reinterpret_cast<const int16_t *>(cell);
     return picture > 0 && (picture < 224 || picture > 238);
+}
+
+bool isBlack(int x, int y) {
+    const uint8_t *cell = g_available ? cellAt(x, y) : nullptr;
+    if (!cell) return true;
+    const auto *pictures = reinterpret_cast<const int16_t *>(cell);     // of bank 2: the tile and one on top of it, -1 for none
+    return (pictures[0] < 0 || pictures[0] == kBlackTile) && pictures[1] < 0;
 }
 
 void hideOriginalRain(bool hidden) {

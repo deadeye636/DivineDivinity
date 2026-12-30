@@ -383,6 +383,11 @@ Constitution with equipment and maximum stamina are the same field; the game cal
   (plus `+0x1c` and `+0x20`).
   The camera stays where it was, unless the game has to load another part of the map. `0x4a3d20(x, y)` with `this` = `[0x658c04]` moves it. To center the hero, `0x49aa11` passes
   x = `[+0x04] + [+0x1c]` minus half the image width and y = `[+0x08] + [+0x20] − [+0x14]` minus half the image height.
+- **Where a character can stand** (read and measured on 2026-12-30): the teleport does not check its target. `0x428f40`, which does the work, reads no flags of the cell, so walls and the black are possible, too. The cells for walking are in the
+  object `[0x74eca0]`, at `+8`: 8 bytes each, number = cell y × 1024 + cell x, with the diagonal cell x from above. Flags are at `+2`: 1 blocked, 2 blocked for the player, 4 closed door, 0x10 somebody stands there (meaning according
+  to OpenDivine; in the game the cell of the hero always had 0x10). The height of the ground is 4 × (byte `+6` + byte `+7`) and gets into `+0x14` of the character, who is drawn that much further up.
+  A step onto a cell with flag 0x400 is refused by `0x56f3c0` if byte `+6` + byte `+7` there exceed byte `+6` of the start by more than 80. Cells share edges at (cell x ± 1, cell y) and (cell x, cell y ± 1).
+  A character stands at x = 32 × (cell x − cell y), y = 32 × cell y + 16. The black outside of rooms (picture 274 of bank 2) is mostly not blocked, and nine named places lie on it, in rooms made of things.
 - **Rules of the quest logic** (2026-12-29, tried with the `OsirisDLL.dll` of the game through `scripts/analysis/play_story.py`): a rule whose condition `NOT fact` becomes true because the fact is taken away runs again at that moment,
   if its other conditions are facts too. A rule that starts with an event does not. A goal that has ended runs none of its rules any more, so the rule that ends it has to be the last one for its event. Merging a saved game with a newer logic runs no
   rules, so a new rule on facts that are there already needs an event of its own. `Drop` (`0x51511c`) takes the item out of the inventory of the character and puts it on the ground where he is; it does not ask whether he is alive, and if he does
@@ -478,6 +483,7 @@ Read in `div.exe` 1.0.0.62 on 2026-12-25 and confirmed in the game with `rendere
 
 - `0x745454` holds the windows in layers: array of pointers at `+4`, number at `+8`. A layer has its windows at `+4` (12 bytes each: window, x, y; the first one is on top), their number at
   `+8` and at `+0x38` whether it is visible. `0x5270c0(name, 0)` finds a window by its name.
+  `0x527070(x, y)` tells whether a visible window covers a position of the picture. For the status bar it goes by the shape of the image; its size in the object is 0.
 - Layer 1 holds the ordinary windows, layer 2 the status bar. Save dialog and full-screen pages hide layer 2.
 - A window has its name at `+0x1c`. A 1 at `+0x18` makes `0x526da0` remove it with the next picture; the game does the same when the player closes it.
 - The class tells what it is: `CInventoryPlate2` (vtable `0x6196c4`) for the inventory and all containers, `CDIVINITYTogglePlate` (`0x618dd4`) for status and equipment, `CTextBookPlate` (`0x618a84`)

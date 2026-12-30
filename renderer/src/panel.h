@@ -4,6 +4,8 @@
 
 void togglePanel();
 void toggleCheatPanel();
+// Whether one of the two is open and covers a position of the picture of the game.
+bool underPanel(POINT position);
 // Shows the zoom for a moment, as feedback for the mouse wheel. Not while one of the windows is open.
 void showZoom();
 

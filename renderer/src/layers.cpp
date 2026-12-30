@@ -716,6 +716,14 @@ void finishLayers() {
     g_split = false;
 }
 
+bool shownWorldPlace(POINT position, POINT *place) {
+    if (!g_supported || !at<uint32_t>(kGame) || !at<uint32_t>(kWorldCells)) return false;
+    const int width = at<int>(kScreenWidth), height = at<int>(kScreenHeight);
+    if (position.x < 0 || position.y < 0 || position.x >= width || position.y >= height) return false;
+    *place = {shownPlace(position.x, width) + cameraX(), shownPlace(position.y, height) + cameraY()};
+    return true;
+}
+
 double currentZoom() { return g_playerZoom; }
 bool zoomAvailable() { return g_supported && g_copies[kWorld].module; }
 

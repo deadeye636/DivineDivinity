@@ -1,13 +1,18 @@
 #include "cheats.h"
+#include "game_windows.h"
+#include "landing.h"
+#include "layers.h"
 #include "patch.h"
 #include "skills.h"
 #include "settings.h"
+#include "weather.h"
 
 #include <algorithm>
 #include <cstdint>
 #include <cstring>
 #include <fstream>
 #include <iterator>
+#include <optional>
 #include <set>
 #include <utility>
 
@@ -91,6 +96,7 @@ bool g_weightLimited = true;
 DWORD g_lastPicture = 0;    // of the world
 std::vector<Place> g_places;
 const Place *g_destination = nullptr;
+std::optional<POINT> g_pointedAt;    // position in the picture to teleport to
 std::vector<Item> g_items;
 struct Gift { int kind, count; };
 std::vector<Gift> g_gifts;
@@ -381,6 +387,7 @@ void giveItem(const Item &item) { g_gifts.push_back({item.kind, 1}); }
 void giveGold(int amount) { g_gifts.push_back({kGold, amount}); }
 
 void teleport(const Place &place) { g_destination = &place; }
+void teleportTo(POINT position) { g_pointedAt = position; }
 
 // Moving the hero within the loaded part of the map leaves the camera behind. Same calculation as where the game centers it itself.
 static void centerCamera(uint32_t agent) {
@@ -389,24 +396,43 @@ static void centerCamera(uint32_t agent) {
                                                                          y - at<int>(kScreenHeight) / 2);
 }
 
+// The map -1 is the current one.
+static void relocate(uint32_t agent, int cellX, int cellY, int map) {
+    // Cells are 32 pixels wide and high, but the columns run diagonally.
+    reinterpret_cast<int(__thiscall *)(uint32_t, int, int, int)>(kRelocate)(agent, cellX + cellY, cellY, map);
+    centerCamera(agent);
+    // The places around the hero get uncovered only while time passes, so a new place would stay black.
+    reinterpret_cast<void(__thiscall *)(uint32_t)>(kEndPause)(at<uint32_t>(kClock));
+}
+
+static void relocateTo(uint32_t agent, POINT position) {
+    POINT place, cell;
+    if (!normalGame() || underWindow(position) || !shownWorldPlace(position, &place)) return;
+    const bool onBlack = isBlack(at<int>(agent + 4) + at<int>(agent + 0x1c), at<int>(agent + 8) + at<int>(agent + 0x20));
+    if (!findLanding(place, onBlack, &cell)) {
+        logLine("teleport to the mouse at %ld,%ld: no free place", place.x, place.y);
+        return;
+    }
+    logLine("teleport to the mouse at %ld,%ld, cell %ld,%ld", place.x, place.y, cell.x, cell.y);
+    relocate(agent, cell.x, cell.y, -1);
+}
+
 void finishRequests() {
     const Place *const place = std::exchange(g_destination, nullptr);
+    const std::optional<POINT> pointedAt = std::exchange(g_pointedAt, std::nullopt);
     const Discovery discovery = std::exchange(g_discovery, kNothing);
     const std::vector<Gift> gifts = std::exchange(g_gifts, {});
     // Not from a menu, the map or while loading.
     const Player player = GetTickCount() - g_lastPicture > kPause ? Player{} : findPlayer();
     finishSkills(player.stats);
     if (discovery && player.agent) discover(player.agent, discovery == kWholeMap);
+    if (pointedAt && player.agent) relocateTo(player.agent, *pointedAt);
     if ((!place && gifts.empty()) || !player.agent) return;
     for (const Gift &gift : gifts)
         if (give(player.agent, gift)) g_given = gift.kind;
     if (!place) return;
     logLine("teleport to %s, map %d, %d,%d", place->name.c_str(), place->map, place->x, place->y);
-    // Cells are 32 pixels wide and high, but the columns run diagonally.
-    reinterpret_cast<int(__thiscall *)(uint32_t, int, int, int)>(kRelocate)(player.agent, (place->x + place->y) / 32, place->y / 32, place->map);
-    centerCamera(player.agent);
-    // The places around the hero get uncovered only while time passes, so a new place would stay black.
-    reinterpret_cast<void(__thiscall *)(uint32_t)>(kEndPause)(at<uint32_t>(kClock));
+    relocate(player.agent, (place->x + place->y) / 32 - place->y / 32, place->y / 32, place->map);
 }
 
 void changeAttribute(Attribute attribute, int by) { g_attributeChange[attribute] += by; }

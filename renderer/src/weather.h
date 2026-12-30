@@ -10,6 +10,7 @@ bool heroIndoors();             // the roof above the hero is not drawn
 bool isIndoors(int x, int y);   // a place in the world, in pixels
 void hideOriginalRain(bool hidden);
 double hourOfDay();             // 0 to 24, or -1 if unknown
+bool isBlack(int x, int y);     // a place in the world, in pixels: no floor at all, or the black tile outside of rooms
 bool isWater(int x, int y);     // the tile at a place in the world, in pixels. Grass may still grow in it
 // Cheat: rain or storm all the time. Forgotten when the game ends, and never part of a saved game.
 Weather forcedWeather();
