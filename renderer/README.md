@@ -350,6 +350,8 @@ underground there is none. How bright it is still comes from the game.
 **Long dusk.** In the original it gets dark within one hour of the game, between 23 and 24 o'clock, and light between 5 and 6. At the usual speed that is 72 seconds, and most of the light goes in the last 12. "Long dusk" on the page Game stretches the evening to 21 to 24 o'clock
 and the morning to 5 to 8, 3 minutes 36 seconds each. The colours are those of the game. On by default; it takes effect at once and also works without HD. The clock, the fog and what people do at which hour stay the same.
 
+**Dusk in every session.** In the original the dusk is missing in some sessions: it stays day until midnight and is night at once ([error](../docs/original-engine.md#light)). What happened to be in the memory at the start decides about it. Now there is always a dusk, with "Long dusk" or without.
+
 **Storms in the evening.** In the original the light stood still in rain or a storm between 23 and 24 o'clock and jumped when it ended, and at night a storm made it brighter ([error](../docs/original-engine.md#light)). Now a storm only ever makes it darker, and its darkness fades in about a second. Rain does the same. Between 6 and 17 o'clock
 storms leave the light alone, as in the original. This has no switch.
 

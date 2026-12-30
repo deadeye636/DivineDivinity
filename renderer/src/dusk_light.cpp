@@ -23,6 +23,8 @@ constexpr uint8_t kExpected[2][13] = {{0x8b, 0xb3, 0x10, 0x01, 0, 0, 0xd9, 0x46,
 // In div.exe 1.0.0.62. `kLight` works out the light once per picture and hands a time in ticks since midnight to `kLightAt`.
 constexpr uintptr_t kLight = 0x50c000, kLightCall = 0x4ab623, kLightAt = 0x597740, kLightAtCall = 0x50c094;
 constexpr uintptr_t kDusk = 0x658c24, kStorm = 0x751824, kFirstHour = 0x650f88, kWorld = 0x658c04, kGameSettings = 0x65b3d0;
+constexpr uintptr_t kNoDuskCheck = 0x59776c;    // in `kLightAt`: compares `+0x114` of the settings with 0 and jumps to the dusk if it is
+constexpr uint8_t kNoDuskCode[] = {0x83, 0xb9, 0x14, 0x01, 0, 0, 0, 0x74, 0x5a};
 constexpr int kStormFrom = 17;              // o'clock; the game lets storms darken the light from then on
 constexpr int kMostStorm = 1440;            // ticks into an evening of one hour
 
@@ -77,6 +79,14 @@ void __fastcall onLight(uintptr_t clock, void *, int anew) {
     reinterpret_cast<void(__thiscall *)(Dusk *, int, int)>(kLightAt)(&dusk, time, anew != 0);
 }
 
+// The game leaves out the dusk if a value of its settings is not 0, but never sets that value. It is whatever was in the memory before, so in some
+// sessions it was day until midnight and night at once. Without the condition there is always a dusk.
+void alwaysDusk() {
+    const uint8_t jump = 0xeb;
+    if (memcmp(reinterpret_cast<const void *>(kNoDuskCheck), kNoDuskCode, sizeof kNoDuskCode) || !writeCode(kNoDuskCheck + 7, &jump, 1))
+        logLine("the game may leave out the dusk, unknown game version");
+}
+
 __declspec(naked) void firstPlace() {
     __asm {
         fld dword ptr [esp + 0x3c]      // the variable at 0x38, behind the return address
@@ -102,6 +112,7 @@ __declspec(naked) void secondPlace() {
 void startDusk() {
     if (g_available) return;
     g_available = callMatches(kLightAtCall, kLightAt) && redirectCall(kLightCall, kLight, reinterpret_cast<void *>(&onLight));
+    if (g_available) alwaysDusk();
     logLine(g_available ? "dusk adjustable" : "dusk as in the original, unknown game version");
 }
 
