@@ -782,6 +782,12 @@ Read in `div.exe` and `slash4.dll` 1.0.0.62 on 2026-12-29:
 - **Error at dusk:** two kinds of lamps (`0x10010b00`, `0x10013809`) multiply by full strength − ambient light instead of by 1 − ambient light / full strength. Towards midnight their light is only half or three quarters as strong as at night, depending on the full strength, and jumps up when the
   kind changes from 1 to 2, and down at 5 o'clock. Among them is the light around the hero. `renderer/src/dusk_light.cpp` corrects both places, so the light comes up slowly between 23 and 24 and goes down between 5 and 6.
   Lamps also gain by the same share while rain or a storm darkens the day, because the game uses kind 1 for that, too.
+- **Colors of the dusk:** they come from `static/gradsmal.tga`, 640 pixels wide. The right half is the evening: white, orange (after a quarter of an hour), red, violet, deep blue (after 48 minutes), black. The left half is the morning: black,
+  red, orange, white. Without lamps the light loses most of what is left in the last ten minutes, which are 16 seconds of real time.
+- **Hours of the dusk:** `[0x658c24]` holds four times in ticks since midnight: start and end of the evening at `+0x00` and `+0x04`, start and end of the morning at `+0x08` and `+0x0c`, further the steps at `+0x10` (evening) and `+0x14`, 1 / steps at `+0x24`
+  and `+0x28`, and 1 / length at `+0x2c` and `+0x30`. `0x50bea0` sets them to 23, 24, 5 and 6 o'clock with 121 steps. Tried on 2026-12-30 in the running game: with other values the evening takes three hours. Storms pass
+  `0x597740` a time after 23 o'clock to darken the day, so they depend on the start of the evening as well.
+- With `+0x114` of the settings (`[0x65b3d0]`) set there is no dusk at all. It was 0 in the saved games tried.
 
 The light object of the renderer lies at `+0x0c` of the container (read in `slash4.dll` and in the running game, 2026-12-29). A switch at its `+0x20` chooses between two sets of values at `+0x40` and `+0x44`: 0.5 and 0.5
 for 0, 0.25 and 0.75 for 1. With 1 shaded places are darker. The method `+0x78` of the container sets it. A new light object starts with 1, the configuration of GOG has 0 (`slashed-software.cfg` at `0x1c`).
