@@ -18,14 +18,30 @@ $vcvars = Join-Path $vs 'VC\Auxiliary\Build\vcvarsall.bat'
 New-Item -ItemType Directory -Force $out | Out-Null
 $src = Join-Path $PSScriptRoot 'src'
 $version = (Get-Content -Raw (Join-Path $root 'VERSION')).Trim()
+# The shaders: each function that the code names as world_code::... or screen_code::... becomes a table of bytes with this name.
+$shaders = foreach ($set in @(@('world', 'hd_world.cpp'), @('screen', 'presenter.cpp'))) {
+    $source = Join-Path $src "$($set[0]).hlsl"
+    $folder = Join-Path $out "shaders\$($set[0])"
+    New-Item -ItemType Directory -Force $folder | Out-Null
+    $names = [regex]::Matches((Get-Content -Raw (Join-Path $src $set[1])), "$($set[0])_code::(\w+)") | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique
+    @("namespace $($set[0])_code {") + ($names | ForEach-Object { "#include `"$($set[0])/$_.h`"" }) + '}' | Set-Content -Encoding ascii "$folder.h"
+    $newest = ($source, $PSCommandPath | Get-Item | Measure-Object LastWriteTime -Maximum).Maximum
+    foreach ($name in $names) {
+        $made = Get-Item -ErrorAction SilentlyContinue "$folder\$name.h"
+        if ($made -and $made.LastWriteTime -gt $newest) { continue }
+        $kind = if ($name -like '*vertex*') { 'vs_5_0' } else { 'ps_5_0' }
+        "fxc /nologo /O3 /T $kind /E $name /Vn $name /Fh `"$folder\$name.h`" `"$source`" >nul || exit /b 1"
+    }
+}
 $cmdFile = Join-Path $out 'build.cmd'
 @"
 @echo off
 set "PATH=%PATH%;$(Split-Path $vswhere)"
 call "$vcvars" x86 >nul || exit /b 1
 cd /d "$out"
+$($shaders -join "`r`n")
 rc /nologo /i "$src" /fo renderer.res "$src\renderer.rc" || exit /b 1
-cl /nologo /MP /utf-8 /std:c++17 /O2 /W4 /EHsc /MT /LD /D_CRT_SECURE_NO_WARNINGS /DNOMINMAX /DRENDERER_VERSION=\"$version\" "$src\*.cpp" renderer.res /Fe:dd_renderer.dll /link /MAP /DEF:"$src\plugin.def" d3d11.lib dxgi.lib d3dcompiler.lib dxguid.lib ole32.lib windowscodecs.lib user32.lib gdi32.lib winmm.lib
+cl /nologo /MP /utf-8 /std:c++17 /O2 /W4 /EHsc /MT /LD /D_CRT_SECURE_NO_WARNINGS /DNOMINMAX /I. /DRENDERER_VERSION=\"$version\" "$src\*.cpp" renderer.res /Fe:dd_renderer.dll /link /MAP /DEF:"$src\plugin.def" d3d11.lib dxgi.lib dxguid.lib ole32.lib windowscodecs.lib user32.lib gdi32.lib winmm.lib
 "@ | Set-Content -Encoding ascii $cmdFile
 cmd /c $cmdFile
 if ($LASTEXITCODE -ne 0) { throw "Build failed ($LASTEXITCODE)" }

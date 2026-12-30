@@ -40,6 +40,7 @@ therefore writes to normal memory. Direct3D 11 scales the result up to the monit
 | `src/flames.cpp` | slow down the pictures of flames |
 | `src/patch.cpp` | redirect calls and methods in the running game |
 | `src/presenter.cpp` | output with Direct3D 11 |
+| `src/world.hlsl`, `src/screen.hlsl` | shaders for these two, translated by `build.ps1` |
 | `src/settings.cpp` | `dd_renderer.ini`, log, calculation of the image size |
 | `build.ps1` | builds and installs to `game/work` |
 | `test/drive_game.py` | operates the running game for tests without taking over mouse and focus; the picture ignores the real mouse and keyboard meanwhile, the frame of the window still obeys them |
@@ -53,7 +54,7 @@ game\work\div.exe                                                  # start in th
 pwsh -NoProfile -File renderer/build.ps1 -Install -WindowWidth 1280 -WindowHeight 800 -IntegratedGpu -TestInput
 ```
 
-Requirements are Visual Studio with C++ and a copy of `game/original` in `game/work`. The renderer reads the HD packs from
+Requirements are Visual Studio with C++ and the Windows SDK, which brings `fxc` for the shaders, and a copy of `game/original` in `game/work`. The renderer reads the HD packs from
 `assets/hd/packs`; without them the images of the original are enlarged and get the same light and effects.
 
 ### German version
@@ -391,7 +392,7 @@ The game stood still for 0.5 to 1.0 seconds, up to 2.7 while other programs kept
 
 ## Loading times
 
-Measured on 2026-12-30 with `test/loading_times.py`, one saved game in the first village and a teleport to another map. The computer was 33 to 54 % busy, the game included. Seconds, each value is one run:
+Measured on 2026-12-30 with `test/loading_times.py`, one saved game in the first village and a teleport to another map. The computer was 33 to 54 % busy, the game included. Seconds, before the shaders were moved into the build (see below), each value is one run:
 
 | | With HD | HD, files not in the cache of Windows | HD and effects off |
 |---|---|---|---|
@@ -403,10 +404,12 @@ Two more starts without the cache took 10.0 and 10.6 seconds while other program
 
 Where the time goes, in the main thread of the game:
 
-- **Start:** 0.9 to 1.6 seconds are the renderer, which translates its shaders anew every time. 0.2 to 0.3 seconds go into the list of the HD packs, about as much into the pictures of the main menu (both looked up in the `.map` file of the build, `loading_times.py` shows them as "renderer: calculates"). The rest is the game: it reads 415 MB in 0.6 seconds, loads the
+- **Start:** 0.9 to 1.6 seconds were the renderer, which translated its shaders anew every time. 0.2 to 0.3 seconds go into the list of the HD packs, about as much into the pictures of the main menu (both looked up in the `.map` file of the build, `loading_times.py` shows them as "renderer: calculates"). The rest is the game: it reads 415 MB in 0.6 seconds, loads the
   story in about 1 second, and calculates.
 - **Loading:** about 1 second is the story (`OsirisDLL.dll`), 0.5 to 1.0 reading 360 MB, the rest calculations of the game. The renderer takes up to 0.1.
 - **Changing the map:** half a second reading 443 MB, 0.4 calculations of the game, 0.4 to 0.7 the renderer with HD.
+
+Since then the shaders are translated when the renderer is built; the code is the same in every byte. Compared again on the same day, with the computer 30 to 53 % busy: 5.8, 6.1 and 7.1 seconds from the start until the menu before, 4.2, 4.8 and 5.0 after.
 
 The original renderer could not be measured this way, because the game ends by itself when it is started with it in this set-up.
 
