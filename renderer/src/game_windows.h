@@ -8,3 +8,5 @@ void startGameWindows();        // checks whether this is the known version of t
 bool gameWindowMessage(UINT message, WPARAM wParam, LPARAM lParam);
 // Whether the bar of the game shows, so neither a page, a conversation nor a scene, and no window of the game reaches into this part of its picture.
 bool freePlace(const RECT &place);
+// Neither menu, map, conversation, trade nor a question on top.
+bool normalGame();

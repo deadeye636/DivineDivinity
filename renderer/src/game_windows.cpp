@@ -180,6 +180,8 @@ bool freePlace(const RECT &place) {
     return true;
 }
 
+bool normalGame() { return g_available && playing(); }
+
 bool gameWindowMessage(UINT message, WPARAM wParam, LPARAM lParam) {
     if (!g_available) return false;
     if (g_swallowed && message == WM_KEYUP && wParam == g_swallowed) {

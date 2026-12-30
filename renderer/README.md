@@ -18,6 +18,7 @@ therefore writes to normal memory. Direct3D 11 scales the result up to the monit
 | `src/weather.cpp` | rain, time of day and water of the game |
 | `src/dusk_light.cpp` | corrects the light of lamps during the dusk |
 | `src/motion.cpp` | even speed of the game, pictures between its ticks |
+| `src/autosave.cpp` | saves the game every few minutes |
 | `src/gpu_times.cpp` | test runs: time of the graphics card per step |
 | `src/skin.cpp` | frames, buttons and letters of the game for our own windows |
 | `src/main_menu.cpp` | main menu and loading screen on wide screens, version line |
@@ -372,6 +373,21 @@ After a slow picture the game catches up by at most two ticks. A computer that m
 Measured on 2026-12-30 at 170 to 250 pictures per second: 40.0 ticks while standing, running and in a fight on the spot, in a conversation and on another map; 30.0 while standing and running, and 50.0 in the fight. Held at 60 pictures: 39.8 and 40.0 while standing and running, 30.0 for both, and 50.0 while standing; running at 50 was measured without the limit. After a pause, the menu, loading and a
 teleport the game goes on without racing. The length of a tick in `config.lcl` (`game rate`) no longer counts, the setting replaces it.
 
+## Autosave
+
+"Autosave" on the page Game has a switch and a field for the minutes in between: click it, type up to three digits, and press Enter or click elsewhere. A second switch allows it during a fight.
+
+The saved games are called `autosave.1` to `autosave.3`; the oldest one is replaced, so do not use these names for games of your own. If a file there cannot be replaced, the next place is taken. The renderer uses the quick save of the game ([how it works](../docs/original-engine.md#quick-save)) under another name, so the game checks itself whether saving is
+allowed, writes everything into a folder `.tmp` first and renames it at the end. Other saved games and the quick saves stay as they are.
+
+- Only time of play counts, not pauses, the menu and the pages.
+- It waits while a page, a conversation, trade or a question is open, during scenes of the story, and after death. Then it saves within a second.
+- During a fight it waits until nobody within 1,000 pixels has been attacking for 5 seconds.
+- With less than 500 MB free on the disk it does not save. If saving fails, the page Game says so, and the next try follows after the same time.
+
+Tested on 2026-12-30: all three places in turn, checksums of the other saved games before and after, map, conversation, trade, a fight of over 100 seconds with both settings, a dead hero, a locked file in one place, and loading a game saved in a fight.
+The game stood still for 0.5 to 1.0 seconds, up to 2.7 while other programs kept the computer busy. Not tested: scenes of the story and a disk that is really full.
+
 ## Shortcuts for windows
 
 - **ESC** closes the topmost window of the game with each press: an open book first, then inventory, containers, equipment and status. If none is open, the menu appears as before.
@@ -453,6 +469,9 @@ The addresses are in [original-engine.md](../docs/original-engine.md#values-of-t
 | `trade_height` | height of the [trade window](#trade-window) in percent, 0 for that of the original, default 40 |
 | `trade_columns` | things side by side in its outer lists, 1 to 3, default 2 |
 | `game_speed` | ticks per second, 30 to 50, default 40 ([game speed](#game-speed)) |
+| `autosave` | 1 saves by itself, default 0 ([autosave](#autosave)) |
+| `autosave_minutes` | time of play in between, 1 to 999, default 10 |
+| `autosave_in_fight` | 1 saves during a fight as well, default 0 |
 | `clock` | 1 shows the time of day in the game, default 0 |
 | `hd_memory_mb` | memory for images of the world, from 64, default 1536, at most 2560; without the 4 GB flag the maximum is 512 |
 | `cheats` | 1 allows the cheat window, default 0 |

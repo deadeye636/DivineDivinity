@@ -540,6 +540,19 @@ Read in `div.exe` 1.0.0.62 and `slash4.dll` and seen in the game on 2026-12-29. 
 
 `DllSlashedGlowDrawSquare` is called when lightning strikes, but does nothing in the software renderer. `GlowDrawRect` and `GlowDrawQuad` were not called by these spells.
 
+## Quick save
+
+Read in `div.exe` 1.0.0.62 and tried in the running game on 2026-12-30.
+
+- `0x4a9fb0` runs once per picture of the world (jump at `0x4ab74b`). If `+0x46c` of the object `[0x658c04]` is not 0, it saves as `savegames\quicksave.<number>`; `sprintf` at `0x4aa05b` makes the name. `+0x468` opens the window for saving instead. In a game with several players (`+0xbc` of
+  the settings) there is no quick save.
+- Ctrl+S (`0x48ae40`) only chooses the number: the first one without a folder, otherwise the oldest, up to `MaxQuickSaveAmount` (`+0x110` of the settings).
+- `0x4a6e90` tells whether saving is allowed. It is not if the hero is dead or dying (`0x180` at `+0x220`) or has no life left, if bit 0 at `+4` of the object at `+0x25c` of the hero is set, if `+0x47c` of `[0x658c04]` is set, during a conversation (`[[0x658c50]]` is not −1), if `[[0x658c40]+8]` is not −1,
+  if `[0x7447dc]` is set, in a scene of the story (`+0x4ec` is 0), if the folder `savegames` is missing and cannot be made, or if `0x4d4050` finds an entry of kind 11 for the chosen figure in `[0x658c38]` (the object for magic; what kind 11 is was not looked up). If it is not allowed, the number stays and the game saves as soon as it may.
+- For a new folder it asks for 120 MB of free space (`0x51e1b0`); an existing one is replaced without asking. The game pauses, `0x4a9350` and `0x4a9690` make the pictures, `0x502170` writes everything into `<name>.tmp`. At the end it deletes the old folder and renames the new one.
+  If the old one cannot be deleted, `.tmp` stays and the old folder is incomplete.
+- **Fights:** `+0x254` of a figure is not 0 while it attacks (the list of values the game can print calls it "Fighting"). Bit 1 of `+0x220` is its fighting mode and stays set after death.
+
 ## Frame rate and resolution
 
 - `config.lcl` contains `game rate 40 fps`. The game clock counts ticks, 2880 for one game hour: `[0x658c1c]` has a count of ticks that goes on over the hour

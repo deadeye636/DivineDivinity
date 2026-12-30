@@ -1,4 +1,5 @@
 #include "settings.h"
+#include "autosave.h"
 
 #include <algorithm>
 #include <cstdarg>
@@ -62,6 +63,9 @@ void loadSettings() {
     g_settings.flicker = number("display", "flicker", 1) != 0;
     g_settings.lightFlicker = std::clamp(number("display", "light_flicker", 50), 0, 100) / 100.0;
     g_settings.gameSpeed = std::clamp(number("display", "game_speed", 40), 30, 50);
+    g_settings.autosave = number("display", "autosave", 0) != 0;
+    g_settings.autosaveMinutes = std::clamp(number("display", "autosave_minutes", kUsualMinutes), kFewestMinutes, kMostMinutes);
+    g_settings.autosaveInFight = number("display", "autosave_in_fight", 0) != 0;
     g_settings.flameSpeed = std::clamp(number("display", "flame_speed", 50), 25, 100) / 100.0;
     g_settings.tradeHeight = std::clamp(number("display", "trade_height", 40), 0, 100) / 100.0;
     g_settings.tradeColumns = std::clamp(number("display", "trade_columns", 2), 1, 3);

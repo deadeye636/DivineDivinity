@@ -29,6 +29,9 @@ struct Settings {
     bool rain = true;
     double rainStrength = 0.5;
     int gameSpeed = 40;         // ticks per second
+    bool autosave = false;      // saves by itself
+    int autosaveMinutes = 10;   // of play in between
+    bool autosaveInFight = false;
     double flameSpeed = 0.5;    // of the pictures of fires and lamps, 1 as in the original
     double tradeHeight = 0.4;   // of the window for trading: 0 as in the original, 1 as tall as the picture
     int tradeColumns = 2;       // how many things the outer lists of that window show side by side, 1 to 3

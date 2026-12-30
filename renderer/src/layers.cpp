@@ -1,3 +1,4 @@
+#include "autosave.h"
 #include "cheats.h"
 #include "dusk_light.h"
 #include "flames.h"
@@ -671,6 +672,7 @@ bool startLayers(HMODULE original, LoadInstance load) {
     startGameWindows();
     startWeather();
     startMotion();
+    startAutosave();
     startWindowParts();
     startMapZoom();
     startMainMenu();

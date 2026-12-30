@@ -3,16 +3,20 @@
 #include <windows.h>
 #include <cstring>
 
-bool callMatches(uintptr_t site, uintptr_t expected) {
+namespace {
+
+constexpr uint8_t kCall = 0xE8, kJump = 0xE9;
+
+bool matches(uint8_t kind, uintptr_t site, uintptr_t expected) {
     __try {
-        return *reinterpret_cast<uint8_t *>(site) == 0xE8 && site + 5 + *reinterpret_cast<int32_t *>(site + 1) == expected;
+        return *reinterpret_cast<uint8_t *>(site) == kind && site + 5 + *reinterpret_cast<int32_t *>(site + 1) == expected;
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         return false;
     }
 }
 
-bool redirectCall(uintptr_t site, uintptr_t expected, void *target) {
-    if (!callMatches(site, expected)) return false;
+bool redirect(uint8_t kind, uintptr_t site, uintptr_t expected, void *target) {
+    if (!matches(kind, site, expected)) return false;
     auto *code = reinterpret_cast<uint8_t *>(site);
     DWORD old;
     if (!VirtualProtect(code, 5, PAGE_EXECUTE_READWRITE, &old)) return false;
@@ -23,12 +27,19 @@ bool redirectCall(uintptr_t site, uintptr_t expected, void *target) {
     return true;
 }
 
+} // namespace
+
+bool callMatches(uintptr_t site, uintptr_t expected) { return matches(kCall, site, expected); }
+bool redirectCall(uintptr_t site, uintptr_t expected, void *target) { return redirect(kCall, site, expected, target); }
+bool jumpMatches(uintptr_t site, uintptr_t expected) { return matches(kJump, site, expected); }
+bool redirectJump(uintptr_t site, uintptr_t expected, void *target) { return redirect(kJump, site, expected, target); }
+
 bool replaceStart(uintptr_t function, const uint8_t *expected, int size, void *target) {
     auto *code = reinterpret_cast<uint8_t *>(function);
     DWORD old;
     if (size < 5 || !VirtualProtect(code, size, PAGE_EXECUTE_READWRITE, &old)) return false;
-    const bool matches = !memcmp(code, expected, size);
-    if (matches) {
+    const bool same = !memcmp(code, expected, size);
+    if (same) {
         const auto distance = static_cast<int32_t>(reinterpret_cast<uintptr_t>(target) - function - 5);
         memset(code, 0x90, size);
         code[0] = 0xE9;
@@ -36,7 +47,7 @@ bool replaceStart(uintptr_t function, const uint8_t *expected, int size, void *t
     }
     VirtualProtect(code, size, old, &old);
     FlushInstructionCache(GetCurrentProcess(), code, size);
-    return matches;
+    return same;
 }
 
 bool writeCode(uintptr_t address, const void *bytes, int size) {

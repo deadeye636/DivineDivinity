@@ -1,4 +1,5 @@
 #include "panel.h"
+#include "autosave.h"
 #include "flames.h"
 #include "game_windows.h"
 #include "hd_images.h"
@@ -42,7 +43,7 @@ void change(double *setting, double part, const char *name) {
 // One entry of a list that opens below its button.
 struct Choice { int value; const wchar_t *english, *german; };
 
-// One line of a page: a slider, a switch, or both, or a list.
+// One line of a page: a slider, a number to type in, a switch, or one of the first two with a switch, or a list.
 struct Row {
     const wchar_t *english, *german;
     bool (*usable)();                                   // else it is grey and does nothing
@@ -58,6 +59,9 @@ struct Row {
     int count = 0, usualChoice = 0;
     int (*chosen)() = nullptr;
     void (*choose)(int) = nullptr;
+    int (*number)() = nullptr;                          // typed in, up to three digits
+    void (*enter)(int) = nullptr;
+    int usualNumber = 0;
 };
 
 template <bool Settings::*Setting> bool isOn() { return g_settings.*Setting; }
@@ -69,6 +73,13 @@ void setMemory(double part) {
     if (memory == g_settings.hdMemory) return;
     g_settings.hdMemory = memory;
     saveSetting("hd_memory_mb", memory);
+}
+
+void setAutosaveMinutes(int minutes) {
+    minutes = std::clamp(minutes, kFewestMinutes, kMostMinutes);
+    if (minutes == g_settings.autosaveMinutes) return;
+    g_settings.autosaveMinutes = minutes;
+    saveSetting("autosave_minutes", minutes);
 }
 
 void setTradeColumns(double part) {
@@ -137,6 +148,11 @@ const Choice kSpeeds[] = {{30, L"30 ticks/s: calm", L"30 Takte/s: ruhig"}, {35, 
 const Row kGame[] = {
     {L"Game speed", L"Spieltempo", speedAdjustable, nullptr, nullptr, nullptr, nullptr, nullptr, 0, true, false,
      kSpeeds, int(std::size(kSpeeds)), kUsualSpeed, [] { return g_settings.gameSpeed; }, setGameSpeed},
+    {L"Autosave (minutes)", L"Autosave (Minuten)", autosaveAvailable, nullptr, nullptr, nullptr, isOn<&Settings::autosave>,
+     [](bool on) { g_settings.autosave = on; saveSetting("autosave", on); }, 0, false, false, nullptr, 0, 0, nullptr, nullptr,
+     [] { return g_settings.autosaveMinutes; }, setAutosaveMinutes, kUsualMinutes},
+    {L"Autosave during a fight", L"Autosave auch im Kampf", autosaveAvailable, nullptr, nullptr, nullptr, isOn<&Settings::autosaveInFight>,
+     [](bool on) { g_settings.autosaveInFight = on; saveSetting("autosave_in_fight", on); }, 0, false},
     {L"ESC closes windows first", L"ESC schließt zuerst Fenster", always, nullptr, nullptr, nullptr, isOn<&Settings::escCloses>,
      [](bool on) { g_settings.escCloses = on; saveKeySetting("esc_closes_windows", on); }},
     {L"Cheats (Ctrl+H)", L"Cheats (Strg+H)", always, nullptr, nullptr, nullptr, isOn<&Settings::cheats>,
@@ -154,6 +170,7 @@ constexpr RECT tab(int page) { return {24 + 98 * page, 12, 118 + 98 * page, 40};
 constexpr int rowTop(int row) { return 56 + 38 * row; }
 constexpr RECT rowTrack(int row) { return {24, rowTop(row) + 23, 246, rowTop(row) + 29}; }
 constexpr RECT rowSwitch(int row) { return {270, rowTop(row) + 4, 340, rowTop(row) + 30}; }
+constexpr RECT rowNumber(int row) { return {208, rowTop(row) + 4, 260, rowTop(row) + 30}; }
 constexpr RECT rowList(int row) { return {144, rowTop(row) + 4, 340, rowTop(row) + 30}; }
 constexpr RECT listEntry(int row, int entry) { return {144, rowTop(row) + 32 + 30 * entry, 340, rowTop(row) + 58 + 30 * entry}; }
 constexpr RECT kKeyButton{200, rowTop(int(std::size(kGame))) + 4, 340, rowTop(int(std::size(kGame))) + 30};
@@ -174,6 +191,14 @@ public:
     void stopWaiting() {
         m_waiting = false;
         m_list = -1;
+        enterNumber();
+    }
+
+    // After a click into the game, which would not get a key otherwise.
+    void leaveField() {
+        if (m_field < 0) return;
+        enterNumber();
+        redraw();
     }
 
 private:
@@ -210,6 +235,7 @@ private:
     void press() override {
         redraw();
         m_waiting = false;
+        enterNumber();
         if (const int list = std::exchange(m_list, -1); list >= 0) {    // the open list covers what is below
             const Row &row = page().rows[list];
             for (int i = 0; i < row.count; ++i)
@@ -224,6 +250,7 @@ private:
                 if (row.slide) row.slide(row.usualPart);
                 if (row.turn) row.turn(row.usuallyOn);
                 if (row.choose) row.choose(row.usualChoice);
+                if (row.enter) row.enter(row.usualNumber);
             }
             if (m_page == kGamePage) {
                 setKey(VK_SPACE);
@@ -239,6 +266,11 @@ private:
                 m_list = i;
                 return;
             }
+            if (row.number && over(rowNumber(i))) {
+                m_field = i;
+                m_digits.clear();
+                return;
+            }
             if (row.turn && over(rowSwitch(i))) {
                 row.turn(!row.on());
                 return;
@@ -252,9 +284,28 @@ private:
         }
     }
 
+    // Takes over what was typed. Without a digit the number stays.
+    void enterNumber() {
+        const int field = std::exchange(m_field, -1);
+        if (field >= 0 && !m_digits.empty()) page().rows[field].enter(std::stoi(m_digits));
+    }
+
+    void type(char character) override {
+        if (m_field < 0) return;
+        if (character == '\b' && !m_digits.empty()) m_digits.pop_back();
+        if (character >= '0' && character <= '9' && m_digits.size() < 3) m_digits += character;
+        redraw();
+    }
+
     // The next key empties containers, the one for backspace switches that off.
-    bool typing() const override { return m_waiting; }
+    bool typing() const override { return m_waiting || m_field >= 0; }
     bool takeKey(int key) override {
+        if (m_field >= 0 && key == VK_RETURN) {
+            enterNumber();
+            redraw();
+            return true;
+        }
+        if (m_field >= 0) return GetKeyState(VK_CONTROL) < 0;   // Ctrl+H would be a backspace
         if (!m_waiting) return false;
         if (key == VK_CONTROL || key == VK_SHIFT || key == VK_MENU || GetKeyState(VK_CONTROL) < 0) return true;
         setKey(key == VK_BACK ? 0 : key);
@@ -273,13 +324,14 @@ private:
     }
 
     bool outdated() override {
-        std::vector<double> now{double(m_page), double(hdAvailable())};
+        std::vector<double> now{double(m_page), double(hdAvailable()), double(autosaveFailed())};
         for (int i = 0; i < page().count; ++i) {
             const Row &row = page().rows[i];
             now.push_back(row.usable());
             now.push_back(row.part ? row.part() : 0);
             now.push_back(row.on && row.on());
             now.push_back(row.chosen ? row.chosen() : 0);
+            now.push_back(row.number ? row.number() : 0);
         }
         const bool changed = now != m_shown;
         m_shown = now;
@@ -291,7 +343,7 @@ private:
         const bool usable = row.usable(), on = !row.on || row.on();
         SetTextColor(m_dc, usable && (on || !row.part) ? kText : kFrame);
         const int top = rowTop(i) + (row.part ? 0 : 6);
-        text(tr(row.english, row.german), {24, top, row.choices ? 140 : row.part ? 200 : 266, top + 20}, 13, DT_LEFT);
+        text(tr(row.english, row.german), {24, top, row.choices ? 140 : row.number ? 206 : row.part ? 200 : 266, top + 20}, 13, DT_LEFT);
         if (row.part) {
             const bool dragged = m_dragging == i;
             const double part = dragged && row.atRelease ? m_part : row.part();
@@ -306,6 +358,11 @@ private:
         }
         SetTextColor(m_dc, kText);
         if (row.on && usable) button(rowSwitch(i), on ? tr(L"On", L"An") : tr(L"Off", L"Aus"));
+        if (row.number && usable) {
+            const bool typed = m_field == i;
+            box(scaled(rowNumber(i)), kGroove);
+            text(typed ? (std::wstring(m_digits.begin(), m_digits.end()) + L"|").c_str() : std::to_wstring(row.number()).c_str(), rowNumber(i), 14, DT_CENTER);
+        }
         if (!row.choices || !usable) return;
         std::wstring label = std::to_wstring(row.chosen());     // a value of its own in the file
         for (int c = 0; c < row.count; ++c)
@@ -330,6 +387,8 @@ private:
             button(kKeyButton, m_waiting ? tr(L"press a key", L"Taste drücken") : keyName(g_settings.takeAllKey).c_str(), m_waiting);
             text(tr(L"Backspace: no key", L"Rücktaste: keine Taste"), {24, kKeyButton.bottom + 6, 340, kKeyButton.bottom + 24}, 11, DT_LEFT);
         }
+        if (m_page == kGamePage && autosaveFailed())
+            text(tr(L"The last autosave failed. Is the disk full?", L"Letzter Autosave fehlgeschlagen. Platte voll?"), {24, kKeyButton.bottom + 30, 340, kKeyButton.bottom + 50}, 12, DT_LEFT);
         SetTextColor(m_dc, kFrame);
         const wchar_t *note = nullptr;
         if (!zoomAvailable()) note = tr(L"Zoom and HD need version 1.0.0.62 of the game", L"Zoom und HD brauchen Version 1.0.0.62 des Spiels");
@@ -349,6 +408,8 @@ private:
     int m_page = 0, m_dragging = -1;
     int m_list = -1;                // the row whose list is open
     double m_part = 0;              // of the slider while it is dragged
+    int m_field = -1;               // the row whose number is typed in
+    std::string m_digits;
     bool m_waiting = false;         // for the key that empties containers
 };
 
@@ -413,7 +474,7 @@ void togglePanel() {
 
 void toggleCheatPanel() {
     cheatPanel().toggle();
-    if (cheatPanel().isOpen() && g_settingsPanel.isOpen()) g_settingsPanel.toggle();
+    if (cheatPanel().isOpen() && g_settingsPanel.isOpen()) togglePanel();
 }
 
 void showZoom() { g_zoomSign.show(); }
@@ -424,7 +485,8 @@ bool panelMessage(UINT message, WPARAM wParam, LPARAM lParam) {
     if (settingsOpen != g_settingsPanel.isOpen()) g_settingsPanel.stopWaiting();
     // One window at a time: opening one closes the other.
     if (!settingsOpen && g_settingsPanel.isOpen() && cheatPanel().isOpen()) cheatPanel().toggle();
-    if (!cheatsOpen && cheatPanel().isOpen() && g_settingsPanel.isOpen()) g_settingsPanel.toggle();
+    if (!cheatsOpen && cheatPanel().isOpen() && g_settingsPanel.isOpen()) togglePanel();
+    if (message == WM_LBUTTONDOWN && !first) g_settingsPanel.leaveField();
     return first || second;
 }
 
