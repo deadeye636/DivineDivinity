@@ -66,6 +66,10 @@
   - [x] Journal and bar of the map on new stone that fills wide screens (E18, [renderer](../renderer/README.md#wide-screens), 2026-12-28)
   - [x] Videos scaled to the monitor, also larger ones from a mod ([renderer](../renderer/README.md#videos), 2026-12-27)
   - [x] Our own windows in the look of the game ([renderer](../renderer/README.md#our-own-windows), 2026-12-25)
+  - [x] Sign with the time of day in the game, off by default ([renderer](../renderer/README.md#zoom), 2026-12-29)
+  - [x] Play in a window with a frame, 50 to 85 % of the monitor ([renderer](../renderer/README.md#window), 2026-12-30)
+  - [x] Even speed of the game, 30 to 50 ticks per second ([renderer](../renderer/README.md#game-speed), 2026-12-30)
+  - [x] Autosave into three places of its own, off by default ([renderer](../renderer/README.md#autosave), 2026-12-30)
   - [x] (2026-12-25) ESC closes the topmost open window with each press; if none is open, the menu appears as before. Conversations and trade
     stay unchanged
   - [x] (2026-12-25) An adjustable key takes everything out of the topmost open container. The default is the space bar, which otherwise still
