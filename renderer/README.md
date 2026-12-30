@@ -16,7 +16,7 @@ therefore writes to normal memory. Direct3D 11 scales the result up to the monit
 | `src/layers.cpp` | zoom: draw world and interface separately |
 | `src/text_images.cpp` | enlarge texts smoothly |
 | `src/weather.cpp` | rain, time of day and water of the game |
-| `src/dusk_light.cpp` | corrects the light of lamps during the dusk |
+| `src/dusk_light.cpp` | length of the dusk, storms during it, and the light of lamps, which is corrected |
 | `src/motion.cpp` | even speed of the game, pictures between its ticks |
 | `src/autosave.cpp` | saves the game every few minutes |
 | `src/gpu_times.cpp` | test runs: time of the graphics card per step |
@@ -347,8 +347,14 @@ grass and stones in the water stay still. Which floor tiles are water comes from
 **Colours of the day**, adjustable from 0 to 100 %, default 50, with their own On/Off button: cool at night, warm in the morning, neutral at noon, golden in the evening. Where lamps shine the change is weaker, and
 underground there is none. How bright it is still comes from the game.
 
+**Long dusk.** In the original it gets dark within one hour of the game, between 23 and 24 o'clock, and light between 5 and 6. At the usual speed that is 72 seconds, and most of the light goes in the last 12. "Long dusk" on the page Game stretches the evening to 21 to 24 o'clock
+and the morning to 5 to 8, 3 minutes 36 seconds each. The colours are those of the game. On by default; it takes effect at once and also works without HD. The clock, the fog and what people do at which hour stay the same.
+
+**Storms in the evening.** In the original the light stood still in rain or a storm between 23 and 24 o'clock and jumped when it ended, and at night a storm made it brighter ([error](../docs/original-engine.md#light)). Now a storm only ever makes it darker, and its darkness fades in about a second. Rain does the same. Between 6 and 17 o'clock
+storms leave the light alone, as in the original. This has no switch.
+
 **Light of lamps at dusk.** In the original the light around the hero and of many lamps jumped up at midnight and down again at 5 o'clock, because it was calculated too weak during the dusk
-([error](../docs/original-engine.md#light)). It now comes up slowly between 23 and 24 o'clock and goes down between 5 and 6. While rain or a storm darkens the day, lamps are brighter than in the original for the same reason. This belongs to no effect and has no switch; it also works without HD.
+([error](../docs/original-engine.md#light)). It now comes up slowly during the evening and goes down during the morning. While rain or a storm darkens the day, lamps are brighter than in the original for the same reason. This belongs to no effect and has no switch; it also works without HD.
 `test/check_dusk_light.ps1` calls the calculation of the original directly, without the game, and compares dusk and night before and after the correction.
 
 **Relief in the light**, adjustable from 0 to 100 %, default 50, with its own On/Off button. Lamps light the side of a beam, a stone or a blanket that faces them. How high a surface is follows from the brightness of its
@@ -497,6 +503,7 @@ The addresses are in [original-engine.md](../docs/original-engine.md#values-of-t
 | `autosave` | 1 saves by itself, default 0 ([autosave](#autosave)) |
 | `autosave_minutes` | time of play in between, 1 to 999, default 10 |
 | `autosave_in_fight` | 1 saves during a fight as well, default 0 |
+| `long_dusk` | 1 lets evening and morning take three hours of the game instead of one (default) |
 | `clock` | 1 shows the time of day in the game, default 0 |
 | `hd_memory_mb` | memory for images of the world, from 64, default 1536, at most 2560; without the 4 GB flag the maximum is 512 |
 | `cheats` | 1 allows the cheat window, default 0 |

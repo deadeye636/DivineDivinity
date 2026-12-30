@@ -671,6 +671,7 @@ bool startLayers(HMODULE original, LoadInstance load) {
     startFlames();
     startGameWindows();
     startWeather();
+    startDusk();
     startMotion();
     startAutosave();
     startWindowParts();

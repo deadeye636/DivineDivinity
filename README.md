@@ -68,9 +68,9 @@ This takes many hours and can be paused at any time. The [guide](docs/create-hd-
 | Trade | The window for trading, repair and identify is larger and shows about three times as many things at once. Its height can be set, and whether one, two or three things stand side by side |
 | Wide screens | Main menu, loading screen, journal and the bar of the map fill the monitor; other pages such as the credits have soft sides instead of black bars |
 | Videos | Fill the height of the monitor; larger ones in 720p, 1080p or 4K can be [added](installer/README.md#sharper-videos-optional) |
-| Effects | Torches, candles and spells light up their surroundings, and that light flickers faintly; shadows have soft edges, the speed of flames is adjustable; fog drifts and rain is visible; ponds move, fires throw sparks, lamps bring out the relief of what they light, the colours follow the time of day. Each can be switched off |
+| Effects | Torches, candles and spells light up their surroundings, and that light flickers faintly; shadows have soft edges, the speed of flames is adjustable; fog drifts and rain is visible; ponds move, fires throw sparks, lamps bring out the relief of what they light, the colours follow the time of day, and dusk and dawn take three times as long. Each can be switched off |
 | Motion | Pictures between the ticks of the game: 60 per second while walking instead of 40. The game keeps an even speed, which can be chosen; in the original it speeds up while the hero runs |
-| Settings | Window with Ctrl+Z: picture, effects, keys, speed of the game, autosave, a sign with the time of day. This window and the one for the cheats can be moved with the mouse |
+| Settings | Window with Ctrl+Z: picture, effects, keys, speed of the game, autosave, long dusk, a sign with the time of day. This window and the one for the cheats can be moved with the mouse |
 | Autosave | Saves by itself every 1 to 999 minutes into three places of its own that take turns; during fights only if wanted. Off by default |
 | Shortcuts | ESC closes the topmost window, the space bar empties an open container |
 | Quests | Fixes of the last official patch that the GOG version does not have, such as for the final fight and the Merchants Guild, and repairs of 20 errors that were left in ([list](docs/quest-fixes.md)) |

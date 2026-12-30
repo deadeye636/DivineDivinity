@@ -46,6 +46,7 @@
   - [x] F4 Soft shadows, softer with the height of what throws them, 50 % by default (2026-12-25)
   - [x] F9 Faint flicker of the light around lamps, with its own switch (2026-12-25)
   - [x] F6 Fog and rain drawn by us, each with its own switch; place, time and amount come from the game (2026-12-25)
+  - [x] Dusk and dawn over three hours of the game instead of one, with a switch; storms no longer stop the light in the evening ([renderer](../renderer/README.md#effects), 2026-12-30)
   - [x] F2 Colours of the day, F3 Smooth motion, F5 Moving water, F7 Relief in the light, F10 Sparks (2026-12-26)
 - [x] **Cheats** for playing and testing, off by default (E11, [Spec 04](04-cheats.md))
   - [x] Freeze health, mana and stamina, change attributes, level +1 ([renderer](../renderer/README.md#cheats), 2026-12-24)

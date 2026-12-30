@@ -724,7 +724,7 @@ bool readFog(uint8_t *container, Fog *to) {
     }
 }
 
-// Cool nights, a warm morning, a golden evening. By the game it gets dark between 23 and 24 o'clock and light between 5 and 6.
+// Cool nights, a warm morning, a golden evening. It gets dark until 24 o'clock and light from 5 on, see dusk_light.h; these hours suit the long dusk and the original one.
 void followMood(POINT camera) {
     struct Key { double hour; float colour[3]; };
     static const Key keys[] = {{0, {0.80f, 0.93f, 1.18f}},  {4.8, {0.82f, 0.93f, 1.16f}}, {6, {1.10f, 0.96f, 0.96f}}, {7.5, {1.12f, 1.00f, 0.84f}},

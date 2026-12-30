@@ -792,7 +792,7 @@ The images found come from banks 8 and 12. The addresses are return addresses of
 The game has an ambient light whose color comes from `static\gradsmal.tga` and the game time, and
 light sources on objects with `sb_light`. Lightning and magic fire are lines of light, see [Spells](#spells).
 At night the game passes black, by day white; the transitions are at 5 to 6 and 23 to 24 o'clock.
-Underground it is always full night, and rain or storm darken the day (`lighting.md`).
+Underground it is always full night. Rain or storm darken the day (`lighting.md`), but only from 17 o'clock on, see the error below.
 
 Read in `div.exe` and `slash4.dll` 1.0.0.62 on 2026-12-29:
 
@@ -800,17 +800,18 @@ Read in `div.exe` and `slash4.dll` 1.0.0.62 on 2026-12-29:
   the full strength at `+0x44`. Base and strength are 0.5 each, or 0.25 and 0.75 if `+0x20` is set. A place without a lamp gets base + color × strength, so black still leaves half or a quarter of the brightness.
 - A lamp adds its color × strength, less with the distance. Several lamps do not add up, the brightest counts.
 - **Error at dusk:** two kinds of lamps (`0x10010b00`, `0x10013809`) multiply by full strength − ambient light instead of by 1 − ambient light / full strength. Towards midnight their light is only half or three quarters as strong as at night, depending on the full strength, and jumps up when the
-  kind changes from 1 to 2, and down at 5 o'clock. Among them is the light around the hero. `renderer/src/dusk_light.cpp` corrects both places, so the light comes up slowly between 23 and 24 and goes down between 5 and 6.
+  kind changes from 1 to 2, and down at 5 o'clock. Among them is the light around the hero. `renderer/src/dusk_light.cpp` corrects both places, so the light comes up slowly during the evening and goes down during the morning.
   Lamps also gain by the same share while rain or a storm darkens the day, because the game uses kind 1 for that, too.
 - **Colors of the dusk:** they come from `static/gradsmal.tga`, 640 pixels wide. The right half is the evening: white, orange (after a quarter of an hour), red, violet, deep blue (after 48 minutes), black. The left half is the morning: black,
   red, orange, white. Without lamps the light loses most of what is left in the last ten minutes, which are 12 seconds of real time at 40 ticks and 16 at 30.
 - **Hours of the dusk:** `[0x658c24]` holds four times in ticks since midnight: start and end of the evening at `+0x00` and `+0x04`, start and end of the morning at `+0x08` and `+0x0c`, further the steps at `+0x10` (evening) and `+0x14`, 1 / steps at `+0x24`
-  and `+0x28`, and 1 / length at `+0x2c` and `+0x30`. `0x50bea0` sets them to 23, 24, 5 and 6 o'clock with 121 steps. Tried on 2026-12-30 in the running game: with other values the evening takes three hours. Storms pass
+  and `+0x28`, and 1 / length at `+0x2c` and `+0x30`. `0x50bea0` sets them to 23, 24, 5 and 6 o'clock with 121 steps. `renderer/src/dusk_light.cpp` sets other values in the running game (`long_dusk`): 21, 24, 5 and 8 o'clock with 320 steps, one for each color. Storms pass
   `0x597740` a time after 23 o'clock to darken the day, so they depend on the start of the evening as well.
 - **The dusk does not depend on what the hero does** (measured on 2026-12-30 from 23:48 to 0:01, at 35 ticks): the clock makes 33.5 to 35.0 ticks per second while he stands, runs by clicks, or runs with the button held and 1,000 mouse messages per second. The
   light passed on is the same at the same time of day, in the same small steps, and nothing is made up for when he stops. `0x4ab623` works it out anew for every picture.
 - **Error with a storm in the evening** (read and measured on 2026-12-30): while the hero is in rain or a storm, `0x50c000` takes a time after 23 o'clock from `0x751824` instead of the clock, up to half past eleven. It does so if the hour at `+0xc` of the clock is 9 to 21, without the 8 hours of
-  `[0x650f88]` that belong to it, so from 17 to 6 o'clock instead of by day. During the dusk the light therefore stays that of half past eleven, and jumps to the real one when the storm ends. By the same rule it is too bright at night (not tried).
+  `[0x650f88]` that belong to it, so from 17 to 6 o'clock instead of by day. During the dusk the light therefore stays that of half past eleven, and jumps to the real one when the storm ends. By the same rule it is too bright at night. `onLight` in `renderer/src/dusk_light.cpp` takes the place of `0x50c000` and uses the darker one of storm and clock.
+  `0x751824` grows by the value at `+0x40` of the settings per tick, 40, up to 1440, and goes back to 0 at once. `0x40d596`, which sets the light once, checks the right hour (6 to 21), so storms were probably meant to darken the whole day.
 - With `+0x114` of the settings (`[0x65b3d0]`) set there is no dusk at all. It was 0 in the saved games tried.
 
 The light object of the renderer lies at `+0x0c` of the container (read in `slash4.dll` and in the running game, 2026-12-29). A switch at its `+0x20` chooses between two sets of values at `+0x40` and `+0x44`: 0.5 and 0.5

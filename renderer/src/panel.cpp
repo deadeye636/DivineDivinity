@@ -1,5 +1,6 @@
 #include "panel.h"
 #include "autosave.h"
+#include "dusk_light.h"
 #include "flames.h"
 #include "game_windows.h"
 #include "hd_images.h"
@@ -159,6 +160,8 @@ const Row kGame[] = {
      [](bool on) { g_settings.cheats = on; saveSetting("cheats", on); }, 0.5, false},
     {L"Show the time", L"Uhrzeit anzeigen", rainAvailable, nullptr, nullptr, nullptr, isOn<&Settings::clock>,
      [](bool on) { g_settings.clock = on; saveSetting("clock", on); }, 0.5, false},
+    {L"Long dusk", L"Lange Dämmerung", duskAdjustable, nullptr, nullptr, nullptr, isOn<&Settings::longDusk>,
+     [](bool on) { g_settings.longDusk = on; saveSetting("long_dusk", on); }},
 };
 
 struct Page { const wchar_t *english, *german; const Row *rows; int count; };
